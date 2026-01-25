@@ -245,33 +245,7 @@ export default function Home() {
         </div>
 
         {/* Footer */}
-        <div className="mt-20 flex flex-col items-center gap-4 text-xs text-stone-400 max-w-lg w-full animate-fade-in delay-5">
-          {/* OTU Webring */}
-          <div id="otu-webring" className="flex items-center justify-center gap-4">
-            <a
-              id="webring-prev"
-              href="#"
-              className="flex items-center justify-center text-zinc-500 text-base no-underline p-2 rounded transition-all duration-200 border-none bg-transparent cursor-pointer hover:text-zinc-50 hover:bg-white/10"
-              title="Previous site"
-            >
-              &larr;
-            </a>
-
-            <a href="https://otu-ring.com" target="_blank" rel="noopener noreferrer" className="flex items-center border-none">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src="https://otu-ring.com/assets/ontariotech.svg" alt="OTU Webring" className="h-5 w-auto opacity-70 transition-opacity duration-200 hover:opacity-100" />
-            </a>
-
-            <a
-              id="webring-next"
-              href="#"
-              className="flex items-center justify-center text-zinc-500 text-base no-underline p-2 rounded transition-all duration-200 border-none bg-transparent cursor-pointer hover:text-zinc-50 hover:bg-white/10"
-              title="Next site"
-            >
-              &rarr;
-            </a>
-          </div>
-
+        <div className="mt-20 flex items-center justify-between gap-3 text-xs text-stone-400 max-w-lg w-full animate-fade-in delay-5">
           {/* Social Links */}
           <div className="flex items-center gap-1.5">
             <a
@@ -307,6 +281,32 @@ export default function Home() {
               aria-label="X (Twitter)"
             >
               <XIcon />
+            </a>
+          </div>
+
+          {/* OTU Webring */}
+          <div id="otu-webring" className="flex items-center gap-4">
+            <a
+              id="webring-prev"
+              href="#"
+              className="flex items-center justify-center text-zinc-500 text-base no-underline p-2 rounded transition-all duration-200 border-none bg-transparent cursor-pointer hover:text-zinc-50 hover:bg-white/10"
+              title="Previous site"
+            >
+              &larr;
+            </a>
+
+            <a href="https://otu-ring.com" target="_blank" rel="noopener noreferrer" className="flex items-center border-none">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src="https://otu-ring.com/assets/ontariotech.svg" alt="OTU Webring" className="h-5 w-auto opacity-70 transition-opacity duration-200 hover:opacity-100" />
+            </a>
+
+            <a
+              id="webring-next"
+              href="#"
+              className="flex items-center justify-center text-zinc-500 text-base no-underline p-2 rounded transition-all duration-200 border-none bg-transparent cursor-pointer hover:text-zinc-50 hover:bg-white/10"
+              title="Next site"
+            >
+              &rarr;
             </a>
           </div>
         </div>
