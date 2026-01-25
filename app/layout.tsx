@@ -15,6 +15,9 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   title: "Portfolio",
   description: "Personal portfolio website",
+  icons: {
+    icon: "/png.jpeg",
+  },
 };
 
 export default function RootLayout({

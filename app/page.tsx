@@ -46,6 +46,12 @@ const ChevronRightIcon = () => (
   </svg>
 );
 
+const CursorIcon = () => (
+  <svg width="14" height="16" viewBox="0 0 122 138" fill="none" xmlns="http://www.w3.org/2000/svg">
+    <path d="M38.5891 63.4239L70.3209 59.8634C83.09 57.3596 114.208 52.1517 105.303 26.3164C100.446 18.1128 86.6215 6.20353 70.1806 24.1947C67.2649 28.0673 61.1103 38.1874 59.817 47.6869C56.297 44.0719 49.9482 26.043 61.4792 12.6414C68.5497 4.4239 87.5869 -8.14163 107.172 7.33591C117.889 15.0765 133.037 37.159 107.896 63.5637C100.913 70.8983 82.6172 71.8017 70.6637 73.5595C50.6964 76.4957 13.9411 78.4676 14.1198 98.4519C14.2143 109.603 20.0535 129.789 44.7462 119.741C49.9947 117.605 63.8151 107 63.7473 89.5228C70.8914 111.441 60.9953 127.62 53.8855 131.695C27.3424 146.909 8.93204 126.911 3.47886 115.677C-10.5111 79.7142 21.0565 65.8571 38.5891 63.4239Z" fill="currentColor"/>
+  </svg>
+);
+
 // Data for the portfolio
 const currentPositions = [
   {
@@ -82,8 +88,8 @@ const previousPositions = [
 ];
 
 const projects = [
-  { name: "ai agents for video editing", href: "https://www.youtube.com/watch?v=t0zHzwyXm_Q" },
-  { name: "ai workflows for creators", href: "https://www.youtube.com/watch?v=lXXtfYojx7E&t=1s" },
+  { name: "cursor for video editing", href: "https://www.youtube.com/watch?v=t0zHzwyXm_Q", icon: CursorIcon },
+  { name: "ai workflows for creators", href: "https://www.youtube.com/watch?v=lXXtfYojx7E&t=1s", image: "/chameleon_logo.png" },
 ];
 
 const writing = [
@@ -96,15 +102,15 @@ export default function Home() {
     <main className="flex min-h-screen flex-col items-center justify-center p-4 md:p-12 relative z-10">
       <div className="max-w-lg w-full space-y-1 md:space-y-2 mx-auto">
         {/* Header */}
-        <div className="mb-0">
-          <h1 className="text-xl sm:text-2xl md:text-3xl font-normal text-white">
-            hi im jon
+        <div className="mb-4 animate-fade-in">
+          <h1 className="text-xl sm:text-2xl md:text-3xl font-light text-white tracking-wide">
+            jonathan mckesey
           </h1>
         </div>
 
         {/* Currently Section */}
-        <div>
-          <p className="mb-2 text-stone-100 text-xs md:text-sm font-medium">currently</p>
+        <div className="animate-fade-in delay-1">
+          <p className="mb-2 text-stone-100 text-xs md:text-sm font-medium tracking-widest uppercase">currently</p>
           <ul className="text-xs md:text-sm text-stone-400 space-y-1">
             {currentPositions.map((position, index) => (
               <li key={index}>
@@ -112,9 +118,9 @@ export default function Home() {
                   href={position.href}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="group flex items-center gap-2 -mx-2 px-2 py-0.5 rounded-md transition-colors hover:bg-stone-800/80"
+                  className="group flex items-center gap-2 -mx-2 px-2 py-0.5 rounded-md transition-all duration-200 hover:bg-stone-800/80 hover:translate-x-0.5"
                 >
-                  <span className="text-stone-400 group-hover:text-stone-100 transition-colors">
+                  <span className="font-mono text-stone-500 group-hover:text-stone-300 transition-colors text-[11px]">
                     {position.role}
                   </span>
                   <Image
@@ -122,7 +128,7 @@ export default function Home() {
                     alt={position.alt}
                     width={16}
                     height={16}
-                    className="w-4 h-4"
+                    className="w-4 h-4 rounded-sm"
                   />
                   <span className="text-stone-400 group-hover:text-stone-100 transition-colors">
                     {position.company}
@@ -137,8 +143,8 @@ export default function Home() {
         <div className="h-auto min-h-[80px] md:min-h-[60px]">
           <div className="mt-4 space-y-3">
             {/* Previously Section */}
-            <div>
-              <p className="mb-2 text-stone-100 text-xs md:text-sm font-medium">previously</p>
+            <div className="animate-fade-in delay-2">
+              <p className="mb-2 text-stone-100 text-xs md:text-sm font-medium tracking-widest uppercase">previously</p>
               <ul className="text-xs md:text-sm text-stone-400 space-y-1">
                 {previousPositions.map((position, index) => (
                   <li key={index}>
@@ -146,9 +152,9 @@ export default function Home() {
                       href={position.href}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="group flex items-center gap-2 -mx-2 px-2 py-0.5 rounded-md transition-colors hover:bg-stone-800/80"
+                      className="group flex items-center gap-2 -mx-2 px-2 py-0.5 rounded-md transition-all duration-200 hover:bg-stone-800/80 hover:translate-x-0.5"
                     >
-                      <span className="text-stone-400 group-hover:text-stone-100 transition-colors">
+                      <span className="font-mono text-stone-500 group-hover:text-stone-300 transition-colors text-[11px]">
                         {position.role}
                       </span>
                       <Image
@@ -156,7 +162,7 @@ export default function Home() {
                         alt={position.alt}
                         width={16}
                         height={16}
-                        className="w-4 h-4"
+                        className="w-4 h-4 rounded-sm"
                       />
                       <span className="text-stone-400 group-hover:text-stone-100 transition-colors">
                         {position.company}
@@ -168,8 +174,8 @@ export default function Home() {
             </div>
 
             {/* Projects Section */}
-            <div>
-              <p className="mb-2 text-stone-100 text-xs md:text-sm font-medium">projects</p>
+            <div className="animate-fade-in delay-3">
+              <p className="mb-2 text-stone-100 text-xs md:text-sm font-medium tracking-widest uppercase">projects</p>
               <div className="-mx-2 px-2">
                 <ul className="text-xs md:text-sm text-stone-400 space-y-1">
                   {projects.map((project, index) => (
@@ -178,8 +184,18 @@ export default function Home() {
                         href={project.href}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="block -mx-2 px-2 py-0.5 rounded-md transition-colors hover:bg-stone-800/80 hover:text-stone-100"
+                        className="flex items-center gap-2 -mx-2 px-2 py-0.5 rounded-md transition-all duration-200 hover:bg-stone-800/80 hover:text-stone-100 hover:translate-x-0.5"
                       >
+                        {project.icon && <project.icon />}
+                        {project.image && (
+                          <Image
+                            src={project.image}
+                            alt=""
+                            width={14}
+                            height={14}
+                            className="w-3.5 h-3.5"
+                          />
+                        )}
                         {project.name}
                       </a>
                     </li>
@@ -207,46 +223,11 @@ export default function Home() {
               </div>
             </div> */}
 
-            <div>
-              {/* Navigation Links */}
-              <div className="mt-4 mb-4 flex items-center justify-center gap-2 text-xs text-stone-400">
-                <a
-                  href="https://about.ceruleanechoes.com/"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="group flex h-6 w-6 items-center justify-center rounded bg-transparent text-stone-400 hover:bg-stone-800/80 hover:text-stone-100 transition-colors"
-                >
-                  <ChevronLeftIcon />
-                </a>
-                <a
-                  href="https://www.sydeb.me/"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="group flex h-6 w-6 items-center justify-center rounded bg-transparent text-stone-400 hover:bg-stone-800/80 hover:text-stone-100 transition-colors"
-                >
-                  <Image
-                    src="/white.svg"
-                    alt="White SVG Pattern"
-                    width={24}
-                    height={24}
-                    className="w-6 h-6 opacity-60 transition-opacity duration-200 group-hover:opacity-100"
-                  />
-                </a>
-                <a
-                  href="https://www.jordankhatri.me/"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="group flex h-6 w-6 items-center justify-center rounded bg-transparent text-stone-400 hover:bg-stone-800/80 hover:text-stone-100 transition-colors"
-                >
-                  <ChevronRightIcon />
-                </a>
-              </div>
-            </div>
           </div>
         </div>
 
         {/* Footer */}
-        <div className="mt-20 flex flex-wrap items-center justify-between gap-3 text-xs text-stone-400 max-w-lg w-full">
+        <div className="mt-20 flex flex-wrap items-center justify-between gap-3 text-xs text-stone-400 max-w-lg w-full animate-fade-in delay-5">
           {/* Social Links */}
           <div className="flex items-center gap-1.5">
             <a
