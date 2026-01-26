@@ -310,6 +310,19 @@ export default function Home() {
             </a>
           </div>
         </div>
+
+        {/* Inspiration Credit */}
+        <p className="text-[10px] text-stone-600 text-center mt-6 animate-fade-in delay-5">
+          inspired by{" "}
+          <a
+            href="https://nicholaschen.me"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="hover:text-stone-400 transition-colors"
+          >
+            nicholas chen
+          </a>
+        </p>
       </div>
     </main>
   );
