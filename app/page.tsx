@@ -76,14 +76,21 @@ const currentPositions = [
   },
   {
     role: "software",
-    company: "verily life sciences",
-    logo: "/verily-logo.webp",
-    alt: "Verily Life Sciences",
-    href: "https://verily.com/",
+    company: "lyft",
+    logo: "/lyft-logo.jpeg",
+    alt: "Lyft",
+    href: "https://www.lyft.com/",
   },
 ];
 
 const previousPositions = [
+  {
+    role: "software",
+    company: "alphabet - verily health",
+    logo: "/verily-logo.webp",
+    alt: "Verily Health",
+    href: "https://verily.com/",
+  },
   {
     role: "software",
     company: "intuit",
