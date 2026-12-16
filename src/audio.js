@@ -90,6 +90,7 @@ export class CabinAudio {
     this.radioBedStarted = false;
 
     this.enabled = false;
+    this.recordingsRequested = false;
     this.initialized = false;
     this.blizzard = false;
     this.externalMusicActive = true; // SoundCloud streams real cassette music on Layer 4
@@ -233,13 +234,13 @@ export class CabinAudio {
     this.radioScanBedGain.connect(this.radioMasterGain);
 
     this.initialized = true;
+    this.ctx.addEventListener('statechange', () => {
+      if (this._ready()) this._loadFreesoundAssets();
+    });
     document.addEventListener('visibilitychange', () => {
       if (!this.enabled) return;
       if (document.hidden) this.ctx.suspend().catch(() => {});
-      else {
-        this.ctx.resume().catch(() => {});
-        this._loadFreesoundAssets();
-      }
+      else this.resume();
     });
     this._scheduleCrackle();
     this._scheduleSnowSleet();
@@ -250,18 +251,18 @@ export class CabinAudio {
   async _loadFreesoundAssets() {
     // Bound peak decoder memory. Re-evaluate the queue between files so a
     // mute, background tab or station change also stops unnecessary work.
-    if (this.loading || !this.enabled) return;
+    if (!this.recordingsRequested || this.loading || !this._ready()) return;
     this.loading = true;
     const failed = new Set();
     try {
-      while (this.enabled && !document.hidden) {
+      while (this._ready() && !document.hidden) {
         const next = sounds.find(([key]) => !this.buffers[key] && !failed.has(key) &&
           (!radioSounds.has(key) || this.radioFocused));
         if (!next) break;
         const [key, file] = next;
         const folder = touchDevice && mobileLoops.has(key) ? 'mobile/' : '';
         try {
-          const response = await fetch('./assets/audio/' + folder + file + '.mp3');
+          const response = await fetch('./assets/audio/' + folder + file + '.mp3', { priority: 'low' });
           if (!response.ok) throw new Error('HTTP ' + response.status);
           const decoded = await this.ctx.decodeAudioData(await response.arrayBuffer());
           if (radioSounds.has(key) && !this.radioFocused) continue;
@@ -797,7 +798,7 @@ export class CabinAudio {
     }
   }
 
-  enable() {
+  enable({ autoplay = false } = {}) {
     try {
       this._init();
     } catch (error) {
@@ -808,9 +809,10 @@ export class CabinAudio {
     }
     if (!this.ctx) return false;
     clearTimeout(this.suspendTimer);
-    this.ctx.resume().catch(() => {});
     this.enabled = true;
-    this._loadFreesoundAssets();
+    if (!autoplay) this.recordingsRequested = true;
+    if (this._ready()) this._loadFreesoundAssets();
+    else this.resume();
     const now = this.ctx.currentTime;
     this.masterGain.gain.cancelScheduledValues(now);
     this.masterGain.gain.setTargetAtTime(0.78, now, 0.22);
@@ -830,12 +832,19 @@ export class CabinAudio {
     }, 1000);
   }
 
-  toggle() {
-    if (this.enabled) {
-      this.disable();
-      return false;
+  resume() {
+    if (this.enabled && !document.hidden && this.ctx.state !== 'running') {
+      this.ctx.resume().catch(() => {});
     }
-    return this.enable();
+  }
+
+  // Start with the existing synthesized cabin ambience. Blend in the recorded
+  // loops and effects once the visitor interacts with the scene.
+  activate() {
+    this.resume();
+    if (this.recordingsRequested) return;
+    this.recordingsRequested = true;
+    this._loadFreesoundAssets();
   }
 
   _ready() {

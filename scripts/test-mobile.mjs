@@ -67,10 +67,14 @@ try {
   }
   await page.goto(url, { waitUntil: 'domcontentloaded' });
   await page.waitForSelector('#btn-bookshelf:enabled');
-  for (let i = 0; i < 7; i++) {
+  assert.equal(await page.locator('#sound-label').textContent(), 'Sound On');
+  assert.equal(await page.locator('#btn-sound').getAttribute('aria-pressed'), 'true');
+  // The first tap must be able to mute a pending autoplay request.
+  for (let i = 0; i < 8; i++) {
     await tap('#btn-sound');
     await page.waitForTimeout(130);
-    assert.equal(await page.locator('#sound-label').textContent(), i % 2 ? 'Sound Off' : 'Sound On');
+    assert.equal(await page.locator('#sound-label').textContent(), i % 2 ? 'Sound On' : 'Sound Off');
+    assert.equal(await page.locator('#btn-sound').getAttribute('aria-pressed'), String(i % 2 === 1));
   }
   await page.waitForFunction(() => window.audioStats.count >= 17);
   const stats = await page.evaluate(() => window.audioStats);

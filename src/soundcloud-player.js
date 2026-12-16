@@ -11,6 +11,7 @@ export class SoundCloudCassettePlayer {
     this.widget = null;
     this.ready = false;
     this.shouldPlay = false;
+    this.playing = false;
     this.setVolume(5);
     this.pendingUrl = null;
     this.failed = false;
@@ -69,10 +70,12 @@ export class SoundCloudCassettePlayer {
         }
       });
       this.widget.bind(window.SC.Widget.Events.PLAY, () => {
+        this.playing = true;
         // A queued play command can reach the iframe after the tab is hidden.
         if (document.hidden || !this.shouldPlay) this._syncPlayback();
       });
       this.widget.bind(window.SC.Widget.Events.FINISH, () => {
+        this.playing = false;
         this.onTrackFinish();
       });
       this.widget.bind(window.SC.Widget.Events.ERROR, () => {
@@ -106,13 +109,31 @@ export class SoundCloudCassettePlayer {
     const playing = this.shouldPlay && !document.hidden;
     this.widget.setVolume(playing ? this.volume : 0);
     if (playing) this.widget.play();
-    else this.widget.pause();
+    else {
+      this.playing = false;
+      this.widget.pause();
+    }
   }
 
-  play() {
+  play(context) {
     this.shouldPlay = true;
+    // Don't fetch the embedded player while autoplay is blocked. A gesture
+    // may arrive before the browser delivers the running state change.
+    if (!this.iframe && context && context.state !== 'running') {
+      const start = () => {
+        if (context.state !== 'running') return;
+        context.removeEventListener('statechange', start);
+        if (this.shouldPlay && !this.iframe && !document.hidden) this.play();
+      };
+      context.addEventListener('statechange', start);
+      return;
+    }
     if (!this.iframe) this._bootstrap();
     this._syncPlayback();
+  }
+
+  retryPlayback() {
+    if (this.shouldPlay && !this.playing) this.play();
   }
 
   pause() {
@@ -137,6 +158,7 @@ export class SoundCloudCassettePlayer {
       return;
     }
     this.currentUrl = trackUrl;
+    this.playing = false;
     this.widget.load(trackUrl, {
       // Decide whether to play when the new track is actually ready.
       auto_play: false,

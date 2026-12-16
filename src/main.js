@@ -626,7 +626,7 @@ function scrubRadioMhz(mhzRaw, { playScrubAudio = true } = {}) {
   if (cabin) cabin.setRadioFrequency(mhz, strength);
   audio.updateRadioSignal(mhz, strength);
   if (playScrubAudio) {
-    if (!audio.enabled) enableSoundUI();
+    if (!audio.enabled) setSound(true);
     const nowMs = performance.now();
     if (nowMs - lastScrubAudioTime > 55) {
       lastScrubAudioTime = nowMs;
@@ -656,7 +656,7 @@ function tuneRadioTo(mhz, { isSecret = false, playAudio = true } = {}) {
   const slider = document.getElementById('radio-freq-slider');
   if (slider) slider.value = String(mhz.toFixed(1));
   if (playAudio) {
-    if (!audio.enabled) enableSoundUI();
+    if (!audio.enabled) setSound(true);
     audio.playRadioSweep(prev, mhz, isSecret);
   }
 }
@@ -928,7 +928,7 @@ function renderLinksPanel() {
       currentRadioMhz = mhz;
       const { strength } = computeRadioSignal(mhz);
       if (cabin) cabin.setRadioFrequency(mhz, strength);
-      if (!audio.enabled) enableSoundUI();
+      if (!audio.enabled) setSound(true);
       const nowMs = performance.now();
       if (nowMs - lastScrubAudioTime > 55) {
         lastScrubAudioTime = nowMs;
@@ -1398,24 +1398,29 @@ function setStation(stationId, { silent = false } = {}) {
   }
 }
 
-function enableSoundUI() {
-  const on = audio.enable();
+function setSound(enabled, { autoplay = false } = {}) {
+  if (!enabled) audio.disable();
+  const on = enabled && audio.enable({ autoplay });
   btnSound.classList.toggle('is-active', on);
+  btnSound.setAttribute('aria-pressed', String(on));
   soundLabel.textContent = on ? 'Sound On' : 'Sound Off';
+  cassettePlaying = on;
+  cassettePaused = false;
+  cabin?.setCassetteTransport({ playing: on, paused: false, pulseButton: on ? undefined : 'stop' });
   if (on) {
-    cassettePlaying = true;
-    cassettePaused = false;
-    if (cabin) cabin.setCassetteTransport({ playing: true, paused: false });
     scPlayer.setVolume(audio.layers.music.level * 100);
-    scPlayer.play();
+    scPlayer.play(autoplay ? audio.ctx : null);
+  } else {
+    scPlayer.pause();
   }
+  if (mixerOpen) renderMixerPopover();
 }
 
 function handleCassetteButton(btn) {
   if (!cabin) return;
   if (btn === 'play') {
     if (!audio.enabled) {
-      enableSoundUI();
+      setSound(true);
     } else {
       cassettePlaying = true;
       cassettePaused = false;
@@ -1436,7 +1441,7 @@ function handleCassetteButton(btn) {
       showToast('❚❚ Cassette paused');
     } else {
       // Pressing Pause again while paused releases Pause and resumes Play (like a real latching deck!)
-      if (!audio.enabled) enableSoundUI();
+      if (!audio.enabled) setSound(true);
       cassettePlaying = true;
       cassettePaused = false;
       scPlayer.setVolume(audio.layers.music.level * 100);
@@ -1454,7 +1459,7 @@ function handleCassetteButton(btn) {
     cabin.setCassetteTransport({ playing: false, paused: false, pulseButton: 'stop' });
     showToast('■ Cassette stopped');
   } else if (btn === 'next') {
-    if (!audio.enabled) enableSoundUI();
+    if (!audio.enabled) setSound(true);
     const nextId = cabin.cycleNextTape();
     const track = getTapeById(nextId);
     currentTapeId = track.id;
@@ -1467,7 +1472,7 @@ function handleCassetteButton(btn) {
     scPlayer.loadTrack(track.url, true);
     showToast(`►► Next: ${track.title} — ${track.artist}`);
   } else if (btn === 'prev') {
-    if (!audio.enabled) enableSoundUI();
+    if (!audio.enabled) setSound(true);
     const prevId = cabin.cyclePrevTape();
     const track = getTapeById(prevId);
     currentTapeId = track.id;
@@ -1486,7 +1491,7 @@ function handleCassetteButton(btn) {
 function switchCassetteTape(tapeId) {
   if (!cabin) return;
   const track = getTapeById(tapeId);
-  if (!audio.enabled) enableSoundUI();
+  if (!audio.enabled) setSound(true);
   const changed = cabin.selectTape(track.id);
   currentTapeId = track.id;
   cassettePlaying = true;
@@ -1504,26 +1509,20 @@ function switchCassetteTape(tapeId) {
 }
 
 function toggleSound() {
-  const on = audio.toggle();
-  btnSound.classList.toggle('is-active', on);
-  soundLabel.textContent = on ? 'Sound On' : 'Sound Off';
-  const track = getTapeById(currentTapeId);
-  if (on) {
-    cassettePlaying = true;
-    cassettePaused = false;
-    if (cabin) cabin.setCassetteTransport({ playing: true, paused: false });
-    scPlayer.setVolume(audio.layers.music.level * 100);
-    scPlayer.play();
-    showToast(`Now Playing: ${track.title} — ${track.artist}`);
-  } else {
-    cassettePlaying = false;
-    cassettePaused = false;
-    if (cabin) cabin.setCassetteTransport({ playing: false, paused: false, pulseButton: 'stop' });
-    scPlayer.pause();
-    showToast('Audio Muted');
-  }
-  if (mixerOpen) renderMixerPopover();
+  setSound(!audio.enabled);
 }
+
+// A browser may require a real gesture before either player can start.
+// The mute button and shortcut must work even as the very first input.
+function resumeSound(event) {
+  if (!audio.enabled || document.hidden || event.composedPath().includes(btnSound)) return;
+  if (event.type === 'keydown' && (event.key === 'Escape' || event.key.toLowerCase() === 'm' ||
+    event.metaKey || event.ctrlKey || event.altKey || event.repeat)) return;
+  audio.activate();
+  scPlayer.retryPlayback();
+}
+window.addEventListener('click', resumeSound, true);
+window.addEventListener('keydown', resumeSound, true);
 
 function tossFirewoodLog() {
   if (!cabin) return;
@@ -2129,7 +2128,7 @@ canvas.addEventListener('pointerup', (e) => {
       const nextId = cabin.cycleNextTape();
       const track = getTapeById(nextId);
       currentTapeId = track.id;
-      if (!audio.enabled) enableSoundUI();
+      if (!audio.enabled) setSound(true);
       audio.playCassetteSwap();
       scPlayer.setVolume(audio.layers.music.level * 100);
       scPlayer.loadTrack(track.url, true);
@@ -2232,7 +2231,7 @@ canvas.addEventListener('pointerup', (e) => {
       if (nextSt) tuneRadioTo(nextSt.mhz, { playAudio: true });
     }
   } else if (meta.actionType === 'morse-tap') {
-    if (!audio.enabled) enableSoundUI();
+    if (!audio.enabled) setSound(true);
     cabin.setMorseKeyPressed(true);
     audio.playMorseTap(0.11);
     setTimeout(() => cabin.setMorseKeyPressed(false), 120);
@@ -2579,6 +2578,9 @@ export async function startCabin(onReady) {
   const ready = renderer.compileAsync(scene, camera);
   renderer.setRenderTarget(null);
   await Promise.all([ready, cabin.paintTextures(renderer)]);
-  onFirstFrame = onReady;
+  onFirstFrame = setStation => {
+    onReady(setStation);
+    setSound(true, { autoplay: true });
+  };
   animate(performance.now());
 }
