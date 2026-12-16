@@ -498,10 +498,19 @@ function drawTornTapeStrip(ctx, x, y, w, h, tapeKind, seed) {
   ctx.restore();
 }
 
+// Pool of 5 distinct authentic Sharpie / felt-tip marker handwriting fonts so every mixtape looks hand-labeled differently!
+const SHARPIE_FONT_POOL = [
+  { family: 'Permanent Marker', weight: '400', topSize: 39, topLong: 33, spineSize: 43, spineLong: 36, yOff: 4, spineY: 0, ink: '#141418' },
+  { family: 'Rock Salt', weight: '400', topSize: 27, topLong: 22, spineSize: 30, spineLong: 24, yOff: 6, spineY: 2, ink: '#1b1a1f' },
+  { family: 'Caveat Brush', weight: '400', topSize: 50, topLong: 42, spineSize: 54, spineLong: 46, yOff: 6, spineY: 2, ink: '#13244a' },
+  { family: 'Sedgwick Ave', weight: '400', topSize: 45, topLong: 38, spineSize: 49, spineLong: 41, yOff: 6, spineY: 2, ink: '#191416' },
+  { family: 'Gloria Hallelujah', weight: '400', topSize: 37, topLong: 31, spineSize: 41, spineLong: 34, yOff: 5, spineY: 1, ink: '#1f1916' },
+];
+
 /**
- * Top Face Texture: Blank Vintage Cassette + Crooked Hand-Torn Painter's/Masking Tape + Sharpie Marker Font
+ * Top Face Texture: Blank Vintage Cassette + Crooked Hand-Torn Painter's/Masking Tape + Varied Sharpie Font
  */
-function createCassetteTopTexture(spec, seed, anisotropy = 8) {
+function createCassetteTopTexture(spec, seed, anisotropy = 8, markerStyle = SHARPIE_FONT_POOL[0]) {
   const w = 512;
   const h = 320;
   const c = document.createElement('canvas');
@@ -512,6 +521,9 @@ function createCassetteTopTexture(spec, seed, anisotropy = 8) {
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = anisotropy;
+
+  const isLong = spec.sharpieTitle.length > 10;
+  const titleSize = isLong ? markerStyle.topLong : markerStyle.topSize;
 
   function render() {
     // Matte blank cassette shell base + recessed molding lines
@@ -528,23 +540,21 @@ function createCassetteTopTexture(spec, seed, anisotropy = 8) {
     // Hand-torn painter's/masking tape slapped slightly crooked across upper half
     drawTornTapeStrip(ctx, 32, 24, w - 64, 124, spec.tapeKind, seed);
 
-    // Bold hand-scrawled Sharpie felt-tip marker lettering ("Permanent Marker")
+    // Bold hand-scrawled Sharpie felt-tip marker lettering (varied per tape!)
     ctx.save();
     ctx.translate(w / 2, 82);
-    ctx.rotate(Math.sin(seed * 9.7) * 0.042);
+    ctx.rotate(Math.sin(seed * 9.7) * 0.048);
     ctx.textAlign = 'center';
-    ctx.fillStyle = spec.inkColor || '#131316';
-    const titleSize = spec.sharpieTitle.length > 11 ? 35 : 41;
-    ctx.font = `400 ${titleSize}px "Permanent Marker", "Marker Felt", "Brush Script MT", cursive`;
-    // Authentic chisel-tip Sharpie ink soak + soft felt edge bleed
+    ctx.fillStyle = spec.inkColor || markerStyle.ink;
+    ctx.font = `${markerStyle.weight} ${titleSize}px "${markerStyle.family}", "Marker Felt", cursive`;
     ctx.shadowColor = 'rgba(12, 12, 16, 0.28)';
     ctx.shadowBlur = 1.6;
-    ctx.fillText(spec.sharpieTitle, 0, 4);
-    ctx.globalAlpha = 0.58;
-    ctx.fillText(spec.sharpieTitle, 1.0, 4.7);
+    ctx.fillText(spec.sharpieTitle, 0, markerStyle.yOff);
+    ctx.globalAlpha = 0.56;
+    ctx.fillText(spec.sharpieTitle, 1.0, markerStyle.yOff + 0.7);
     ctx.shadowBlur = 0;
-    ctx.globalAlpha = 0.88;
-    ctx.font = '700 26px "Caveat", "Permanent Marker", "Marker Felt", cursive';
+    ctx.globalAlpha = 0.86;
+    ctx.font = '700 26px "Caveat", "Marker Felt", cursive';
     ctx.fillText(spec.sharpieSub, 0, 42);
     ctx.restore();
 
@@ -559,7 +569,7 @@ function createCassetteTopTexture(spec, seed, anisotropy = 8) {
   render();
   if (typeof document !== 'undefined' && document.fonts) {
     Promise.all([
-      document.fonts.load('400 41px "Permanent Marker"'),
+      document.fonts.load(`${markerStyle.weight} ${titleSize}px "${markerStyle.family}"`),
       document.fonts.load('700 26px "Caveat"'),
       document.fonts.ready,
     ])
@@ -571,9 +581,9 @@ function createCassetteTopTexture(spec, seed, anisotropy = 8) {
 }
 
 /**
- * Front Spine Texture (facing viewer when stacked!): Torn Painter's Tape / Scrappy Paper + Sharpie Marker Title!
+ * Front Spine Texture (facing viewer when stacked!): Torn Painter's Tape / Scrappy Paper + Varied Sharpie Marker Title!
  */
-function createCassetteSpineTexture(spec, seed, anisotropy = 8) {
+function createCassetteSpineTexture(spec, seed, anisotropy = 8, markerStyle = SHARPIE_FONT_POOL[0]) {
   const w = 512;
   const h = 128;
   const c = document.createElement('canvas');
@@ -584,6 +594,9 @@ function createCassetteSpineTexture(spec, seed, anisotropy = 8) {
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = anisotropy;
+
+  const isLong = spec.sharpieTitle.length > 10;
+  const spineSize = isLong ? markerStyle.spineLong : markerStyle.spineSize;
 
   function render() {
     // Dark plastic cassette spine edge
@@ -600,16 +613,15 @@ function createCassetteSpineTexture(spec, seed, anisotropy = 8) {
 
     // Bold Sharpie felt-tip song title readable right on the front of the stack
     ctx.save();
-    ctx.translate(w / 2, h / 2 + 16);
-    ctx.rotate(Math.sin((seed + 3.1) * 9.7) * 0.036);
+    ctx.translate(w / 2, h / 2 + 15 + markerStyle.spineY);
+    ctx.rotate(Math.sin((seed + 3.1) * 9.7) * 0.04);
     ctx.textAlign = 'center';
-    ctx.fillStyle = spec.inkColor || '#131316';
-    const spineSize = spec.sharpieTitle.length > 11 ? 39 : 45;
-    ctx.font = `400 ${spineSize}px "Permanent Marker", "Marker Felt", "Brush Script MT", cursive`;
+    ctx.fillStyle = spec.inkColor || markerStyle.ink;
+    ctx.font = `${markerStyle.weight} ${spineSize}px "${markerStyle.family}", "Marker Felt", cursive`;
     ctx.shadowColor = 'rgba(12, 12, 16, 0.28)';
     ctx.shadowBlur = 1.6;
     ctx.fillText(spec.sharpieTitle, 0, 0);
-    ctx.globalAlpha = 0.58;
+    ctx.globalAlpha = 0.56;
     ctx.fillText(spec.sharpieTitle, 1.1, 0.8);
     ctx.restore();
 
@@ -618,7 +630,10 @@ function createCassetteSpineTexture(spec, seed, anisotropy = 8) {
 
   render();
   if (typeof document !== 'undefined' && document.fonts) {
-    Promise.all([document.fonts.load('400 45px "Permanent Marker"'), document.fonts.ready])
+    Promise.all([
+      document.fonts.load(`${markerStyle.weight} ${spineSize}px "${markerStyle.family}"`),
+      document.fonts.ready,
+    ])
       .then(() => render())
       .catch(() => {});
   }
@@ -2510,8 +2525,16 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
     .map((s) => s.id)
     .reverse(); // index 0 = bottom, last = TOP of stack!
 
+  // Shuffle our 5 distinct Sharpie/marker fonts so every cassette in the stack looks hand-labeled on a different night!
+  const shuffledSharpieFonts = [...SHARPIE_FONT_POOL];
+  for (let i = shuffledSharpieFonts.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [shuffledSharpieFonts[i], shuffledSharpieFonts[j]] = [shuffledSharpieFonts[j], shuffledSharpieFonts[i]];
+  }
+
   function buildCassetteMesh(spec, idx) {
     const g = new THREE.Group();
+    const markerStyle = shuffledSharpieFonts[idx % shuffledSharpieFonts.length];
     const shellMat = new THREE.MeshStandardMaterial({
       color: spec.shellColor,
       roughness: 0.42,
@@ -2523,8 +2546,8 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
     body.receiveShadow = true;
     g.add(body);
 
-    // Front spine facing the viewer: torn painter's tape / scrappy paper + Sharpie title!
-    const spineTex = createCassetteSpineTexture(spec, idx + 1.3, maxAnisotropy);
+    // Front spine facing the viewer: torn painter's tape / scrappy paper + random Sharpie font title!
+    const spineTex = createCassetteSpineTexture(spec, idx + 1.3, maxAnisotropy, markerStyle);
     const spineMat = new THREE.MeshStandardMaterial({ map: spineTex, roughness: 0.72 });
     const frontSpine = new THREE.Mesh(new THREE.PlaneGeometry(tapeW * 0.96, tapeH * 0.9), spineMat);
     frontSpine.position.set(0, 0, tapeD / 2 + 0.0009);
@@ -2536,8 +2559,8 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
     backSpine.position.set(0, 0, -tapeD / 2 - 0.0009);
     g.add(backSpine);
 
-    // Top face: crooked torn painter's/masking tape + Sharpie title
-    const topTex = createCassetteTopTexture(spec, idx + 1.3, maxAnisotropy);
+    // Top face: crooked torn painter's/masking tape + matching Sharpie font title
+    const topTex = createCassetteTopTexture(spec, idx + 1.3, maxAnisotropy, markerStyle);
     const topLabel = new THREE.Mesh(
       new THREE.PlaneGeometry(tapeW * 0.94, tapeD * 0.9),
       new THREE.MeshStandardMaterial({ map: topTex, roughness: 0.68 })
