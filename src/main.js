@@ -1,4 +1,5 @@
 import { touchDevice } from './device.js';
+import { createMobileJournal } from './mobile-journal.js';
 import * as THREE from 'three';
 import { optimizeCabinLighting, watchShadowCasters } from './lighting.js';
 import { loadEnvironment } from './environment.js';
@@ -31,10 +32,9 @@ const panelTitle = document.getElementById('panel-title');
 const panelBody = document.getElementById('panel-body');
 const btnClosePanel = document.getElementById('btn-close-panel');
 const btnBack = document.getElementById('btn-back');
-const journalBottomNav = document.getElementById('journal-bottom-nav');
-const btnJournalPrevPill = document.getElementById('btn-journal-prev-pill');
-const btnJournalNextPill = document.getElementById('btn-journal-next-pill');
-const projectLink = document.getElementById('project-link');
+const mobileJournal = touchDevice
+  ? createMobileJournal(PORTFOLIO_DATA.projects, step => flipJournalTo(selectedDeviceIndex + step))
+  : null;
 const bookPicker = document.getElementById('book-picker');
 const btnShelf = document.getElementById('btn-bookshelf');
 document.documentElement.classList.toggle('touch-device', touchDevice);
@@ -180,6 +180,7 @@ function handleResize() {
   composer.setSize(canvas.width, canvas.height);
   bloomPass.resolution.set(Math.floor(w / 2), Math.floor(h / 2));
   finishPass.uniforms.uResolution.value.set(w * pr, h * pr);
+  mobileJournal?.fit(cabin, OVERVIEW_BASE_FOV);
   clampOverviewLook();
 }
 function scheduleResize() {
@@ -863,22 +864,16 @@ function renderProjectsPanel() {
   });
 }
 
-function updateJournalBottomNav() {
-  const project = PORTFOLIO_DATA.projects[selectedDeviceIndex];
-  projectLink.href = project.url;
-  projectLink.textContent = project.shortTitle + ' ↗';
-}
-
 function flipJournalTo(nextIndex) {
   const count = PORTFOLIO_DATA.projects.length;
   const wrapped = ((nextIndex % count) + count) % count;
-  const dir = wrapped >= selectedDeviceIndex ? 1 : -1;
+  const dir = nextIndex >= selectedDeviceIndex ? 1 : -1;
   selectedDeviceIndex = wrapped;
   if (cabin) {
     const turned = cabin.turnJournalTo(wrapped);
     if (turned) audio.playPageFlip(dir);
   }
-  updateJournalBottomNav();
+  mobileJournal?.write(wrapped);
 }
 
 function renderLinksPanel() {
@@ -1167,6 +1162,8 @@ function setStation(stationId, { silent = false } = {}) {
 
   // Swing the leather engineering journal physically OPEN when entering 3 Projects, and close it when leaving!
   const openingJournal = stationId === 'projects';
+  mobileJournal?.show(openingJournal, selectedDeviceIndex);
+  if (openingJournal) mobileJournal?.fit(cabin, OVERVIEW_BASE_FOV);
   cabin.setJournalOpen(openingJournal);
   if (openingJournal && !silent) audio.playPageFlip(1);
 
@@ -1193,7 +1190,6 @@ function setStation(stationId, { silent = false } = {}) {
   activeTouchPointers.clear();
   resetOverviewLook();
 
-  journalBottomNav.hidden = !touchDevice || stationId !== 'projects';
   bookPicker.hidden = !touchDevice || stationId !== 'bookshelf';
   if (bookPicker.hidden) bookPicker.value = '';
   if (hudAudioCorner) hudAudioCorner.hidden = stationId !== 'overview';
@@ -1287,7 +1283,6 @@ function setStation(stationId, { silent = false } = {}) {
     canvas.style.cursor = 'default';
     cabin.setSelectedMapNode(null);
     cabin.setSelectedDevice(selectedDeviceIndex);
-    updateJournalBottomNav();
     if (!silent) audio.playFocusChime('projects');
     return;
   }
@@ -1610,8 +1605,6 @@ navPills.forEach((pill) => {
 });
 btnBack?.addEventListener('click', () => setStation('overview'));
 btnClosePanel.addEventListener('click', () => setStation('overview'));
-btnJournalPrevPill?.addEventListener('click', () => flipJournalTo(selectedDeviceIndex - 1));
-btnJournalNextPill?.addEventListener('click', () => flipJournalTo(selectedDeviceIndex + 1));
 btnLantern?.addEventListener('click', toggleLamps);
 btnSound.addEventListener('click', toggleSound);
 btnShelf.addEventListener('click', () => setStation('bookshelf'));
@@ -2005,6 +1998,13 @@ canvas.addEventListener('pointerup', (e) => {
   }
   if (Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y) > 8) return;
 
+  // Mobile journal actions live on the paper. Tapping the surrounding desk
+  // should never activate the desktop page or link hitboxes underneath.
+  if (mobileJournal && activeStation === 'projects') {
+    setStation('overview');
+    return;
+  }
+
   // If currently holding a flipped work experience sheet up close, clicking anywhere pins it cleanly back on the board!
   if (activeStation === 'work' && cabin.getInspectedWorkPaper()) {
     toggleInspectWorkPaper(null);
@@ -2308,7 +2308,7 @@ canvas.addEventListener('webglcontextrestored', () => {
 // Each value is the minimum width / height of the original shot that
 // contains all of its controls. Preserve desktop framing on wider displays.
 const stationAspect = {
-  work: 1.08, projects: 1.42, tv: 0.96, cassette: 1.24, photo: 1.3, clock: 0.86,
+  work: 1.08, projects: touchDevice ? null : 1.42, tv: 0.96, cassette: 1.24, photo: 1.3, clock: 0.86,
 };
 function animate(now) {
   requestAnimationFrame(animate);
@@ -2411,10 +2411,7 @@ function animate(now) {
   const fitAspect = activeStation === 'links' ? (camera.aspect < 1.1 ? 0.92 : 1.58)
     : activeStation === 'bookshelf' ? 0.43 : stationAspect[activeStation];
   let zoom = fitAspect ? Math.min(1, camera.aspect / fitAspect) : 1;
-  if (viewportHeight <= 480 && fitAspect) {
-    // Leave space for the project controls on short landscape displays.
-    zoom *= activeStation === 'projects' ? THREE.MathUtils.clamp((1 - 112 / viewportHeight) / 0.82, 0.5, 0.88) : 0.88;
-  }
+  if (viewportHeight <= 480 && fitAspect) zoom *= 0.88;
   if (Math.abs(camera.fov - targetFov) > 0.015 || camera.zoom !== zoom) {
     camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 8.5);
     camera.zoom = Math.abs(camera.zoom - zoom) < 0.001 ? zoom : THREE.MathUtils.lerp(camera.zoom, zoom, ease);
@@ -2524,6 +2521,7 @@ function animate(now) {
     const targetExp = count === 2 ? 1.24 : count === 1 ? 1.38 : 1.54;
     renderer.toneMappingExposure += (targetExp - renderer.toneMappingExposure) * Math.min(1, dt * 1.1);
     cabin.update(dt, elapsed);
+    if (mobileJournal && activeStation === 'projects') mobileJournal.setReadable(cabin.isJournalReadable());
     cabin.updateDetails(dt, camera, pointerSmooth, activeStation);
     cabin.updateDetectiveBoard(dt, camera, pointerSmooth);
     cabin.updateAboutPostcard(dt, camera, pointerSmooth);

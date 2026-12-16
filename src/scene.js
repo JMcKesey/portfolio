@@ -2800,6 +2800,8 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, initialTa
 
   const pageW = 0.27;
   const pageH = 0.35;
+  const readingDistance = 0.56;
+  const readingAngle = 0.72;
   const coverH = 0.01;
   const stackH = 0.02;
 
@@ -2819,8 +2821,10 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, initialTa
   // Generate high-res archival left & right spread textures + embossed gold-foil front cover
   const journalSpreads = new Array(PORTFOLIO_DATA.projects.length);
   function spread(index) {
+    // On touch devices every entry shares the same pair of paper textures.
+    if (touchDevice) index = 0;
     return journalSpreads[index] ??= createJournalSpreadTextures(
-      PORTFOLIO_DATA.projects[index], index, journalSpreads.length, maxAnisotropy, touchDevice ? 0.625 : 1
+      PORTFOLIO_DATA.projects[index], index, journalSpreads.length, maxAnisotropy, touchDevice
     );
   }
   const frontCoverTex = createJournalFrontCoverTexture(maxAnisotropy);
@@ -3027,6 +3031,21 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, initialTa
   bookRoot.add(turnFrontMesh, turnBackMesh);
 
   let journalFlipAnim = null;
+  const openPosition = new THREE.Vector3(0, blotterH + 0.24, 0.04);
+  const openScale = new THREE.Vector3(1, 1, 1);
+
+  // Frame the right leaf in the space below the site navigation. The camera
+  // looks straight at the tilted paper, so a screen offset follows its Z axis.
+  function fitJournalPage(width, height, offset, fov) {
+    const depth = readingDistance - bookArchY(0.5) * 0.6;
+    const perPixel = 2 * depth * Math.tan(THREE.MathUtils.degToRad(fov / 2)) / innerHeight;
+    openScale.set(width * perPixel / pageW, 0.6, height * perPixel / pageH);
+    openPosition.set(
+      -width * perPixel / 2,
+      blotterH + 0.24 - Math.sin(readingAngle) * offset * perPixel,
+      0.04 + Math.cos(readingAngle) * offset * perPixel
+    );
+  }
 
   function deformTurningPage(sweepRaw /* 0 = flat on right, 1 = flat on left */) {
     const sweep = Math.max(0, Math.min(1, sweepRaw));
@@ -3083,7 +3102,7 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, initialTa
   function releasePageTextures(discard = false) {
     for (let i = 0; i < journalSpreads.length; i++) {
       const pair = journalSpreads[i];
-      if (!pair || (discard && journalOpenGoal && i === currentJournalIdx)) continue;
+      if (!pair) continue;
       for (const tex of [pair.leftTex, pair.rightTex]) {
         tex.dispose();
         // Free WebKit's canvas storage immediately after a page is put away.
@@ -3158,7 +3177,7 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, initialTa
     leftPageMat.needsUpdate = true;
     rightPageMat.needsUpdate = true;
 
-    journalFlipAnim = { fromIdx: currentJournalIdx, toIdx: nextIdx, dir, t: 0, dur: 0.72 };
+    journalFlipAnim = { fromIdx: currentJournalIdx, toIdx: nextIdx, dir, t: 0, dur: touchDevice ? 0.44 : 0.72 };
     deformTurningPage(dir > 0 ? 0 : 1);
     turnFrontMesh.visible = true;
     turnBackMesh.visible = true;
@@ -4117,8 +4136,8 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, initialTa
       // Full-screen dead-center reading view aimed perpendicularly at the picked-up, tilted open journal (no sidebar!)
       pos: new THREE.Vector3(
         0.42,
-        deskSurfaceY + blotterH + 0.24 + 0.56 * Math.cos(0.72),
-        0.06 + 0.56 * Math.sin(0.72)
+        deskSurfaceY + blotterH + 0.24 + readingDistance * Math.cos(readingAngle),
+        0.06 + readingDistance * Math.sin(readingAngle)
       ).applyMatrix4(benchGroup.matrixWorld),
       target: new THREE.Vector3(0.42, deskSurfaceY + blotterH + 0.24, 0.06).applyMatrix4(benchGroup.matrixWorld),
     },
@@ -4619,12 +4638,11 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, initialTa
     bookOpenPivot.rotation.z = -Math.PI * (1 - journalOpenCurr);
     // Smoothly lift the journal up off the blotter and tilt it squarely toward the viewer for crisp reading!
     const liftEase = journalOpenCurr * journalOpenCurr * (3 - 2 * journalOpenCurr);
-    bookRoot.position.x = THREE.MathUtils.lerp(-0.14, 0.0, liftEase);
-    bookRoot.position.y = blotterH + liftEase * 0.24;
-    bookRoot.position.z = THREE.MathUtils.lerp(0.01, 0.04, liftEase);
-    bookRoot.rotation.x = liftEase * 0.72;
+    bookRoot.position.set(-0.14, blotterH, 0.01).lerp(openPosition, liftEase);
+    bookRoot.scale.set(1, 1, 1).lerp(openScale, liftEase);
+    bookRoot.rotation.x = liftEase * readingAngle;
     bookRoot.rotation.y = THREE.MathUtils.lerp(-0.05, 0.0, liftEase);
-    journalReadLight.intensity = liftEase * 0.95;
+    journalReadLight.intensity = liftEase * (touchDevice ? 1.4 : 0.95);
     journalLinkHit.visible = journalOpenCurr > 0.75;
     // Spine wraps vertically around the closed book, then flattens cleanly underneath the open center pages!
     spineBridge.position.y = THREE.MathUtils.lerp(coverH + stackH * 0.65, coverH * 0.52, journalOpenCurr);
@@ -4651,10 +4669,6 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, initialTa
         turnFrontMesh.visible = false;
         turnBackMesh.visible = false;
         journalFlipAnim = null;
-        if (touchDevice) {
-          turnFrontMat.map = turnBackMat.map = frontCoverTex;
-          releasePageTextures(true);
-        }
       }
     }
 
@@ -4856,6 +4870,10 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, initialTa
     setHoveredId,
     setSelectedDevice,
     setJournalOpen,
+    fitJournalPage,
+    // A forward turn clears the right page as soon as the sheet passes the spine.
+    isJournalReadable: () => journalOpenCurr > 0.98 &&
+      (!journalFlipAnim || (journalFlipAnim.dir > 0 && journalFlipAnim.t > 0.58)),
     turnJournalTo,
     getJournalIndex: () => currentJournalIdx,
     toggleCigarBox: () => {

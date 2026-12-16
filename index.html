@@ -86,16 +86,28 @@
     </div>
   </aside>
 
+  <!-- On phones the ink sits on the right leaf of the open 3D journal. -->
+  <article id="project-page" aria-labelledby="project-title" hidden>
+    <div class="project-writing" tabindex="0" role="region" aria-label="Project notes">
+      <h2 id="project-title" aria-live="polite"></h2>
+      <a id="project-link" target="_blank" rel="noopener noreferrer"></a>
+      <div class="project-lines">
+        <div id="project-notes"></div>
+        <p class="project-stack"><strong>Stack</strong> <span></span></p>
+      </div>
+    </div>
+    <nav class="page-turns" aria-label="Project journal">
+      <button id="project-prev" type="button" aria-label="Previous project">← Prev</button>
+      <span id="project-number"></span>
+      <button id="project-next" type="button" aria-label="Next project">Next →</button>
+    </nav>
+  </article>
+
   <!-- Context-Aware Bottom Bar -->
   <footer class="hud-bottom">
     <select id="book-picker" class="touch-control" aria-label="Select a book" hidden>
       <option value="">All books</option>
     </select>
-    <nav id="journal-bottom-nav" class="touch-control" aria-label="Project journal" hidden>
-      <button type="button" id="btn-journal-prev-pill" class="audio-link" aria-label="Previous project">←</button>
-      <a id="project-link" class="audio-link" target="_blank" rel="noopener noreferrer"></a>
-      <button type="button" id="btn-journal-next-pill" class="audio-link" aria-label="Next project">→</button>
-    </nav>
     <!-- Vintage Military/Ham Shortwave Transceiver Faceplate (4 Contact — Zero Sidebar!) -->
     <div id="radio-hud" class="radio-hud" hidden>
       <span class="radio-screw tl" aria-hidden="true"></span>

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { chromium, webkit } from 'playwright-core';
 import { preview } from 'vite';
+import { PORTFOLIO_DATA } from '../src/portfolio-data.js';
 
 const server = await preview({ preview: { host: '127.0.0.1', port: 0, open: false } });
 const url = server.resolvedUrls.local[0];
@@ -110,6 +111,30 @@ try {
   await tap('#btn-home');
   await page.waitForFunction(() => !window.playing);
 
+  async function checkProject(index) {
+    await page.waitForSelector('#project-page.is-readable');
+    const project = PORTFOLIO_DATA.projects[index];
+    const paper = await inView('#project-page');
+    const title = await inView('#project-title');
+    assert(title.y < paper.y + paper.height / 4);
+    assert.equal(await page.locator('#project-title').textContent(), project.displayTitle);
+    assert.equal(await page.locator('#project-link').getAttribute('href'), project.url);
+    assert.equal(await page.locator('#project-notes').textContent(), project.journalPages.left);
+    assert(await page.locator('#project-notes').evaluate(el => parseFloat(getComputedStyle(el).fontSize) >= 19));
+    assert(await page.locator('.project-writing').evaluate(el => el.scrollWidth <= el.clientWidth + 1 && el.scrollTop === 0));
+    for (const selector of ['#project-prev', '#project-next', '#project-link']) {
+      assert((await inView(selector)).height >= 44);
+    }
+  }
+  await tap('[data-station="projects"]');
+  assert.equal(await page.locator('#journal-bottom-nav').count(), 0);
+  for (let i = 0; i < PORTFOLIO_DATA.projects.length; i++) {
+    await checkProject(i);
+    await tap('#project-next');
+  }
+  await checkProject(0);
+  await tap('#btn-home');
+
   for (const [width, height] of [[320, 568], [568, 320], [812, 375]]) {
     await page.setViewportSize({ width, height });
     for (const station of ['about', 'work', 'projects', 'links']) {
@@ -119,12 +144,16 @@ try {
       await page.waitForSelector(selector + '.is-active');
       await page.waitForTimeout(1300);
       if (station === 'projects') {
-        await inView('#journal-bottom-nav');
-        const link = page.locator('#project-link');
-        const initial = await link.getAttribute('href');
-        await tap('#btn-journal-next-pill');
-        assert.notEqual(await link.getAttribute('href'), initial);
-        await page.waitForTimeout(850);
+        await checkProject(0);
+        const writing = page.locator('.project-writing');
+        await writing.evaluate(el => { el.scrollTop = el.scrollHeight; });
+        await page.waitForSelector('.project-writing:not(.has-more)');
+        const end = await inView('.project-stack');
+        assert(end.y + end.height <= (await inView('#project-next')).y + 1);
+        await tap('#project-prev');
+        await checkProject(PORTFOLIO_DATA.projects.length - 1);
+        await tap('#project-next');
+        await checkProject(0);
       }
       if (station === 'links') {
         await page.waitForFunction(() => window.audioStats.count >= 19);

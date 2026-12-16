@@ -9,7 +9,7 @@ const RULE_COUNT = 19;
  * with delicate slate-blue horizontal rules, soft crimson vertical margin rule,
  * subtle paper fiber grain, and a realistic bound center-gutter crease shadow.
  */
-function drawLinedNotebookPaper(ctx, w, h, side /* 'left' | 'right' */) {
+function drawNotebookPaper(ctx, w, h, side, ruled = true) {
   // Warm cream archival notebook paper base
   const bg = ctx.createLinearGradient(0, 0, w, h);
   bg.addColorStop(0, '#f4ebd8');
@@ -27,27 +27,27 @@ function drawLinedNotebookPaper(ctx, w, h, side /* 'left' | 'right' */) {
     ctx.fillRect(px, py, r, r);
   }
 
-  // Classic horizontal college-ruled lines across the full page width
-  const lineLeft = side === 'left' ? 48 : 38;
-  const lineRight = side === 'left' ? w - 38 : w - 48;
-  ctx.strokeStyle = 'rgba(84, 114, 150, 0.30)';
-  ctx.lineWidth = 1.6;
-  ctx.beginPath();
-  for (let r = 0; r < RULE_COUNT; r++) {
-    const ry = RULE_START_Y + r * RULE_STEP_Y;
-    ctx.moveTo(lineLeft, ry);
-    ctx.lineTo(lineRight, ry);
-  }
-  ctx.stroke();
+  if (ruled) {
+    const lineLeft = side === 'left' ? 48 : 38;
+    const lineRight = side === 'left' ? w - 38 : w - 48;
+    ctx.strokeStyle = 'rgba(84, 114, 150, 0.30)';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    for (let r = 0; r < RULE_COUNT; r++) {
+      const ry = RULE_START_Y + r * RULE_STEP_Y;
+      ctx.moveTo(lineLeft, ry);
+      ctx.lineTo(lineRight, ry);
+    }
+    ctx.stroke();
 
-  // Faint crimson vertical left margin rule
-  const marginX = side === 'left' ? 132 : 142;
-  ctx.strokeStyle = 'rgba(176, 82, 78, 0.30)';
-  ctx.lineWidth = 1.8;
-  ctx.beginPath();
-  ctx.moveTo(marginX, 40);
-  ctx.lineTo(marginX, h - 40);
-  ctx.stroke();
+    const marginX = side === 'left' ? 132 : 142;
+    ctx.strokeStyle = 'rgba(176, 82, 78, 0.30)';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.moveTo(marginX, 40);
+    ctx.lineTo(marginX, h - 40);
+    ctx.stroke();
+  }
 
   // Realistic soft spine-gutter crease shadow along the bound inner edge
   const gutterW = 104;
@@ -138,9 +138,10 @@ function wrapParagraphs(ctx, rawText, maxWidth) {
  *  - Left page: Project title + Jonathan's personal penciled write-up on college-ruled lines
  *  - Right page: Penciled Stack list + clickable GitHub / YouTube Demo link in the exact same pencil handwriting!
  */
-export function createJournalSpreadTextures(project, idx, total, maxAnisotropy = 8, scale = 1) {
+export function createJournalSpreadTextures(project, idx, total, maxAnisotropy = 8, paperOnly = false) {
   const w = 1024;
   const h = 1320;
+  const scale = paperOnly ? 0.25 : 1;
 
   const leftCv = document.createElement('canvas');
   leftCv.width = w * scale;
@@ -162,9 +163,16 @@ export function createJournalSpreadTextures(project, idx, total, maxAnisotropy =
   rightTex.colorSpace = THREE.SRGBColorSpace;
   rightTex.anisotropy = maxAnisotropy;
 
+  // The mobile reader scrolls its own rules and ink together over the paper.
+  if (paperOnly) {
+    drawNotebookPaper(lctx, w, h, 'left');
+    drawNotebookPaper(rctx, w, h, 'right', false);
+    return { leftTex, rightTex };
+  }
+
   function render() {
     // ---- LEFT LINED PAGE: TITLE + JONATHAN'S PERSONAL WRITE-UP ----
-    drawLinedNotebookPaper(lctx, w, h, 'left');
+    drawNotebookPaper(lctx, w, h, 'left');
 
     const leftTextX = 158;
     const leftMaxW = w - leftTextX - 110;
@@ -198,7 +206,7 @@ export function createJournalSpreadTextures(project, idx, total, maxAnisotropy =
     drawPencilText(lctx, `${idx * 2 + 1}`, w - 96, h - 42, 32, { align: 'right', alpha: 0.55 });
 
     // ---- RIGHT LINED PAGE: STACK + CLICKABLE GITHUB / YOUTUBE LINKS (SAME PENCIL FONT!) ----
-    drawLinedNotebookPaper(rctx, w, h, 'right');
+    drawNotebookPaper(rctx, w, h, 'right');
 
     const rightTextX = 166;
     const rightMaxW = w - rightTextX - 78;

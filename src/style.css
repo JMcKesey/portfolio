@@ -771,30 +771,6 @@ body {
   padding: 0 16px;
 }
 
-.journal-bottom-nav {
-  pointer-events: auto;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.journal-bottom-nav[hidden] {
-  display: none;
-}
-
-.journal-pill {
-  padding: 10px 14px;
-}
-
-.journal-pill-counter {
-  padding: 4px 8px;
-  font-family: 'Calistoga', var(--font-serif);
-  font-size: 15px;
-  letter-spacing: 0.03em;
-  color: rgba(247, 239, 226, 0.65);
-  text-shadow: 0 2px 14px rgba(0, 0, 0, 0.88);
-}
-
 .overview-hint {
   pointer-events: auto;
   display: inline-flex;
@@ -853,7 +829,7 @@ kbd {
 }
 
 /* Keep the canvas visible and the navigation usable before the first frame. */
-#scene-canvas[inert] ~ :is(.hud-audio-corner, .hud-bottom, .inspector-panel, .css3d-layer, .hover-tooltip, .cabin-toast) {
+#scene-canvas[inert] ~ :is(.hud-audio-corner, .hud-bottom, #project-page, .inspector-panel, .css3d-layer, .hover-tooltip, .cabin-toast) {
   visibility: hidden;
 }
 
@@ -2109,9 +2085,8 @@ html, body {
   .audio-links-row { gap: 20px; }
   .audio-link:disabled { opacity: 0.45; }
   #btn-tv { min-width: 42px; justify-content: center; }
-  #book-picker, #journal-bottom-nav {
+  #book-picker {
     pointer-events: auto;
-    max-width: 100%;
     color: var(--text);
     background: var(--surface-strong);
     border: 1px solid var(--border);
@@ -2119,8 +2094,6 @@ html, body {
     font: 16px 'Calistoga', var(--font-serif);
     min-height: 44px;
     text-align: center;
-  }
-  #book-picker {
     appearance: none;
     max-width: min(320px, 88vw);
     height: 44px;
@@ -2132,13 +2105,106 @@ html, body {
     background-size: 5px 5px;
     background-repeat: no-repeat;
   }
-  #journal-bottom-nav { align-items: center; gap: 5px; }
-  #journal-bottom-nav button { min-width: 44px; font-size: 18px; }
-  #project-link { text-decoration: none; }
 }
 @media (pointer: coarse) and (min-width: 480px) and (max-height: 480px) {
-  #book-picker, #journal-bottom-nav { align-self: flex-end; }
-  #book-picker { max-width: min(44vw, 250px); }
-  #journal-bottom-nav { gap: 0; }
-  #project-link { font-size: 13px; }
+  #book-picker { align-self: flex-end; max-width: min(44vw, 250px); }
+}
+
+/* Live handwriting on the open journal. Leave the paper and its binding to WebGL. */
+#project-page:not([hidden]) {
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 8;
+  display: flex;
+  flex-direction: column;
+  padding: clamp(12px, 3vh, 30px) 4.5vw 8px 6vw;
+  font: 600 clamp(19px, 5.3vw, 23px)/1.27 'Caveat', cursive;
+  color: #2b221f;
+  opacity: 0;
+  touch-action: pan-y pinch-zoom;
+}
+#project-page:not(.is-readable) > * { pointer-events: none; }
+#project-page.is-readable {
+  opacity: 1;
+  transition: opacity 140ms ease-out;
+}
+#project-page::before {
+  content: '';
+  position: absolute;
+  inset: 4% auto 4% 4.5%;
+  border-left: 1px solid rgba(148, 43, 35, 0.33);
+}
+.project-writing {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-inline: 3px;
+  -webkit-user-select: text;
+  user-select: text;
+}
+.project-writing.scrolled { --ink-top: 22px; }
+.project-writing.has-more { --ink-bottom: 31px; }
+.project-writing:is(.scrolled, .has-more) {
+  --fade: linear-gradient(transparent, black var(--ink-top, 0px), black calc(100% - var(--ink-bottom, 0px)), transparent);
+  -webkit-mask-image: var(--fade);
+  mask-image: var(--fade);
+}
+.project-writing.has-more + .page-turns::before {
+  position: absolute;
+  content: '↓';
+  right: 2.5%;
+  bottom: 56px;
+  color: #78392d;
+  font-size: 16px;
+}
+.project-lines {
+  flex: 1 0 auto;
+  background: repeating-linear-gradient(transparent 0 calc(1lh - 1px), rgba(55, 76, 104, 0.21) calc(1lh - 1px) 1lh);
+}
+#project-title {
+  flex-shrink: 0;
+  font: 700 1.35em/1.05 'Caveat', cursive;
+  text-wrap: balance;
+  color: #372321;
+}
+#project-link {
+  flex-shrink: 0;
+  align-self: flex-start;
+  display: flex;
+  align-items: center;
+  min-height: 46px;
+  color: #1b4161;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+#project-notes { white-space: pre-line; }
+.project-stack { padding-block: 1.27em 0.5em; }
+.project-stack strong { color: #78392d; margin-right: 5px; }
+.page-turns {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  color: #654337;
+  font-size: 0.95em;
+}
+.page-turns button {
+  color: #442820;
+  font: inherit;
+  min-height: 44px;
+  min-width: 68px;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.page-turns button:active { color: #933d2b; }
+@media (orientation: landscape) {
+  #project-page:not([hidden]) {
+    font-size: 20px;
+    padding: 10px min(4vw, 30px) 3px min(7vw, 50px);
+  }
 }
