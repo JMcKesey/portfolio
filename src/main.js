@@ -838,6 +838,18 @@ function selectBookshelfBook(bookId) {
   audio.playPageFlip(held ? 1 : -1);
 }
 
+function toggleInspectWorkPaper(workId) {
+  if (!cabin) return;
+  cabin.inspectWorkPaper(workId, {
+    onUnpin: () => {
+      audio.playPinPull();
+    },
+    onRepin: () => {
+      audio.playPinPush();
+    },
+  });
+}
+
 function renderBookshelfPanel() {
   panelKicker.textContent = 'Cabin Library · Personal Shelf';
   panelTitle.textContent = 'Books & Manga';
@@ -935,9 +947,12 @@ function setStation(stationId, { silent = false } = {}) {
   cabin.setJournalOpen(openingJournal);
   if (openingJournal && !silent) audio.playPageFlip(1);
 
-  // Return any inspected book smoothly back onto the shelf when leaving the bookshelf view
+  // Return any inspected book or work paper smoothly back when leaving their station
   if (stationId !== 'bookshelf' && cabin.getInspectedBook()) {
     cabin.pickBook(null);
+  }
+  if (stationId !== 'work' && cabin.getInspectedWorkPaper()) {
+    cabin.inspectWorkPaper(null);
   }
   if (stationId !== 'work' && pendingBoardDrag) {
     finishBoardDrag();
@@ -970,6 +985,22 @@ function setStation(stationId, { silent = false } = {}) {
     cabin.setSelectedDevice(-1);
     cabin.setSelectedMapNode(null);
     if (!silent) audio.playFocusChime('about');
+    return;
+  }
+
+  if (stationId === 'work') {
+    // Full-screen interactive detective corkboard — no right-hand sidebar!
+    inspectorPanel.classList.remove('is-open');
+    inspectorPanel.setAttribute('aria-hidden', 'true');
+    overviewHint.hidden = true;
+    btnBack.hidden = false;
+    tooltipEl.classList.remove('is-visible');
+    currentHoverMeta = null;
+    cabin.setHoveredId(null);
+    canvas.style.cursor = 'default';
+    cabin.setSelectedDevice(-1);
+    cabin.setSelectedMapNode(selectedWorkId);
+    if (!silent) audio.playFocusChime('work');
     return;
   }
 
@@ -1296,6 +1327,8 @@ window.addEventListener('keydown', (e) => {
   if (key === 'escape') {
     if (activeStation === 'bookshelf' && cabin?.getInspectedBook()) {
       selectBookshelfBook(null);
+    } else if (activeStation === 'work' && cabin?.getInspectedWorkPaper()) {
+      toggleInspectWorkPaper(null);
     } else if (activeStation !== 'overview') {
       setStation('overview');
     }
@@ -1396,6 +1429,7 @@ canvas.addEventListener('pointerleave', () => {
 canvas.addEventListener('pointerdown', (e) => {
   pointerDownPos = { x: e.clientX, y: e.clientY };
   if (!cabin || activeStation !== 'work' || e.button !== 0) return;
+  if (cabin.getInspectedWorkPaper()) return;
   pointerNdc.x = (e.clientX / window.innerWidth) * 2 - 1;
   pointerNdc.y = -(e.clientY / window.innerHeight) * 2 + 1;
   raycaster.setFromCamera(pointerNdc, camera);
@@ -1430,12 +1464,18 @@ canvas.addEventListener('pointerup', (e) => {
   }
   if (Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y) > 8) return;
 
+  // If currently holding a flipped work experience sheet up close, clicking anywhere pins it cleanly back on the board!
+  if (activeStation === 'work' && cabin.getInspectedWorkPaper()) {
+    toggleInspectWorkPaper(null);
+    return;
+  }
+
   pointerNdc.x = (e.clientX / window.innerWidth) * 2 - 1;
   pointerNdc.y = -(e.clientY / window.innerHeight) * 2 + 1;
   raycaster.setFromCamera(pointerNdc, camera);
   const hits = raycaster.intersectObjects(cabin.interactiveTargets, true);
   if (!hits.length) {
-    if (activeStation === 'projects') {
+    if (activeStation === 'projects' || activeStation === 'work') {
       setStation('overview');
     } else if (activeStation === 'bookshelf') {
       if (cabin.getInspectedBook()) selectBookshelfBook(null);
@@ -1446,7 +1486,7 @@ canvas.addEventListener('pointerup', (e) => {
 
   const meta = findInteractiveMeta(hits[0].object);
   if (!meta) {
-    if (activeStation === 'projects') {
+    if (activeStation === 'projects' || activeStation === 'work') {
       setStation('overview');
     } else if (activeStation === 'bookshelf') {
       if (cabin.getInspectedBook()) selectBookshelfBook(null);
@@ -1543,11 +1583,11 @@ canvas.addEventListener('pointerup', (e) => {
     }
   } else if (meta.actionType === 'work-pin') {
     selectedWorkId = meta.workId;
-    if (activeStation !== 'work') setStation('work');
-    else {
+    if (activeStation !== 'work') {
+      setStation('work');
+    } else {
       cabin.setSelectedMapNode(selectedWorkId);
-      audio.playDeviceSelect();
-      renderWorkPanel();
+      toggleInspectWorkPaper(meta.workId);
     }
   } else if (meta.actionType === 'tv-channel-knob') {
     selectTvChannel(crtTv.channelIndex + 1);
@@ -1622,8 +1662,8 @@ function animate() {
     // Super subtle parallax so the picked-up journal text stays crisp and easy to read
     desiredPos.x += pointerSmooth.x * 0.014;
     desiredPos.y += pointerSmooth.y * 0.01;
-  } else if (activeStation === 'work' && cabin?.isBoardDragging()) {
-    // Keep camera rock-steady while dragging and repinning papers on the corkboard
+  } else if (activeStation === 'work' && (cabin?.isBoardDragging() || cabin?.getInspectedWorkPaper())) {
+    // Keep camera rock-steady while dragging papers or reading a flipped work experience sheet
   } else {
     desiredPos.x += pointerSmooth.x * 0.035;
     desiredPos.y += pointerSmooth.y * 0.02;
@@ -1670,8 +1710,13 @@ function animate() {
         hitMeta = { ...hitMeta, label: `${heldBook.shortTitle.toUpperCase()} · PUT BACK ON SHELF` };
       }
     }
-    if (hitMeta && activeStation === 'work' && hitMeta.actionType === 'work-pin') {
-      hitMeta = { ...hitMeta, label: `${hitMeta.label.split('·')[0].trim()} · DRAG TO REPIN` };
+    if (hitMeta && activeStation === 'work') {
+      const heldWorkId = cabin.getInspectedWorkPaper();
+      if (heldWorkId) {
+        hitMeta = { id: `held-${heldWorkId}`, label: 'CLICK ANYWHERE TO PIN BACK', actionType: 'work-held' };
+      } else if (hitMeta.actionType === 'work-pin') {
+        hitMeta = { ...hitMeta, label: `${hitMeta.label.split('·')[0].trim()} · CLICK TO FLIP · DRAG TO REPIN` };
+      }
     }
 
     if (hitMeta?.id !== currentHoverMeta?.id) {
@@ -1683,6 +1728,7 @@ function animate() {
         tooltipEl.classList.add('is-visible');
         const isDraggable =
           activeStation === 'work' &&
+          !cabin.getInspectedWorkPaper() &&
           (hitMeta.actionType === 'work-pin' || hitMeta.actionType === 'work-sticky');
         canvas.style.cursor = isDraggable ? 'grab' : 'pointer';
       } else {
@@ -1705,6 +1751,7 @@ function animate() {
     renderer.toneMappingExposure += (targetExp - renderer.toneMappingExposure) * Math.min(1, dt * 1.1);
     cabin.update(dt, elapsed);
     cabin.updateBookshelf(dt, camera, pointerSmooth, activeStation);
+    cabin.updateDetectiveBoard(dt, camera, pointerSmooth);
     cabin.syncCrtCssObject(crtTv, camera, activeStation);
   }
   crtTv.update(dt, elapsed);

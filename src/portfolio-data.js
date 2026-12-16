@@ -12,6 +12,7 @@ export const PORTFOLIO_DATA = {
       period: 'Sept–Dec 2026 · Returning May–Aug 2027',
       url: 'https://www.notion.so/',
       summary: 'Software Engineering Intern at Notion (Fall 2026) — returning for Summer 2027.',
+      backNotes: '',
       accent: '#e8e2d5',
     },
     {
@@ -22,6 +23,7 @@ export const PORTFOLIO_DATA = {
       period: 'Software',
       url: 'https://www.lyft.com/',
       summary: 'Building reliable software engineering systems and product experiences at Lyft.',
+      backNotes: '',
       accent: '#ff47c2',
     },
     {
@@ -44,6 +46,7 @@ export const PORTFOLIO_DATA = {
       period: 'Previously',
       url: 'https://verily.com/',
       summary: 'Software engineering at Verily Health, an Alphabet precision health company.',
+      backNotes: '',
       accent: '#2ec4b6',
     },
     {
@@ -54,6 +57,7 @@ export const PORTFOLIO_DATA = {
       period: 'Previously',
       url: 'https://www.intuit.com/ca/',
       summary: 'Software engineering on financial technology products at Intuit.',
+      backNotes: '',
       accent: '#5a84e8',
     },
     {
@@ -64,6 +68,7 @@ export const PORTFOLIO_DATA = {
       period: 'Previously',
       url: 'https://42macro.com/',
       summary: 'Quantitative macro research and analytics at 42 Macros LLC.',
+      backNotes: '',
       accent: '#f4a261',
     },
   ],

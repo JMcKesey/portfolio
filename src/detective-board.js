@@ -47,6 +47,225 @@ function createCrumpledPaperGeometry(w, h, seed) {
 }
 
 /**
+ * Builds the matching back-side crumpled paper mesh offset slightly behind the front face,
+ * with horizontally mirrored UVs so when the paper flips 180° around Y, penciled back notes
+ * read cleanly left-to-right and right-side-up.
+ */
+function createCrumpledPaperBackGeometry(w, h, seed) {
+  const geo = new THREE.PlaneGeometry(w, h, 20, 20);
+  const pos = geo.attributes.position;
+  const uv = geo.attributes.uv;
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    const y = pos.getY(i);
+    const u = x / w + 0.5;
+    const v = y / h + 0.5;
+    const z = sampleCrumpleHeight(u, v, seed) - 0.0007;
+    pos.setZ(i, z);
+    uv.setX(i, 1 - uv.getX(i));
+  }
+  geo.computeVertexNormals();
+  geo.computeBoundingBox();
+  geo.computeBoundingSphere();
+  return geo;
+}
+
+function drawBackPencilText(ctx, text, x, y, size = 34, { align = 'left', alpha = 0.92 } = {}) {
+  ctx.save();
+  ctx.textAlign = align;
+  ctx.font = `400 ${size}px "Shadows Into Light", "Caveat", "Bradley Hand", cursive`;
+  ctx.fillStyle = `rgba(40, 35, 30, ${alpha})`;
+  ctx.fillText(text, x, y);
+  ctx.fillStyle = `rgba(68, 60, 52, ${alpha * 0.32})`;
+  ctx.fillText(text, x + 0.85, y + 0.5);
+  ctx.restore();
+}
+
+function wrapBackParagraphs(ctx, rawText, maxWidth) {
+  if (!rawText || !rawText.trim()) return [];
+  const paragraphs = String(rawText).split('\n');
+  const out = [];
+  for (const para of paragraphs) {
+    const trimmed = para.trim();
+    if (!trimmed) {
+      out.push('');
+      continue;
+    }
+    const words = trimmed.split(/\s+/);
+    let cur = '';
+    for (const word of words) {
+      const test = cur ? `${cur} ${word}` : word;
+      if (ctx.measureText(test).width > maxWidth && cur) {
+        out.push(cur);
+        cur = word;
+      } else {
+        cur = test;
+      }
+    }
+    if (cur) out.push(cur);
+  }
+  return out;
+}
+
+/**
+ * Renders the matte lined back side of each pinned work experience sheet in #2 graphite pencil,
+ * ready for Jonathan's personal notes on what he did at each role/internship.
+ */
+function createDossierBackTexture(spec, workEntry, maxAniso) {
+  const w = 960;
+  const h = 840;
+  const cv = document.createElement('canvas');
+  cv.width = w;
+  cv.height = h;
+  const ctx = cv.getContext('2d');
+
+  const tex = new THREE.CanvasTexture(cv);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = maxAniso;
+
+  const orgTitle = workEntry?.displayOrg || spec.displayName;
+  const roleSubtitle =
+    workEntry?.period && workEntry.period !== 'Previously' && workEntry.period !== 'Software'
+      ? `${workEntry.role} · ${workEntry.period}`
+      : spec.roleLine.toLowerCase();
+  const notesText = workEntry?.backNotes || '';
+
+  function render() {
+    // 1. Warm aged cream dossier rag paper base matching the front side
+    const bg = ctx.createLinearGradient(0, 0, w, h);
+    bg.addColorStop(0, '#f0e6d2');
+    bg.addColorStop(0.55, '#e8dbc2');
+    bg.addColorStop(1, '#dccaa9');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, w, h);
+
+    // Fine organic paper fiber speckles
+    for (let i = 0; i < 2400; i++) {
+      const px = hash2(i + spec.seed * 41, 2.7) * w;
+      const py = hash2(i + spec.seed * 23, 6.1) * h;
+      ctx.fillStyle = i % 3 !== 0 ? 'rgba(84, 62, 38, 0.045)' : 'rgba(255, 250, 240, 0.075)';
+      ctx.fillRect(px, py, 2, 1.5);
+    }
+
+    // Gentle aged perimeter patina
+    const vig = ctx.createRadialGradient(w * 0.5, h * 0.5, h * 0.28, w * 0.5, h * 0.5, w * 0.68);
+    vig.addColorStop(0, 'rgba(255, 252, 244, 0.04)');
+    vig.addColorStop(0.78, 'rgba(128, 96, 58, 0.06)');
+    vig.addColorStop(1, 'rgba(72, 48, 24, 0.18)');
+    ctx.fillStyle = vig;
+    ctx.fillRect(0, 0, w, h);
+
+    // Subtle college-ruled horizontal lines across the back of the sheet
+    const ruleStartY = 212;
+    const ruleStepY = 50;
+    const ruleCount = 11;
+    const marginL = 94;
+    const marginR = w - 68;
+
+    ctx.strokeStyle = 'rgba(84, 114, 150, 0.28)';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    for (let r = 0; r < ruleCount; r++) {
+      const ry = ruleStartY + r * ruleStepY;
+      ctx.moveTo(56, ry);
+      ctx.lineTo(w - 56, ry);
+    }
+    ctx.stroke();
+
+    // Faint vertical crimson margin line
+    ctx.strokeStyle = 'rgba(176, 82, 78, 0.28)';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(marginL - 16, 48);
+    ctx.lineTo(marginL - 16, h - 52);
+    ctx.stroke();
+
+    // Pushpin hole ring at top center (matching front puncture)
+    ctx.beginPath();
+    ctx.arc(w * 0.5, 52, 8.5, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(42, 28, 16, 0.28)';
+    ctx.fill();
+
+    // Top-right small dossier index tag
+    ctx.fillStyle = 'rgba(72, 54, 38, 0.55)';
+    ctx.font = '700 18px ui-monospace, Menlo, monospace';
+    ctx.textAlign = 'right';
+    ctx.fillText(`FILE #0${spec.order} · NOTES`, w - 58, 72);
+
+    // Penciled Company Heading + hand-drawn underline
+    drawBackPencilText(ctx, orgTitle, marginL, 128, 54, { alpha: 0.96 });
+    ctx.save();
+    ctx.font = '400 54px "Shadows Into Light", "Caveat", cursive';
+    const titleW = Math.min(marginR - marginL, ctx.measureText(orgTitle).width + 14);
+    ctx.restore();
+    ctx.save();
+    ctx.strokeStyle = 'rgba(48, 44, 39, 0.56)';
+    ctx.lineWidth = 2.4;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(marginL - 2, 140);
+    ctx.quadraticCurveTo(marginL + titleW * 0.5, 143.5, marginL + titleW, 139.5);
+    ctx.stroke();
+    ctx.restore();
+
+    // Penciled Role / Term subtitle on line 1 above the ruled notes
+    drawBackPencilText(ctx, roleSubtitle, marginL, 186, 32, { alpha: 0.74 });
+
+    // Jonathan's penciled role write-up on the ruled lines (blank ruled lines if not yet populated!)
+    const bodyMaxW = marginR - marginL;
+    if (notesText.trim()) {
+      ctx.save();
+      ctx.font = '400 35px "Shadows Into Light", "Caveat", cursive';
+      const lines = wrapBackParagraphs(ctx, notesText, bodyMaxW);
+      ctx.restore();
+      lines.slice(0, ruleCount).forEach((line, idx) => {
+        if (line) {
+          drawBackPencilText(ctx, line, marginL, ruleStartY + idx * ruleStepY - 9, 35, { alpha: 0.94 });
+        }
+      });
+    }
+
+    // Subtle penciled cue along bottom right edge
+    drawBackPencilText(ctx, 'click anywhere to pin back', w - 62, h - 34, 28, {
+      align: 'right',
+      alpha: 0.52,
+    });
+
+    // Subtle paper crease shading matching the front creases (mirrored horizontally)
+    for (let k = 0; k < 5; k++) {
+      const x1 = w - hash2(spec.seed * 11 + k, 2.3) * w;
+      const y1 = hash2(spec.seed * 13 + k, 4.7) * h;
+      const ang = Math.PI - (hash2(spec.seed * 19 + k, 8.1) - 0.5) * Math.PI * 1.4;
+      const len = 180 + hash2(spec.seed * 23 + k, 3.1) * 320;
+      const x2 = x1 + Math.cos(ang) * len;
+      const y2 = y1 + Math.sin(ang) * len;
+
+      ctx.save();
+      ctx.strokeStyle = 'rgba(54, 36, 18, 0.055)';
+      ctx.lineWidth = 10 + (k % 3) * 3;
+      ctx.lineCap = 'round';
+      ctx.filter = 'blur(5px)';
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.lineTo(x2, y2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    tex.needsUpdate = true;
+  }
+
+  render();
+  if (typeof document !== 'undefined' && document.fonts) {
+    Promise.all([document.fonts.load('400 42px "Shadows Into Light"'), document.fonts.ready])
+      .then(() => render())
+      .catch(() => {});
+  }
+
+  return tex;
+}
+
+/**
  * Creates a realistic crumpled-paper dossier texture + matching crumple bumpMap
  * with the real company SVG logo printed directly onto the paper (multiply ink filter + crease lighting!).
  */
@@ -387,7 +606,9 @@ export function buildDetectiveWorkBoard({
   maxAnisotropy,
   matBrushedAlum,
   registerInteractive,
+  workEntries = [],
 }) {
+  const workById = new Map(workEntries.map((e) => [e.id, e]));
   // Chronological story arc from bottom-left -> top-left -> center -> top-right -> right!
   const storyCards = [
     {
@@ -521,22 +742,44 @@ export function buildDetectiveWorkBoard({
     shadowPlane.position.set(0.008, -0.012, 0.0006);
     cardGroup.add(shadowPlane);
 
-    // Slightly crumpled 3D paper sheet with printed real company logo
+    // Slightly crumpled 3D paper sheet (front logo side + lined penciled back side) inside its own paperHolder
+    // so clicking unpins & flips the paper up to the camera while the crimson thumbtack & red yarn stay on the corkboard!
+    const paperHolder = new THREE.Group();
+    cardGroup.add(paperHolder);
+
     const paperPBR = createDossierPaperPBR(spec, maxAnisotropy);
     const paperGeo = createCrumpledPaperGeometry(spec.w, spec.h, spec.seed);
     const paperMat = new THREE.MeshStandardMaterial({
       map: paperPBR.map,
       bumpMap: paperPBR.bumpMap,
-      bumpScale: 0.005,
-      roughness: 0.88,
+      bumpScale: 0.0045,
+      roughness: 1.0,
       metalness: 0.0,
-      side: THREE.DoubleSide,
+      envMapIntensity: 0.14,
+      side: THREE.FrontSide,
     });
     const paperMesh = new THREE.Mesh(paperGeo, paperMat);
     paperMesh.position.z = 0.002;
     paperMesh.castShadow = true;
     paperMesh.receiveShadow = true;
-    cardGroup.add(paperMesh);
+    paperHolder.add(paperMesh);
+
+    const backTex = createDossierBackTexture(spec, workById.get(spec.id), maxAnisotropy);
+    const backGeo = createCrumpledPaperBackGeometry(spec.w, spec.h, spec.seed);
+    const backMat = new THREE.MeshStandardMaterial({
+      map: backTex,
+      bumpMap: paperPBR.bumpMap,
+      bumpScale: 0.003,
+      roughness: 1.0,
+      metalness: 0.0,
+      envMapIntensity: 0.12,
+      side: THREE.BackSide,
+    });
+    const backPaperMesh = new THREE.Mesh(backGeo, backMat);
+    backPaperMesh.position.z = 0.002;
+    backPaperMesh.castShadow = true;
+    backPaperMesh.receiveShadow = true;
+    paperHolder.add(backPaperMesh);
 
     // Realistic static 3D pushpin pressed straight through top-center of the paper into the cork!
     const pinLocalY = spec.h * 0.4;
@@ -565,7 +808,9 @@ export function buildDetectiveWorkBoard({
       id: spec.id,
       hasPin: true,
       cardGroup,
+      paperHolder,
       paperMesh,
+      backPaperMesh,
       shadowPlane,
       shadowMat,
       pinGroup,
@@ -582,10 +827,12 @@ export function buildDetectiveWorkBoard({
       velY: 0,
       baseRotZ: spec.rotZ,
       restZ: boardFrontZ + zStackCounter * 0.0005,
-      phase: 'pinned', // 'pinned' | 'pulling' | 'dragging' | 'placing' | 'pushing'
+      phase: 'pinned', // 'pinned' | 'pulling' | 'dragging' | 'placing' | 'pushing' | 'inspecting' | 'returning'
       pinPull: 0,      // 0 = firmly pushed into cork, 1 = pulled out between fingers
       paperLift: 0,    // 0 = resting flat on cork, 1 = lifted off board while moving
+      inspectLerp: 0,  // 0 = pinned on corkboard, 1 = flipped 180° & held up to camera
       onPinPushCb: null,
+      onReturnRepinCb: null,
     };
     zStackCounter++;
     cardGroup.position.z = item.restZ;
@@ -744,8 +991,9 @@ export function buildDetectiveWorkBoard({
     registerInteractive(n.id, ng, n.label, 'work-sticky', { stickyId: n.id });
   }
 
-  // ---- INTERACTIVE PIN PULL-OUT -> MOVE PAPER -> PIN BACK IN CONTROLLER ----
+  // ---- INTERACTIVE PIN PULL-OUT -> MOVE PAPER -> PIN BACK IN + UNPIN/FLIP/INSPECT CONTROLLER ----
   let activeDragId = null;
+  let inspectedId = null;
   let dragOffX = 0;
   let dragOffY = 0;
   const boardPlane = new THREE.Plane();
@@ -753,6 +1001,18 @@ export function buildDetectiveWorkBoard({
   const tmpNormal = new THREE.Vector3();
   const tmpInvMat = new THREE.Matrix4();
   const tmpLocalPt = new THREE.Vector3();
+  const tmpCardInvMat = new THREE.Matrix4();
+  const tmpCardInvQuat = new THREE.Quaternion();
+  const tmpCamFwd = new THREE.Vector3();
+  const tmpTargetWorldPos = new THREE.Vector3();
+  const tmpTargetLocalPos = new THREE.Vector3();
+  const tmpTiltEuler = new THREE.Euler();
+  const tmpTiltQuat = new THREE.Quaternion();
+  const tmpAlignFrontQuat = new THREE.Quaternion();
+  const tmpFlipYQuat = new THREE.Quaternion();
+  const tmpIdentityQuat = new THREE.Quaternion();
+  const tmpZeroVec = new THREE.Vector3(0, 0, 0);
+  const Y_AXIS = new THREE.Vector3(0, 1, 0);
 
   function getBoardPlane() {
     workGroup.updateMatrixWorld(true);
@@ -778,8 +1038,9 @@ export function buildDetectiveWorkBoard({
   }
 
   function beginDrag(id, worldPt) {
+    if (inspectedId) return false;
     const item = dragItems.get(id);
-    if (!item) return false;
+    if (!item || item.phase === 'inspecting' || item.phase === 'returning') return false;
     activeDragId = id;
     const local = worldToBoardLocal(worldPt);
     dragOffX = item.x - local.x;
@@ -812,12 +1073,137 @@ export function buildDetectiveWorkBoard({
     activeDragId = null;
   }
 
-  function update(dt) {
+  function inspectPaper(id, { onUnpin, onRepin } = {}) {
+    if (activeDragId) endDrag();
+
+    // Closing currently inspected paper (toggle same id or pass null)
+    if (!id || inspectedId === id) {
+      if (inspectedId) {
+        const cur = dragItems.get(inspectedId);
+        if (cur) {
+          cur.phase = 'returning';
+          cur.onReturnRepinCb = onRepin || null;
+        }
+        inspectedId = null;
+      }
+      return null;
+    }
+
+    const nextItem = dragItems.get(id);
+    if (!nextItem || !nextItem.hasPin || !nextItem.paperHolder) return inspectedId;
+
+    // Return any previously inspected paper smoothly first
+    if (inspectedId) {
+      const prev = dragItems.get(inspectedId);
+      if (prev) {
+        prev.phase = 'returning';
+        prev.onReturnRepinCb = null;
+      }
+    }
+
+    inspectedId = id;
+    nextItem.phase = 'inspecting';
+    nextItem.onReturnRepinCb = null;
+    if (onUnpin) onUnpin(id);
+    return inspectedId;
+  }
+
+  function getInspectAmount() {
+    let maxAmt = 0;
+    for (const item of dragItems.values()) {
+      if (item.inspectLerp > maxAmt) maxAmt = item.inspectLerp;
+    }
+    return maxAmt;
+  }
+
+  function update(dt, camera, pointerSmooth) {
     const safeDt = Math.min(dt, 0.05);
     let yarnNeedsUpdate = false;
 
     for (const item of dragItems.values()) {
       if (item.phase === 'pinned') continue;
+
+      if (item.phase === 'inspecting' || item.phase === 'returning') {
+        const isOpen = item.phase === 'inspecting';
+        if (isOpen) {
+          // 1. Pull thumbtack straight out of the cork first, then slip & flip the paper right up to the camera!
+          item.pinPull += (0.85 - item.pinPull) * Math.min(1, safeDt * 13);
+          if (item.pinPull > 0.24) {
+            item.inspectLerp += (1 - item.inspectLerp) * Math.min(1, safeDt * 7.2);
+            if (item.inspectLerp > 0.998) item.inspectLerp = 1;
+          }
+        } else {
+          // 2. Flip paper cleanly back to its logo side and glide onto the corkboard, then drive thumbtack back in!
+          item.inspectLerp += (0 - item.inspectLerp) * Math.min(1, safeDt * 8.2);
+          if (item.inspectLerp < 0.16) {
+            if (item.onReturnRepinCb) {
+              item.onReturnRepinCb();
+              item.onReturnRepinCb = null;
+            }
+            item.pinPull += (0 - item.pinPull) * Math.min(1, safeDt * 10.5);
+          }
+          if (item.inspectLerp < 0.004 && item.pinPull < 0.008) {
+            item.inspectLerp = 0;
+            item.pinPull = 0;
+            item.phase = 'pinned';
+          }
+        }
+
+        // Keep cardGroup grounded at its pinned spot on the corkboard so pinGroup + red yarn stay cleanly anchored!
+        item.cardGroup.position.set(item.x, item.y, item.restZ);
+        item.cardGroup.rotation.set(0, 0, item.baseRotZ);
+
+        // Animate the thumbtack pulling out / pushing back into the corkboard
+        if (item.pinGroup) {
+          item.pinGroup.position.z = 0.004 + item.pinPull * 0.056;
+          item.pinGroup.rotation.x = item.basePinRotX - item.pinPull * 0.34;
+          item.pinGroup.rotation.y = item.basePinRotY + item.pinPull * 0.14;
+        }
+
+        // Fade contact shadow on corkboard as the paper lifts away
+        const ease = item.inspectLerp * item.inspectLerp * (3 - 2 * item.inspectLerp);
+        item.shadowPlane.position.set(0.008, -0.012, 0.0006);
+        item.shadowPlane.scale.setScalar(1);
+        item.shadowMat.opacity = Math.max(0, 0.9 * (1 - ease * 1.35));
+
+        // Position & 180°-flip paperHolder smoothly in front of camera!
+        if (item.paperHolder) {
+          if (camera && ease > 0.001) {
+            item.cardGroup.updateWorldMatrix(true, false);
+            tmpCardInvMat.copy(item.cardGroup.matrixWorld).invert();
+            item.cardGroup.getWorldQuaternion(tmpCardInvQuat).invert();
+
+            // Place flipped paper dead-center 0.54m in front of camera (fills ~78% viewport height, super crisp!)
+            tmpCamFwd.set(0, 0, -1).applyQuaternion(camera.quaternion);
+            tmpTargetWorldPos.copy(camera.position).addScaledVector(tmpCamFwd, 0.54);
+            tmpTargetLocalPos.copy(tmpTargetWorldPos).applyMatrix4(tmpCardInvMat);
+
+            // Subtle slight outward arc as paper slips off the pin & turns around
+            const slipArc = Math.sin(ease * Math.PI) * 0.08;
+            item.paperHolder.position.lerpVectors(tmpZeroVec, tmpTargetLocalPos, ease);
+            item.paperHolder.position.z += slipArc;
+
+            // Gentle tactile mouse parallax tilt while holding the flipped sheet
+            const px = (pointerSmooth?.x || 0) * 0.08 * ease;
+            const py = -(pointerSmooth?.y || 0) * 0.055 * ease;
+            tmpTiltEuler.set(py, px, 0, 'YXZ');
+            tmpTiltQuat.setFromEuler(tmpTiltEuler);
+
+            // Align front cleanly to camera first (zero 180° slerp singularity), then rotate cleanly 180° around Y!
+            tmpAlignFrontQuat.copy(tmpCardInvQuat).multiply(camera.quaternion).multiply(tmpTiltQuat);
+            tmpFlipYQuat.setFromAxisAngle(Y_AXIS, Math.PI * ease);
+            item.paperHolder.quaternion
+              .slerpQuaternions(tmpIdentityQuat, tmpAlignFrontQuat, ease)
+              .multiply(tmpFlipYQuat);
+          } else {
+            item.paperHolder.position.set(0, 0, 0);
+            item.paperHolder.quaternion.identity();
+          }
+        }
+
+        if (item.hasPin) yarnNeedsUpdate = true;
+        continue;
+      }
 
       const prevX = item.x;
       const prevY = item.y;
@@ -920,6 +1306,9 @@ export function buildDetectiveWorkBoard({
     dragTo,
     endDrag,
     isDragging: () => activeDragId !== null,
+    inspectPaper,
+    getInspectedId: () => inspectedId,
+    getInspectAmount,
     update,
   };
 }

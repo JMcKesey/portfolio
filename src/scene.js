@@ -2010,6 +2010,7 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
     maxAnisotropy,
     matBrushedAlum,
     registerInteractive,
+    workEntries: [PORTFOLIO_DATA.currently[0], PORTFOLIO_DATA.currently[1], ...PORTFOLIO_DATA.previously],
   });
 
   registerInteractive('work-board', frameBack, 'WORK DETECTIVE BOARD · EXPERIENCE', 'station', { station: 'work' });
@@ -3928,6 +3929,11 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
   );
   scene.add(journalReadLight);
 
+  // Soft warm matte reading fill for inspecting flipped work experience papers up close
+  const workReadLight = new THREE.PointLight('#ffe8c8', 0, 2.8, 1.35);
+  workReadLight.position.set(1.96, 2.52, -1.65);
+  scene.add(workReadLight);
+
   // =========================================================================
   // 11. CURATED CAMERA PRESETS (INCLUDING CRT TV & CASSETTE DECK!)
   // =========================================================================
@@ -3941,8 +3947,9 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
       target: new THREE.Vector3(-0.62, 1.38, -3.54),
     },
     work: {
-      pos: new THREE.Vector3(1.55, 2.02, -1.35),
-      target: new THREE.Vector3(4.72, 1.94, -1.25),
+      // Centered full-screen dead-on view of the right-wall detective corkboard (no sidebar!)
+      pos: new THREE.Vector3(1.88, 1.98, -1.65),
+      target: new THREE.Vector3(4.72, 1.96, -1.65),
     },
     projects: {
       // Full-screen dead-center reading view aimed perpendicularly at the picked-up, tilted open journal (no sidebar!)
@@ -4291,8 +4298,7 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
     }
     dAttr.needsUpdate = true;
 
-    // 5. Detective Corkboard (interactive pin pull-out, paper drag, live catenary yarn & repin physics!)
-    detectiveBoardCtrl.update(safeDt);
+    // 5. Detective Corkboard updated via updateDetectiveBoard(dt, camera, pointerSmooth) after camera sync!
 
     // 6. Workbench Project Devices (subtle tactile lift on focus)
     let activeDev = null;
@@ -4542,11 +4548,24 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
     bookshelfCtrl.update(dt, cam, bookHover, pointerSmooth);
   }
 
+  function updateDetectiveBoard(dt, cam, pointerSmooth) {
+    detectiveBoardCtrl.update(dt, cam, pointerSmooth);
+    const amt = detectiveBoardCtrl.getInspectAmount();
+    workReadLight.intensity = amt * 1.15;
+    if (cam && amt > 0.01) {
+      // Gently track camera overhead so the flipped back side is warmly & evenly illuminated with zero glare
+      workReadLight.position.set(cam.position.x + 0.14, cam.position.y + 0.42, cam.position.z);
+    }
+  }
+
   return {
     interactiveTargets,
     cameraPresets,
     update,
     updateBookshelf,
+    updateDetectiveBoard,
+    inspectWorkPaper: (id, cbs) => detectiveBoardCtrl.inspectPaper(id, cbs),
+    getInspectedWorkPaper: () => detectiveBoardCtrl.getInspectedId(),
     pickBook: (bookId) => (bookshelfCtrl ? bookshelfCtrl.pickBook(bookId) : null),
     getInspectedBook: () => (bookshelfCtrl ? bookshelfCtrl.getInspectedBook() : null),
     getBookshelfCatalog: () => (bookshelfCtrl ? bookshelfCtrl.books : []),
