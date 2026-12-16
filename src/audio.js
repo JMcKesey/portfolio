@@ -32,6 +32,12 @@ export class CabinAudio {
       snowSleet: null,
       nightOwl: null,
       tapeOpen: null,
+      cassetteSwap: null,
+      lampClick: null,
+      logThrow: null,
+      humidorOpen: null,
+      humidorClose: null,
+      clockTick: null,
       pageFlip: null,
       pinPush: null,
       pinPull: null,
@@ -41,6 +47,7 @@ export class CabinAudio {
     this.realFireGain = null;
     this.realWindGain = null;
     this.realSnowGain = null;
+    this.clockTickGain = null;
 
     // Live interactive shortwave receiver bus (active in 4 Contact)
     this.radioFocused = false;
@@ -211,6 +218,12 @@ export class CabinAudio {
       ['snowSleet', './assets/audio/snow_sleet.mp3'],
       ['nightOwl', './assets/audio/night_owl.mp3'],
       ['tapeOpen', './assets/audio/tape_open.mp3'],
+      ['cassetteSwap', './assets/audio/cassette_swap.mp3'],
+      ['lampClick', './assets/audio/lamp_click.mp3'],
+      ['logThrow', './assets/audio/log_throw.mp3'],
+      ['humidorOpen', './assets/audio/humidor_open.mp3'],
+      ['humidorClose', './assets/audio/humidor_close.mp3'],
+      ['clockTick', './assets/audio/clock_tick.mp3'],
       ['pageFlip', './assets/audio/page_flip.mp3'],
       ['pinPush', './assets/audio/pin_push.mp3'],
       ['pinPull', './assets/audio/pin_pull.mp3'],
@@ -276,6 +289,22 @@ export class CabinAudio {
       g.connect(this.layers.snow.gain);
       src.start(now);
       this.realSnowGain = g;
+    } else if (key === 'clockTick' && !this.clockTickGain) {
+      // Very faint, warm distant mantel clock ticking continuously in the background (daveincamas #27086)
+      const src = this.ctx.createBufferSource();
+      src.buffer = buffer;
+      src.loop = true;
+      const lp = this.ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.value = 2600;
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.0001, now);
+      g.gain.linearRampToValueAtTime(0.068, now + 1.4);
+      src.connect(lp);
+      lp.connect(g);
+      g.connect(this.masterGain);
+      src.start(now);
+      this.clockTickGain = g;
     } else if ((key === 'shortwaveStatic' || key === 'shortwaveScan') && !this.radioBedStarted) {
       if (this.buffers.shortwaveStatic && this.buffers.shortwaveScan) {
         this.radioBedStarted = true;
@@ -830,27 +859,38 @@ export class CabinAudio {
     osc.stop(now + dur + 0.01);
   }
 
-  // Heavy wooden log landing thud + initial coal scatter when tossed into the grate
+  // Heavy wooden firewood plank landing in the hearth (TheLittleCrow #589866) + coal scatter
   playLogThud() {
     if (!this._ready()) return;
     const now = this.ctx.currentTime;
-    const osc = this.ctx.createOscillator();
-    const g = this.ctx.createGain();
-    osc.type = 'triangle';
-    osc.frequency.setValueAtTime(145, now);
-    osc.frequency.exponentialRampToValueAtTime(48, now + 0.11);
-    g.gain.setValueAtTime(0.24, now);
-    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.14);
-    osc.connect(g);
-    g.connect(this.masterGain);
-    osc.start(now);
-    osc.stop(now + 0.16);
+    if (this.buffers.logThrow) {
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.buffers.logThrow;
+      src.playbackRate.value = 0.96 + Math.random() * 0.08;
+      const g = this.ctx.createGain();
+      g.gain.value = 0.82;
+      src.connect(g);
+      g.connect(this.masterGain);
+      src.start(now);
+    } else {
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(145, now);
+      osc.frequency.exponentialRampToValueAtTime(48, now + 0.11);
+      g.gain.setValueAtTime(0.24, now);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + 0.14);
+      osc.connect(g);
+      g.connect(this.masterGain);
+      osc.start(now);
+      osc.stop(now + 0.16);
+    }
 
     // Quick scatter of coal snaps on landing
     for (let i = 0; i < 4; i++) {
       setTimeout(() => {
-        if (this._ready()) this._spawnCrackle(0.14 + Math.random() * 0.12);
-      }, i * 32);
+        if (this._ready()) this._spawnCrackle(0.12 + Math.random() * 0.1);
+      }, 45 + i * 36);
     }
   }
 
@@ -881,9 +921,21 @@ export class CabinAudio {
     }
   }
 
+  // Real lamp switch click (whorn1 #71583)
   playLanternToggle(isOn) {
     if (!this._ready()) return;
     const now = this.ctx.currentTime;
+    if (this.buffers.lampClick) {
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.buffers.lampClick;
+      src.playbackRate.value = isOn ? 1.02 : 0.86;
+      const g = this.ctx.createGain();
+      g.gain.value = 0.78;
+      src.connect(g);
+      g.connect(this.masterGain);
+      src.start(now);
+      return;
+    }
     const osc = this.ctx.createOscillator();
     const g = this.ctx.createGain();
     osc.type = 'square';
@@ -895,6 +947,25 @@ export class CabinAudio {
     g.connect(this.masterGain);
     osc.start(now);
     osc.stop(now + 0.055);
+  }
+
+  // Real wooden cigar humidor lid open & close foley (Benjamin152 #445149)
+  playHumidorToggle(isOpen) {
+    if (!this._ready()) return;
+    const now = this.ctx.currentTime;
+    const buf = isOpen ? this.buffers.humidorOpen : this.buffers.humidorClose;
+    if (buf) {
+      const src = this.ctx.createBufferSource();
+      src.buffer = buf;
+      src.playbackRate.value = 0.97 + Math.random() * 0.06;
+      const g = this.ctx.createGain();
+      g.gain.value = isOpen ? 0.82 : 0.88;
+      src.connect(g);
+      g.connect(this.masterGain);
+      src.start(now);
+      return;
+    }
+    this.playDeviceSelect();
   }
 
   playRadioTune() {
@@ -1127,10 +1198,22 @@ export class CabinAudio {
     osc.stop(now + 0.1);
   }
 
-  // Tactile mechanical cassette eject clunk + real Freesound CC0 tape door open foley + bay snap-in click
+  // Real cassette case-open -> insert -> latch shut foley (Fats Million #187788)
   playCassetteSwap() {
     if (!this._ready()) return;
     const now = this.ctx.currentTime;
+
+    if (this.buffers.cassetteSwap) {
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.buffers.cassetteSwap;
+      src.playbackRate.value = 0.98 + Math.random() * 0.04;
+      const g = this.ctx.createGain();
+      g.gain.value = 0.86;
+      src.connect(g);
+      g.connect(this.masterGain);
+      src.start(now);
+      return;
+    }
 
     if (this.buffers.tapeOpen) {
       const src = this.ctx.createBufferSource();

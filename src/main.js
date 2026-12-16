@@ -1842,7 +1842,7 @@ canvas.addEventListener('pointerup', (e) => {
     }
   } else if (meta.actionType === 'cigar-box') {
     const isOpen = cabin.toggleCigarBox();
-    audio.playDeviceSelect();
+    audio.playHumidorToggle(isOpen);
     showToast(isOpen ? 'Cedar humidor opened' : 'Cedar humidor closed');
   } else if (meta.actionType === 'whisky-glass') {
     cabin.swirlWhisky();
