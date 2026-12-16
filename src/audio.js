@@ -14,10 +14,10 @@ export class CabinAudio {
     this.ctx = null;
     this.masterGain = null;
     this.layers = {
-      fire: { gain: null, level: 0.72, on: true },
-      wind: { gain: null, level: 0.48, on: true },
-      snow: { gain: null, level: 0.55, on: true },
-      music: { gain: null, level: 0.1, on: true },
+      fire: { gain: null, level: 0.88, on: true },
+      wind: { gain: null, level: 0.16, on: true },
+      snow: { gain: null, level: 0.14, on: true },
+      music: { gain: null, level: 0.05, on: true },
     };
     this.windFilter = null;
     this.noiseBuffer = null;
@@ -275,24 +275,34 @@ export class CabinAudio {
       const src = this.ctx.createBufferSource();
       src.buffer = buffer;
       src.loop = true;
+      // Soft window-glass low-pass so outside wind feels authentically behind closed cabin glass
+      const lp = this.ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.value = 1350;
       const g = this.ctx.createGain();
       g.gain.setValueAtTime(0.0001, now);
-      g.gain.linearRampToValueAtTime(0.62, now + 1.2);
-      src.connect(g);
+      g.gain.linearRampToValueAtTime(0.55, now + 1.2);
+      src.connect(lp);
+      lp.connect(g);
       g.connect(this.layers.wind.gain);
       src.start(now);
       this.realWindGain = g;
       if (this.windSynthGain) {
-        this.windSynthGain.gain.setTargetAtTime(0.06, now, 0.5);
+        this.windSynthGain.gain.setTargetAtTime(0.04, now, 0.5);
       }
     } else if (key === 'snowSleet' && !this.realSnowGain) {
       const src = this.ctx.createBufferSource();
       src.buffer = buffer;
       src.loop = true;
+      // Soft window-glass low-pass so sleet on glass sounds muffled & distant outside
+      const lp = this.ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.value = 1650;
       const g = this.ctx.createGain();
       g.gain.setValueAtTime(0.0001, now);
-      g.gain.linearRampToValueAtTime(0.58, now + 1.2);
-      src.connect(g);
+      g.gain.linearRampToValueAtTime(0.5, now + 1.2);
+      src.connect(lp);
+      lp.connect(g);
       g.connect(this.layers.snow.gain);
       src.start(now);
       this.realSnowGain = g;
@@ -318,7 +328,7 @@ export class CabinAudio {
       lp.frequency.value = 3800;
       const g = this.ctx.createGain();
       g.gain.setValueAtTime(0.0001, now);
-      g.gain.linearRampToValueAtTime(0.055, now + 1.2);
+      g.gain.linearRampToValueAtTime(0.045, now + 1.2);
       src.connect(lp);
       lp.connect(g);
       g.connect(this.masterGain);
@@ -374,7 +384,7 @@ export class CabinAudio {
   setClockFocus(focused) {
     if (!this.ctx || !this.clockTickGain) return;
     const now = this.ctx.currentTime;
-    this.clockTickGain.gain.setTargetAtTime(focused ? 0.14 : 0.055, now, 0.25);
+    this.clockTickGain.gain.setTargetAtTime(focused ? 0.12 : 0.045, now, 0.25);
     if (this.clockTickFilter) {
       this.clockTickFilter.frequency.setTargetAtTime(focused ? 5400 : 3800, now, 0.25);
     }
