@@ -922,8 +922,10 @@ function toggleInspectWorkPaper(workId) {
   cabin.inspectWorkPaper(workId, {
     onUnpin: () => {
       audio.playPinPull();
+      setTimeout(() => audio.playPaperTwist(1, 0.58), 110);
     },
     onRepin: () => {
+      audio.playPaperTwist(-1, 0.5);
       audio.playPinPush();
     },
   });
@@ -1027,6 +1029,11 @@ function setStation(stationId, { silent = false } = {}) {
     streamStationId = null;
     streamLastKey = '';
     tuneRadioTo(88.5, { playAudio: !silent && audio.enabled });
+    if (!silent) {
+      setTimeout(() => {
+        if (activeStation === 'links') audio.playPaperTwist(1, 0.62);
+      }, 520);
+    }
   }
   const { strength: radioStr } = computeRadioSignal(targetRadioMhz);
   audio.setRadioFocus(enteringRadio, targetRadioMhz, radioStr);
@@ -1042,7 +1049,7 @@ function setStation(stationId, { silent = false } = {}) {
   // Pick up & flip the propped-up vintage mantel postcard when entering 1 About, and set it back on the mantel when leaving!
   const openingAbout = stationId === 'about';
   cabin.setAboutPostcardPicked(openingAbout, { showBack: true });
-  if (openingAbout && !silent) audio.playPageFlip(1);
+  if (openingAbout && !silent) audio.playPaperTwist(1);
 
   // Return any inspected book or work paper smoothly back when leaving their station
   if (stationId !== 'bookshelf' && cabin.getInspectedBook()) {
@@ -1598,7 +1605,7 @@ function finishBoardDrag() {
     cabin.boardEndDrag({
       onPinPush: (hasPin) => {
         if (hasPin) audio.playPinPush();
-        else audio.playPageFlip(-1);
+        else audio.playPaperTwist(-1);
       },
     });
     canvas.style.cursor = 'grab';
@@ -1640,7 +1647,7 @@ canvas.addEventListener('pointermove', (e) => {
       if (raycaster.ray.intersectPlane(plane, dragPlaneHit)) {
         cabin.boardBeginDrag(pendingBoardDrag.itemId, dragPlaneHit);
         if (pendingBoardDrag.hasPin) audio.playPinPull();
-        else audio.playPageFlip(1);
+        else audio.playPaperTwist(1);
         tooltipEl.classList.remove('is-visible');
         currentHoverMeta = null;
         canvas.style.cursor = 'grabbing';
@@ -1771,7 +1778,7 @@ canvas.addEventListener('pointerup', (e) => {
   if (activeStation === 'about') {
     if (meta.actionType === 'about-postcard') {
       const showingBack = cabin.toggleAboutPostcardFlip();
-      audio.playPageFlip(showingBack ? 1 : -1);
+      audio.playPaperTwist(showingBack ? 1 : -1);
       return;
     }
     setStation('overview');
@@ -1832,7 +1839,7 @@ canvas.addEventListener('pointerup', (e) => {
       setStation('about');
     } else {
       const showingBack = cabin.toggleAboutPostcardFlip();
-      audio.playPageFlip(showingBack ? 1 : -1);
+      audio.playPaperTwist(showingBack ? 1 : -1);
     }
   } else if (meta.actionType === 'pick-book') {
     if (activeStation !== 'bookshelf') {

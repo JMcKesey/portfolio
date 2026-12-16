@@ -39,6 +39,7 @@ export class CabinAudio {
       humidorClose: null,
       clockTick: null,
       pageFlip: null,
+      paperTwist: null,
       pinPush: null,
       pinPull: null,
     };
@@ -225,6 +226,7 @@ export class CabinAudio {
       ['humidorClose', './assets/audio/humidor_close.mp3'],
       ['clockTick', './assets/audio/clock_tick.mp3'],
       ['pageFlip', './assets/audio/page_flip.mp3'],
+      ['paperTwist', './assets/audio/paper_twist.mp3'],
       ['pinPush', './assets/audio/pin_push.mp3'],
       ['pinPull', './assets/audio/pin_pull.mp3'],
     ];
@@ -1407,16 +1409,16 @@ export class CabinAudio {
     }
   }
 
-  // Real CC0 Freesound crisp archival paper page-turn sound
+  // Real Freesound (Frostnox #849822) book & page-turning sound
   playPageFlip(direction = 1) {
     if (!this._ready()) return;
     const now = this.ctx.currentTime;
     if (this.buffers.pageFlip) {
       const src = this.ctx.createBufferSource();
       src.buffer = this.buffers.pageFlip;
-      src.playbackRate.value = direction >= 0 ? 0.96 + Math.random() * 0.1 : 1.04 + Math.random() * 0.08;
+      src.playbackRate.value = direction >= 0 ? 0.96 + Math.random() * 0.08 : 1.03 + Math.random() * 0.08;
       const g = this.ctx.createGain();
-      g.gain.value = 0.72;
+      g.gain.value = 0.85;
       src.connect(g);
       g.connect(this.masterGain);
       src.start(now);
@@ -1439,6 +1441,24 @@ export class CabinAudio {
     g.connect(this.masterGain);
     src.start(now);
     src.stop(now + 0.26);
+  }
+
+  // Real Freesound (Valenspire #699356) paper twist/handling sound for all non-book paper interactions
+  playPaperTwist(direction = 1, volume = 0.78) {
+    if (!this._ready()) return;
+    const now = this.ctx.currentTime;
+    if (this.buffers.paperTwist) {
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.buffers.paperTwist;
+      src.playbackRate.value = direction >= 0 ? 0.96 + Math.random() * 0.08 : 1.03 + Math.random() * 0.08;
+      const g = this.ctx.createGain();
+      g.gain.value = volume;
+      src.connect(g);
+      g.connect(this.masterGain);
+      src.start(now);
+      return;
+    }
+    this.playPageFlip(direction);
   }
 
   // Crisp crystal rocks glass ice-cube clink
