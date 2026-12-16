@@ -320,40 +320,16 @@ function createDossierPaperPBR(spec, maxAniso) {
     ctx.fillStyle = vig;
     ctx.fillRect(0, 0, w, h);
 
-    // Subtle vintage index-card ruled framing & dossier stamp header
-    ctx.strokeStyle = 'rgba(72, 54, 38, 0.24)';
-    ctx.lineWidth = 2;
-    ctx.strokeRect(24, 24, w - 48, h - 48);
-
-    // Subtle horizontal lined notepad rules near bottom metadata area
-    ctx.strokeStyle = 'rgba(104, 128, 152, 0.2)';
-    ctx.lineWidth = 1.5;
-    for (const ly of [392, 438, 484]) {
-      ctx.beginPath();
-      ctx.moveTo(42, ly);
-      ctx.lineTo(w - 42, ly);
-      ctx.stroke();
-    }
-
-    // Top-left & top-right dossier filing metadata
-    ctx.fillStyle = 'rgba(64, 48, 34, 0.78)';
-    ctx.font = '700 20px ui-monospace, Menlo, monospace';
-    ctx.textAlign = 'left';
-    ctx.fillText(`FILE #0${spec.order}`, 42, 62);
-    ctx.textAlign = 'right';
-    ctx.fillStyle = spec.order === 5 ? '#9c261d' : 'rgba(72, 54, 38, 0.72)';
-    ctx.fillText(spec.tag.toUpperCase(), w - 42, 62);
-
     // Pushpin hole ring at top-center
     ctx.beginPath();
     ctx.arc(w * 0.5, 52, 9, 0, Math.PI * 2);
     ctx.fillStyle = 'rgba(42, 28, 16, 0.32)';
     ctx.fill();
 
-    // 2. PRINTED REAL COMPANY LOGO ON PAPER (Multiply ink blend + slight print aging!)
+    // 2. PRINTED REAL COMPANY LOGO ON PAPER — logo only, centered cleanly below the pushpin!
     if (logoImg && logoImg.complete && logoImg.naturalWidth > 0) {
-      const maxW = w * (spec.logoScaleW || 0.68);
-      const maxH = h * (spec.logoScaleH || 0.38);
+      const maxW = w * Math.min(0.8, (spec.logoScaleW || 0.68) * 1.15);
+      const maxH = h * Math.min(0.62, (spec.logoScaleH || 0.38) * 1.45);
       const aspect = logoImg.naturalWidth / logoImg.naturalHeight;
       let dw = maxW;
       let dh = dw / aspect;
@@ -362,7 +338,7 @@ function createDossierPaperPBR(spec, maxAniso) {
         dw = dh * aspect;
       }
       const lx = (w - dw) * 0.5;
-      const ly = 248 - dh * 0.5;
+      const ly = h * 0.53 - dh * 0.5;
 
       // Render logo onto offscreen canvas with subtle ink-on-paper filter (slightly toned contrast & warm photocopy feel)
       const tmp = document.createElement('canvas');
@@ -375,28 +351,12 @@ function createDossierPaperPBR(spec, maxAniso) {
       ctx.save();
       // Multiply blends white areas seamlessly into the aged cream paper and inks colors naturally into the fibers!
       ctx.globalCompositeOperation = 'multiply';
-      ctx.globalAlpha = 0.9;
+      ctx.globalAlpha = 0.92;
       ctx.drawImage(tmp, lx, ly, dw, dh);
       ctx.restore();
-    } else {
-      // Clean typographic fallback while SVG loads
-      ctx.fillStyle = '#2a221c';
-      ctx.font = '700 54px Georgia, serif';
-      ctx.textAlign = 'center';
-      ctx.fillText(spec.displayName, w * 0.5, 240);
     }
 
-    // 3. Typewriter company & role stamp below logo
-    ctx.textAlign = 'center';
-    ctx.fillStyle = 'rgba(40, 30, 22, 0.88)';
-    ctx.font = '700 28px Georgia, "Times New Roman", serif';
-    ctx.fillText(spec.displayName, w * 0.5, 424);
-
-    ctx.fillStyle = 'rgba(72, 54, 38, 0.8)';
-    ctx.font = '600 20px ui-monospace, Menlo, monospace';
-    ctx.fillText(spec.roleLine, w * 0.5, 470);
-
-    // 4. REALISTIC CRUMPLED PAPER FOLDS OVERLAY (drawn ON TOP of the printed logo so creases visibly bend & shade the ink!)
+    // 3. REALISTIC CRUMPLED PAPER FOLDS OVERLAY (drawn ON TOP of the printed logo so creases visibly bend & shade the ink!)
     // Also populate matching height/bumpMap from the exact same crumple field!
     bctx.fillStyle = '#808080';
     bctx.fillRect(0, 0, w, h);
