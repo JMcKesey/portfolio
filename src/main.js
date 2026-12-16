@@ -1426,10 +1426,30 @@ canvas.addEventListener('pointerup', (e) => {
   pointerNdc.y = -(e.clientY / window.innerHeight) * 2 + 1;
   raycaster.setFromCamera(pointerNdc, camera);
   const hits = raycaster.intersectObjects(cabin.interactiveTargets, true);
-  if (!hits.length) return;
+  if (!hits.length) {
+    if (activeStation === 'projects') setStation('overview');
+    return;
+  }
 
   const meta = findInteractiveMeta(hits[0].object);
-  if (!meta) return;
+  if (!meta) {
+    if (activeStation === 'projects') setStation('overview');
+    return;
+  }
+
+  // While the journal is picked up & open in 3 Projects, clicking anywhere outside the book itself returns to the cabin!
+  if (activeStation === 'projects') {
+    const isOnBook =
+      meta.actionType === 'journal-link' ||
+      meta.actionType === 'journal-prev' ||
+      meta.actionType === 'journal-next' ||
+      meta.id === 'journal-cover';
+    if (!isOnBook) {
+      setStation('overview');
+      return;
+    }
+    if (meta.id === 'journal-cover') return;
+  }
 
   if (meta.actionType === 'station') {
     if (meta.station === 'window' && activeStation === 'window') return;
@@ -1616,7 +1636,7 @@ function animate() {
         (hitMeta.id === 'wall-photo' && activeStation === 'photo') ||
         (hitMeta.id === 'cabin-bookshelf' && activeStation === 'bookshelf') ||
         (hitMeta.id === 'work-board' && activeStation === 'work') ||
-        (hitMeta.id === 'journal-blotter' && activeStation === 'projects'))
+        ((hitMeta.id === 'journal-blotter' || hitMeta.id === 'journal-cover') && activeStation === 'projects'))
     ) {
       hitMeta = null;
     }

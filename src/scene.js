@@ -3089,6 +3089,8 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
 
   // Register interactive targets: closed cover opens Projects; left/right pages flip spreads once open!
   tagInteractive(leftBoard, { id: 'journal-cover', label: 'ENGINEERING LOG · OPEN PROJECTS', actionType: 'station', station: 'projects' });
+  tagInteractive(rightBoard, { id: 'journal-cover', label: 'ENGINEERING LOG · OPEN PROJECTS', actionType: 'station', station: 'projects' });
+  tagInteractive(spineBridge, { id: 'journal-cover', label: 'ENGINEERING LOG · OPEN PROJECTS', actionType: 'station', station: 'projects' });
   tagInteractive(frontCoverPlate, { id: 'journal-cover', label: 'ENGINEERING LOG · OPEN PROJECTS', actionType: 'station', station: 'projects' });
   tagInteractive(leftPageMesh, { id: 'journal-left', label: 'ENGINEERING JOURNAL · PREV PAGE (←)', actionType: 'journal-prev' });
   // Invisible clickable 3D hitbox right over the inline GitHub / Demo Link on the right page (rows 9..12)
@@ -3104,7 +3106,7 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
   tagInteractive(journalLinkHit, { id: 'journal-link', label: 'OPEN PROJECT LINK ↗', actionType: 'journal-link' });
   tagInteractive(rightPageMesh, { id: 'journal-right', label: 'ENGINEERING JOURNAL · NEXT PAGE (→)', actionType: 'journal-next' });
   tagInteractive(blotter, { id: 'journal-blotter', label: 'ENGINEERING JOURNAL · PROJECTS', actionType: 'station', station: 'projects' });
-  interactiveTargets.push(frontCoverPlate, leftBoard, leftPageMesh, journalLinkHit, rightPageMesh, blotter);
+  interactiveTargets.push(frontCoverPlate, leftBoard, rightBoard, spineBridge, leftPageMesh, journalLinkHit, rightPageMesh, blotter);
 
   // =========================================================================
   // 7c. TO THE LEFT OF THE LEATHER DOSSIER: OPEN CEDAR CIGAR BOX & CRYSTAL WHISKY GLASS
