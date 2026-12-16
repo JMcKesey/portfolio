@@ -1406,7 +1406,7 @@ function tossFirewoodLog() {
 }
 
 function syncLampsHud() {
-  if (!cabin) return;
+  if (!cabin || !btnLantern || !lanternLabel) return;
   const count = cabin.getActiveLampCount();
   btnLantern.classList.toggle('is-active', count > 0);
   lanternLabel.textContent = count === 2 ? 'Lamps · On' : count === 1 ? 'Lamps · Dim' : 'Lamps · Off';
@@ -1469,7 +1469,7 @@ btnBack.addEventListener('click', () => setStation('overview'));
 btnClosePanel.addEventListener('click', () => setStation('overview'));
 btnJournalPrevPill?.addEventListener('click', () => flipJournalTo(selectedDeviceIndex - 1));
 btnJournalNextPill?.addEventListener('click', () => flipJournalTo(selectedDeviceIndex + 1));
-btnLantern.addEventListener('click', toggleLamps);
+btnLantern?.addEventListener('click', toggleLamps);
 btnSound.addEventListener('click', toggleSound);
 btnMixer?.addEventListener('click', (e) => {
   e.stopPropagation();
