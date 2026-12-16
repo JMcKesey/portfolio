@@ -264,14 +264,8 @@ const scPlayer = new SoundCloudCassettePlayer(PORTFOLIO_DATA.cassettes[0].url, (
   }
 });
 
-let toastTimeout = null;
-function showToast(msg) {
-  toastEl.textContent = msg;
-  toastEl.classList.add('is-visible');
-  if (toastTimeout) clearTimeout(toastTimeout);
-  toastTimeout = setTimeout(() => {
-    toastEl.classList.remove('is-visible');
-  }, 3000);
+function showToast() {
+  // Micro-interaction popup toasts intentionally disabled for an authentic, UI-free cabin experience
 }
 
 function esc(str) {
@@ -1038,6 +1032,9 @@ function setStation(stationId, { silent = false } = {}) {
   const { strength: radioStr } = computeRadioSignal(targetRadioMhz);
   audio.setRadioFocus(enteringRadio, targetRadioMhz, radioStr);
 
+  // Gently bring the mantel clock ticking closer when zoomed in on the clock face
+  audio.setClockFocus(stationId === 'clock');
+
   // Swing the leather engineering journal physically OPEN when entering 3 Projects, and close it when leaving!
   const openingJournal = stationId === 'projects';
   cabin.setJournalOpen(openingJournal);
@@ -1197,6 +1194,21 @@ function setStation(stationId, { silent = false } = {}) {
     cabin.setSelectedDevice(-1);
     cabin.setSelectedMapNode(null);
     if (!silent) audio.playFocusChime('about');
+    return;
+  }
+
+  if (stationId === 'clock') {
+    // Intimate close-up of the working mantel clock face — no sidebar or popups!
+    inspectorPanel.classList.remove('is-open');
+    inspectorPanel.setAttribute('aria-hidden', 'true');
+    overviewHint.hidden = true;
+    btnBack.hidden = false;
+    tooltipEl.classList.remove('is-visible');
+    currentHoverMeta = null;
+    cabin.setHoveredId(null);
+    canvas.style.cursor = 'default';
+    cabin.setSelectedDevice(-1);
+    cabin.setSelectedMapNode(null);
     return;
   }
 
@@ -1754,7 +1766,7 @@ canvas.addEventListener('pointerup', (e) => {
   raycaster.setFromCamera(pointerNdc, camera);
   const hits = raycaster.intersectObjects(cabin.interactiveTargets, true);
   if (!hits.length) {
-    if (activeStation === 'projects' || activeStation === 'work' || activeStation === 'tv' || activeStation === 'cassette' || activeStation === 'about' || activeStation === 'links') {
+    if (activeStation === 'projects' || activeStation === 'work' || activeStation === 'tv' || activeStation === 'cassette' || activeStation === 'about' || activeStation === 'links' || activeStation === 'clock') {
       setStation('overview');
     } else if (activeStation === 'bookshelf') {
       if (cabin.getInspectedBook()) selectBookshelfBook(null);
@@ -1765,7 +1777,7 @@ canvas.addEventListener('pointerup', (e) => {
 
   const meta = findInteractiveMeta(hits[0].object);
   if (!meta) {
-    if (activeStation === 'projects' || activeStation === 'work' || activeStation === 'tv' || activeStation === 'cassette' || activeStation === 'about' || activeStation === 'links') {
+    if (activeStation === 'projects' || activeStation === 'work' || activeStation === 'tv' || activeStation === 'cassette' || activeStation === 'about' || activeStation === 'links' || activeStation === 'clock') {
       setStation('overview');
     } else if (activeStation === 'bookshelf') {
       if (cabin.getInspectedBook()) selectBookshelfBook(null);
@@ -1774,11 +1786,20 @@ canvas.addEventListener('pointerup', (e) => {
     return;
   }
 
-  // While holding the About postcard up close, clicking the postcard flips it 180° and clicking anywhere outside sets it back on the mantel!
+  if (activeStation === 'clock' && meta.id !== 'mantel-clock') {
+    setStation('overview');
+    return;
+  }
+
+  // While holding the About postcard up close, clicking the postcard flips it 180°, clicking the mantel clock zooms to it, and clicking anywhere else sets the postcard back!
   if (activeStation === 'about') {
     if (meta.actionType === 'about-postcard') {
       const showingBack = cabin.toggleAboutPostcardFlip();
       audio.playPaperTwist(showingBack ? 1 : -1);
+      return;
+    }
+    if (meta.id === 'mantel-clock') {
+      setStation('clock');
       return;
     }
     setStation('overview');
@@ -1817,6 +1838,7 @@ canvas.addEventListener('pointerup', (e) => {
     if (meta.station === 'work' && activeStation === 'work') return;
     if (meta.station === 'tv' && activeStation === 'tv') return;
     if (meta.station === 'links' && activeStation === 'links') return;
+    if (meta.station === 'clock' && activeStation === 'clock') return;
     if (meta.station === 'bookshelf' && activeStation === 'bookshelf') {
       if (cabin.getInspectedBook()) selectBookshelfBook(null);
       return;
@@ -2021,6 +2043,7 @@ function animate() {
         (hitMeta.id === 'cabin-bookshelf' && activeStation === 'bookshelf') ||
         (hitMeta.id === 'work-board' && activeStation === 'work') ||
         (hitMeta.id === 'cassette-deck' && activeStation === 'cassette') ||
+        (hitMeta.id === 'mantel-clock' && activeStation === 'clock') ||
         ((hitMeta.id === 'radio' || hitMeta.id === 'radio-sheet') && activeStation === 'links') ||
         ((hitMeta.id === 'journal-blotter' || hitMeta.id === 'journal-cover') && activeStation === 'projects'))
     ) {

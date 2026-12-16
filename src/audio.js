@@ -309,6 +309,7 @@ export class CabinAudio {
       g.connect(this.masterGain);
       src.start(now);
       this.clockTickGain = g;
+      this.clockTickFilter = lp;
     } else if ((key === 'shortwaveStatic' || key === 'shortwaveScan') && !this.radioBedStarted) {
       if (this.buffers.shortwaveStatic && this.buffers.shortwaveScan) {
         this.radioBedStarted = true;
@@ -352,6 +353,15 @@ export class CabinAudio {
     }
     if (this.radioScanBedGain) {
       this.radioScanBedGain.gain.setTargetAtTime(scanLvl, now, 0.09);
+    }
+  }
+
+  setClockFocus(focused) {
+    if (!this.ctx || !this.clockTickGain) return;
+    const now = this.ctx.currentTime;
+    this.clockTickGain.gain.setTargetAtTime(focused ? 0.14 : 0.055, now, 0.25);
+    if (this.clockTickFilter) {
+      this.clockTickFilter.frequency.setTargetAtTime(focused ? 5400 : 3800, now, 0.25);
     }
   }
 

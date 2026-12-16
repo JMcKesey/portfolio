@@ -1662,7 +1662,7 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
     centerCap.position.z = 0.0024;
     dialHost.add(centerCap);
 
-    registerInteractive('mantel-clock', clockRes.wrapper, 'MANTEL CLOCK · LOCAL TIME', 'clock');
+    registerInteractive('mantel-clock', clockRes.wrapper, 'MANTEL CLOCK · INSPECT', 'station', { station: 'clock' });
   }
 
   // Potted Calathea Plant on right mantel: positioned cleanly forward & right of upperChimney (z=0.29, x=1.04) so zero leaves ever clip the stone!
@@ -4074,6 +4074,11 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
       // Centered full-screen eye-level library close-up framing all curated shelves (no sidebar!)
       pos: new THREE.Vector3(0.0, 1.62, 1.94).applyMatrix4(shelfAnchor.matrixWorld),
       target: new THREE.Vector3(0.0, 1.58, 0.08).applyMatrix4(shelfAnchor.matrixWorld),
+    },
+    clock: {
+      // Straight-on intimate close-up of the working Poly Haven mantel clock so you can read the live hands directly
+      pos: new THREE.Vector3(-1.96, 2.08, -2.49),
+      target: new THREE.Vector3(-2.06, 2.06, -3.1),
     },
   };
 
