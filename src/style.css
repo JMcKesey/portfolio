@@ -97,39 +97,28 @@ body {
 }
 
 .brand-mark {
+  appearance: none;
   display: inline-flex;
   align-items: center;
-  gap: 9px;
-  padding: 8px 13px;
-  border-radius: 999px;
-  border: 1px solid var(--border);
-  background: var(--surface);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
+  padding: 4px 2px;
+  border: none;
+  background: transparent;
   color: var(--text);
   cursor: pointer;
-  transition: border-color 0.2s ease, background 0.2s ease, transform 0.16s ease;
+  transition: opacity 0.18s ease, transform 0.16s ease;
 }
 
 .brand-mark:hover {
-  border-color: var(--border-strong);
-  background: var(--surface-strong);
-}
-
-.brand-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--amber);
-  box-shadow: 0 0 10px rgba(242, 166, 90, 0.85);
+  opacity: 0.82;
 }
 
 .brand-name {
-  font-family: var(--font-mono);
-  font-size: 12px;
-  font-weight: 500;
-  letter-spacing: 0.04em;
+  font-family: var(--font-sans);
+  font-size: 19px;
+  font-weight: 700;
+  letter-spacing: -0.025em;
   color: var(--text);
+  text-shadow: 0 2px 14px rgba(0, 0, 0, 0.72);
 }
 
 .nav-pill,
