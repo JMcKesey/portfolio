@@ -27,10 +27,6 @@ const btnLantern = document.getElementById('btn-lantern');
 const lanternLabel = document.getElementById('lantern-label');
 const btnSound = document.getElementById('btn-sound');
 const soundLabel = document.getElementById('sound-label');
-const btnMixer = document.getElementById('btn-mixer');
-const mixerPopover = document.getElementById('mixer-popover');
-const btnCloseMixer = document.getElementById('btn-close-mixer');
-const mixerPopoverBody = document.getElementById('mixer-popover-body');
 const tooltipEl = document.getElementById('hover-tooltip');
 const toastEl = document.getElementById('cabin-toast');
 const inspectorPanel = document.getElementById('inspector-panel');
@@ -259,8 +255,6 @@ const scPlayer = new SoundCloudCassettePlayer(PORTFOLIO_DATA.cassettes[0].url, (
     audio.playCassetteSwap();
     cabin.setCassetteTransport({ playing: true, paused: false, pulseButton: 'next' });
     scPlayer.loadTrack(track.url, true);
-    showToast(`Auto-swapped tape: ${track.title} — ${track.artist}`);
-    if (mixerOpen) renderMixerPopover();
   }
 });
 
@@ -847,63 +841,9 @@ function toggleTvPowerButton() {
   }
 }
 
-let mixerOpen = false;
-
-function renderMixerPopover() {
-  if (!mixerPopoverBody) return;
-  const activeTrack = getTapeById(currentTapeId);
-  const makeSlider = (key, label) => `
-    <div class="mixer-row">
-      <div class="mixer-head">
-        <span>${label}</span>
-        <span id="mix-val-${key}">${Math.round(audio.layers[key].level * 100)}%</span>
-      </div>
-      <input class="mixer-slider" type="range" min="0" max="100" value="${Math.round(audio.layers[key].level * 100)}" data-layer="${key}" />
-    </div>
-  `;
-
-  mixerPopoverBody.innerHTML = `
-    ${makeSlider('fire', '1 · Crackling Fireplace')}
-    ${makeSlider('wind', '2 · Alpine Forest Wind')}
-    ${makeSlider('snow', '3 · Snow Sleet & Night Owl')}
-    ${makeSlider('music', '4 · Cassette Music Deck')}
-    <div class="mixer-now-playing">
-      <div class="mixer-now-meta">
-        <div class="mixer-now-kicker">${cassettePlaying ? 'Playing in Deck' : cassettePaused ? 'Paused in Deck' : 'Loaded in Deck'}</div>
-        <div class="mixer-now-title">${esc(activeTrack.title)} — ${esc(activeTrack.artist)}</div>
-      </div>
-      <a class="mixer-now-link" href="${esc(activeTrack.url)}" target="_blank" rel="noopener noreferrer">SC ↗</a>
-    </div>
-  `;
-
-  mixerPopoverBody.querySelectorAll('[data-layer]').forEach((input) => {
-    input.addEventListener('input', () => {
-      if (!audio.enabled) enableSoundUI();
-      const key = input.getAttribute('data-layer');
-      const v = Number(input.value) / 100;
-      audio.setLayerLevel(key, v);
-      if (key === 'music') {
-        scPlayer.setVolume(v * 100);
-      }
-      const valEl = document.getElementById(`mix-val-${key}`);
-      if (valEl) valEl.textContent = `${Math.round(v * 100)}%`;
-    });
-  });
-}
-
-function setMixerOpen(open) {
-  mixerOpen = Boolean(open);
-  if (mixerPopover) mixerPopover.hidden = !mixerOpen;
-  if (btnMixer) {
-    btnMixer.classList.toggle('is-active', mixerOpen);
-    btnMixer.setAttribute('aria-expanded', String(mixerOpen));
-  }
-  if (mixerOpen) renderMixerPopover();
-}
-
-function renderCassettePanel() {
-  if (mixerOpen) renderMixerPopover();
-}
+const mixerOpen = false;
+function renderMixerPopover() {}
+function renderCassettePanel() {}
 
 function selectBookshelfBook(bookId) {
   if (!cabin) return;
@@ -1472,16 +1412,6 @@ btnJournalPrevPill?.addEventListener('click', () => flipJournalTo(selectedDevice
 btnJournalNextPill?.addEventListener('click', () => flipJournalTo(selectedDeviceIndex + 1));
 btnLantern?.addEventListener('click', toggleLamps);
 btnSound.addEventListener('click', toggleSound);
-btnMixer?.addEventListener('click', (e) => {
-  e.stopPropagation();
-  setMixerOpen(!mixerOpen);
-});
-btnCloseMixer?.addEventListener('click', () => setMixerOpen(false));
-document.addEventListener('pointerdown', (e) => {
-  if (!mixerOpen) return;
-  if (mixerPopover?.contains(e.target) || btnMixer?.contains(e.target)) return;
-  setMixerOpen(false);
-});
 
 window.addEventListener('keydown', (e) => {
   if (e.metaKey || e.ctrlKey || e.altKey) return;
@@ -1530,9 +1460,7 @@ window.addEventListener('keydown', (e) => {
   }
 
   if (key === 'escape') {
-    if (mixerOpen) {
-      setMixerOpen(false);
-    } else if (activeStation === 'bookshelf' && cabin?.getInspectedBook()) {
+    if (activeStation === 'bookshelf' && cabin?.getInspectedBook()) {
       selectBookshelfBook(null);
     } else if (activeStation === 'work' && cabin?.getInspectedWorkPaper()) {
       toggleInspectWorkPaper(null);
