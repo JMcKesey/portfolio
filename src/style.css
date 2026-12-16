@@ -993,37 +993,6 @@ kbd {
   color: var(--text);
 }
 
-/* 6-Track SoundCloud Cassette Catalog UI */
-.now-playing-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 11px 13px;
-  border-radius: 11px;
-  border: 1px solid rgba(242, 166, 90, 0.34);
-  background: rgba(242, 166, 90, 0.08);
-}
-
-.now-playing-title {
-  font-size: 13.5px;
-  font-weight: 600;
-  color: var(--text);
-  margin-top: 2px;
-}
-
-.now-playing-artist {
-  font-family: var(--font-mono);
-  font-size: 10.5px;
-  color: var(--amber);
-}
-
-.cassette-transport-row {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 6px;
-}
-
 .journal-nav-row {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -1051,62 +1020,6 @@ kbd {
 
 .cas-key-btn:active {
   transform: translateY(1px);
-}
-
-.cas-key-btn.is-latched {
-  background: rgba(242, 166, 90, 0.22);
-  border-color: var(--amber-bright);
-  color: var(--amber-bright);
-  box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.45);
-}
-
-.tape-catalog-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 7px;
-}
-
-.tape-track-btn {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-  padding: 8px 10px;
-  border-radius: 9px;
-  border: 1px solid rgba(255, 240, 220, 0.1);
-  border-left: 3px solid var(--accent, var(--amber));
-  background: var(--card-bg);
-  text-align: left;
-  cursor: pointer;
-  transition: all 0.18s ease;
-}
-
-.tape-track-btn:hover {
-  background: var(--card-hover);
-  border-color: var(--accent, var(--amber));
-}
-
-.tape-track-btn.is-selected {
-  background: rgba(242, 166, 90, 0.16);
-  border-color: var(--accent, var(--amber));
-}
-
-.tape-track-title {
-  font-family: var(--font-mono);
-  font-size: 11px;
-  font-weight: 700;
-  color: var(--text);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.tape-track-artist {
-  font-size: 10.5px;
-  color: var(--text-muted);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 /* Interactive Analog Shortwave Tuner Deck in Contact Panel */

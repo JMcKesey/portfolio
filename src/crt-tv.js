@@ -30,7 +30,6 @@ export class CabinCrtTv {
   constructor({ onClickFocus = () => {}, onHoverChange = () => {} } = {}) {
     this.channels = PORTFOLIO_DATA.crtChannels;
     this.channelIndex = 0;
-    this.muted = true;
     this.poweredOn = true;
     this.focused = false;
     this.visibleAlpha = 0;
@@ -252,11 +251,7 @@ export class CabinCrtTv {
     if (this.pendingChannelIndex !== null) {
       this.setChannel(this.pendingChannelIndex, { showOsd: false });
     } else {
-      if (this.muted) this.player.mute();
-      else {
-        this.player.unMute();
-        this.player.setVolume(82);
-      }
+      this.player.mute();
       this.player.playVideo();
     }
     this._startEarlyLoopWatcher();
@@ -305,18 +300,9 @@ export class CabinCrtTv {
             } else if (st === YT.PlayerState.PAUSED) {
               if (this.poweredOn) {
                 this._showStaticInstant();
-                // Auto-resume if browser autoplay policy paused an unmuted channel switch
                 try {
                   ev.target.mute();
                   ev.target.playVideo();
-                  if (!this.muted) {
-                    setTimeout(() => {
-                      if (!this.muted && this.shouldPlay && this.playerReady) {
-                        ev.target.unMute();
-                        ev.target.setVolume(82);
-                      }
-                    }, 220);
-                  }
                 } catch {
                   // Ignore
                 }
@@ -391,14 +377,9 @@ export class CabinCrtTv {
     if (this.playerReady && this.shouldPlay) {
       this.pendingChannelIndex = null;
       try {
-        // Hot-swap inside the live YT.Player — stays covered in CRT snow until PLAYING + 900ms!
+        // Keep every channel silent, including while the new video starts.
+        this.player.mute();
         this.player.loadVideoById({ videoId: ch.videoId, startSeconds: 0 });
-        if (this.muted) {
-          this.player.mute();
-        } else {
-          this.player.unMute();
-          this.player.setVolume(82);
-        }
         this.player.playVideo();
       } catch {
         // Ignore
@@ -416,32 +397,6 @@ export class CabinCrtTv {
 
   prevChannel() {
     this.setChannel(this.channelIndex - 1);
-  }
-
-  setMuted(isMuted, { showOsd = true } = {}) {
-    this.muted = Boolean(isMuted);
-    if (this.playerReady && this.player) {
-      try {
-        if (this.muted) {
-          this.player.mute();
-        } else {
-          if (!this.poweredOn) this.setPower(true, { silentOsd: true });
-          this.player.unMute();
-          this.player.setVolume(82);
-          this.player.playVideo();
-        }
-      } catch {
-        // Ignore
-      }
-    }
-    if (showOsd) {
-      this._showOsd(this.muted ? 'MUTE' : 'VOL ▮▮▮▮▮▮▮▯', this.currentChannel.ch);
-    }
-  }
-
-  toggleMute() {
-    this.setMuted(!this.muted);
-    return !this.muted;
   }
 
   setPower(on, { silentOsd = false } = {}) {

@@ -613,7 +613,7 @@ function createCassetteSpineTexture(spec, seed, anisotropy = 8, markerStyle = SH
     // Hand-torn strip of painter's tape / masking tape / scrappy paper slapped across the front spine!
     drawTornTapeStrip(ctx, 26, 16, w - 52, h - 32, spec.tapeKind, seed + 3.1);
 
-    // Bold Sharpie felt-tip song title readable right on the front of the stack
+    // Bold Sharpie felt-tip label readable right on the front of the stack
     ctx.save();
     ctx.translate(w / 2, h / 2 + 15 + markerStyle.spineY);
     ctx.rotate(Math.sin((seed + 3.1) * 9.7) * 0.04);
@@ -717,7 +717,7 @@ function createAntiqueClockDialTexture(anisotropy = 8) {
   return t;
 }
 
-export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, initialTapeId = 'dirty-bird', prepareShelf) {
+export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, prepareShelf) {
   scene.background = new THREE.Color('#080c15');
   scene.fog = new THREE.FogExp2('#0b0908', 0.026);
 
@@ -2241,8 +2241,7 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, initialTa
   let flapAngleCurrent = 0;
 
   // Interactive 3D mechanical piano-key buttons extracted directly from cassette_player_body
-  let cassettePlaying = false;
-  let cassettePaused = false;
+  let latchedCassetteKey = null;
   const cassetteButtons = {
     pause: { pivot: null, baseY: 0.036, baseZ: 0.079, curr: 0, pulse: 0 },
     prev: { pivot: null, baseY: 0.036, baseZ: 0.079, curr: 0, pulse: 0 },
@@ -2364,11 +2363,11 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, initialTa
     const parent = bodyMesh.parent;
     const hitMat = new THREE.MeshBasicMaterial({ visible: false });
     const keySpecs = [
-      { key: 'pause', id: 'cas-btn-pause', label: 'CASSETTE · PAUSE (❚❚)', actionType: 'cassette-btn', btn: 'pause' },
-      { key: 'next', id: 'cas-btn-next', label: 'CASSETTE · NEXT TRACK (►►)', actionType: 'cassette-btn', btn: 'next' },
-      { key: 'prev', id: 'cas-btn-prev', label: 'CASSETTE · PREVIOUS TRACK (◄◄)', actionType: 'cassette-btn', btn: 'prev' },
-      { key: 'play', id: 'cas-btn-play', label: 'CASSETTE · PLAY (►)', actionType: 'cassette-btn', btn: 'play' },
-      { key: 'stop', id: 'cas-btn-stop', label: 'CASSETTE · STOP / PAUSE (■)', actionType: 'cassette-btn', btn: 'stop' },
+      { key: 'pause', id: 'cas-btn-pause', label: 'CASSETTE · PAUSE REELS (❚❚)', actionType: 'cassette-btn', btn: 'pause' },
+      { key: 'next', id: 'cas-btn-next', label: 'CASSETTE · NEXT TAPE (►►)', actionType: 'cassette-btn', btn: 'next' },
+      { key: 'prev', id: 'cas-btn-prev', label: 'CASSETTE · PREVIOUS TAPE (◄◄)', actionType: 'cassette-btn', btn: 'prev' },
+      { key: 'play', id: 'cas-btn-play', label: 'CASSETTE · SPIN REELS (►)', actionType: 'cassette-btn', btn: 'play' },
+      { key: 'stop', id: 'cas-btn-stop', label: 'CASSETTE · STOP (■)', actionType: 'cassette-btn', btn: 'stop' },
     ];
 
     btnIslands.forEach((isl, i) => {
@@ -2489,7 +2488,7 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, initialTa
   const stackSlotRotY = [0.05, -0.08, 0.09, -0.05, 0.07, -0.09];
 
   const cassetteTapes = new Map();
-  let loadedTapeId = tapeSpecs.some((s) => s.id === initialTapeId) ? initialTapeId : tapeSpecs[0].id;
+  let loadedTapeId = tapeSpecs[0].id;
   let tapeStackOrder = tapeSpecs
     .filter((s) => s.id !== loadedTapeId)
     .map((s) => s.id)
@@ -2560,7 +2559,7 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, initialTa
 
       ctx.font = `600 18px "Caveat", cursive`;
       ctx.fillStyle = 'rgba(30, 24, 18, 0.72)';
-      ctx.fillText(spec.sharpieSub || spec.artist, 0, 22);
+      ctx.fillText(spec.sharpieSub, 0, 22);
       ctx.restore();
     }
 
@@ -2691,7 +2690,7 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, initialTa
       anim: null,
     });
 
-    registerInteractive(`tape-${spec.id}`, built.group, `TAPE · ${spec.sharpieTitle} (${spec.artist})`, 'cassette-tape', {
+    registerInteractive(`tape-${spec.id}`, built.group, `CASSETTE · ${spec.sharpieTitle}`, 'cassette-tape', {
       tapeId: spec.id,
     });
   }
@@ -2731,34 +2730,18 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, initialTa
     return true;
   }
 
-  function cycleNextTape() {
-    const idx = tapeSpecs.findIndex((s) => s.id === loadedTapeId);
-    const nextSpec = tapeSpecs[(idx + 1) % tapeSpecs.length];
-    if (nextSpec) {
-      selectTape(nextSpec.id);
-      return nextSpec.id;
+  function pressCassetteButton(key) {
+    cassetteButtons[key].pulse = key === 'stop' ? 0.2 : 0.26;
+    if (key === 'next' || key === 'prev') {
+      const index = tapeSpecs.findIndex(tape => tape.id === loadedTapeId);
+      const step = key === 'next' ? 1 : -1;
+      reelFastSpinVel = -14 * step;
+      return selectTape(tapeSpecs[(index + step + tapeSpecs.length) % tapeSpecs.length].id);
     }
-    return loadedTapeId;
-  }
-
-  function cyclePrevTape() {
-    const idx = tapeSpecs.findIndex((s) => s.id === loadedTapeId);
-    const prevSpec = tapeSpecs[(idx - 1 + tapeSpecs.length) % tapeSpecs.length];
-    if (prevSpec) {
-      selectTape(prevSpec.id);
-      return prevSpec.id;
-    }
-    return loadedTapeId;
-  }
-
-  function setCassetteTransport({ playing, paused, pulseButton } = {}) {
-    if (typeof playing === 'boolean') cassettePlaying = playing;
-    if (typeof paused === 'boolean') cassettePaused = paused;
-    if (pulseButton && cassetteButtons[pulseButton]) {
-      cassetteButtons[pulseButton].pulse = pulseButton === 'stop' ? 0.2 : 0.26;
-      if (pulseButton === 'next') reelFastSpinVel = -14;
-      if (pulseButton === 'prev') reelFastSpinVel = 14;
-    }
+    if (key === 'stop') latchedCassetteKey = null;
+    else if (key === 'pause' && latchedCassetteKey === 'pause') latchedCassetteKey = 'play';
+    else latchedCassetteKey = key;
+    return false;
   }
 
   await yieldIfBusy();
@@ -3594,19 +3577,15 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, initialTa
   let crtScreenMat = null;
   let crtScreenAnchor = null;
   let tvChannelKnobPivot = null;
-  let tvVolumeKnobPivot = null;
   let tvPowerBtnPivot = null;
   let tvChannelAngleTarget = 0;
   let tvChannelAngleCurr = 0;
-  let tvVolumeAngleTarget = -0.75; // Muted position (turned counter-clockwise)
-  let tvVolumeAngleCurr = -0.75;
   let tvPowerBtnTargetZ = 0;
   let tvPowerBtnCurrZ = 0;
   const crtAnchorModelW = 0.406;
   const crtAnchorModelH = 0.313;
 
-  // Splits Television_01's disconnected 3D mesh islands so the real Poly Haven Channel Knob,
-  // Volume Knob, and Power Button physically rotate & depress on click!
+  // Keep the volume dial on the silent TV casing. Only the channel and power controls move.
   function splitTelevisionControls(tvRoot) {
     let tvMesh = null;
     tvRoot.traverse((o) => {
@@ -3639,7 +3618,7 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, initialTa
     }
 
     const visited = new Uint8Array(triCount);
-    const buckets = { body: [], topKnob: [], botKnob: [], pwrBtn: [] };
+    const buckets = { body: [], topKnob: [], pwrBtn: [] };
 
     for (let t = 0; t < triCount; t++) {
       if (visited[t]) continue;
@@ -3673,8 +3652,6 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, initialTa
 
       if (minZ > 0.194 && minX > 0.185 && maxX < 0.24 && minY > 0.315) {
         buckets.topKnob.push(...comp);
-      } else if (minZ > 0.194 && minX > 0.185 && maxX < 0.24 && minY > 0.235 && maxY < 0.295) {
-        buckets.botKnob.push(...comp);
       } else if (minZ > 0.188 && minX > 0.235 && maxY < 0.218) {
         buckets.pwrBtn.push(...comp);
       } else {
@@ -3718,7 +3695,7 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, initialTa
       return sub;
     };
 
-    if (!buckets.topKnob.length || !buckets.botKnob.length) return;
+    if (!buckets.topKnob.length) return;
 
     // Replace main mesh geometry with body-only triangles (excluding the extracted controls)
     tvMesh.geometry = buildSubsetGeo(buckets.body);
@@ -3752,14 +3729,6 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, initialTa
       0.028,
       { id: 'tv-knob-channel', label: 'CHANNEL DIAL · NEXT ANIME', actionType: 'tv-channel-knob' }
     );
-    tvVolumeKnobPivot = mountControl(
-      buckets.botKnob,
-      [0.21215, 0.26495, 0.202],
-      0.036,
-      0.028,
-      { id: 'tv-knob-volume', label: 'VOLUME DIAL · TV AUDIO ON/OFF', actionType: 'tv-volume-knob' }
-    );
-    tvVolumeKnobPivot.rotation.z = tvVolumeAngleCurr;
 
     if (buckets.pwrBtn.length) {
       tvPowerBtnPivot = mountControl(
@@ -3854,8 +3823,8 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, initialTa
 
     // Tag ONLY the TV casing mesh (not our separately interactive rotary knobs/power button!)
     tvRes.model.traverse((obj) => {
-      if (obj === tvChannelKnobPivot || obj === tvVolumeKnobPivot || obj === tvPowerBtnPivot) return;
-      if (obj.parent === tvChannelKnobPivot || obj.parent === tvVolumeKnobPivot || obj.parent === tvPowerBtnPivot) return;
+      if (obj === tvChannelKnobPivot || obj === tvPowerBtnPivot) return;
+      if (obj.parent === tvChannelKnobPivot || obj.parent === tvPowerBtnPivot) return;
       if (obj.isMesh) {
         obj.userData.interactive = { id: 'cabin-tv', label: 'VINTAGE CRT TV · WATCH ANIME', actionType: 'station', station: 'tv' };
       }
@@ -4152,7 +4121,7 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, initialTa
       target: new THREE.Vector3(2.09, consoleTopY + 0.25, -3.34),
     },
     cassette: {
-      // Dead-center close-up of the picked-up cassette player (pulled close, clear of top nav & lamp glare) with the 5-tape stack visible on the left!
+      // Dead-center close-up of the picked-up cassette player (pulled close, clear of top nav & lamp glare) with the tape stack visible on the left!
       pos: new THREE.Vector3(-0.84, deskSurfaceY + 0.39, 1.11).applyMatrix4(benchGroup.matrixWorld),
       target: new THREE.Vector3(-0.84, deskSurfaceY + 0.235, 0.56).applyMatrix4(benchGroup.matrixWorld),
     },
@@ -4600,7 +4569,7 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, initialTa
       }
 
       if (id === loadedTapeId && !tape.anim) {
-        const spinSpeed = Math.abs(reelFastSpinVel) > 0.2 ? reelFastSpinVel : cassettePlaying ? -2.4 : 0;
+        const spinSpeed = Math.abs(reelFastSpinVel) > 0.2 ? reelFastSpinVel : latchedCassetteKey === 'play' ? -2.4 : 0;
         if (spinSpeed !== 0) {
           for (const reel of tape.reels) {
             reel.rotation.y += safeDt * spinSpeed;
@@ -4618,8 +4587,7 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, initialTa
     for (const [key, b] of Object.entries(cassetteButtons)) {
       if (!b.pivot) continue;
       if (b.pulse > 0) b.pulse = Math.max(0, b.pulse - safeDt);
-      const latched = (key === 'play' && cassettePlaying) || (key === 'pause' && cassettePaused);
-      const target = latched || b.pulse > 0 ? 1 : 0;
+      const target = key === latchedCassetteKey || b.pulse > 0 ? 1 : 0;
       b.curr += (target - b.curr) * Math.min(1, safeDt * 22);
       b.pivot.rotation.x = b.curr * 0.28; // Depresses front of piano key down into slot!
       b.pivot.position.y = b.baseY - b.curr * 0.0055;
@@ -4692,10 +4660,6 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, initialTa
       tvChannelAngleCurr += (tvChannelAngleTarget - tvChannelAngleCurr) * Math.min(1, safeDt * 14);
       tvChannelKnobPivot.rotation.z = tvChannelAngleCurr;
     }
-    if (tvVolumeKnobPivot) {
-      tvVolumeAngleCurr += (tvVolumeAngleTarget - tvVolumeAngleCurr) * Math.min(1, safeDt * 12);
-      tvVolumeKnobPivot.rotation.z = tvVolumeAngleCurr;
-    }
     if (tvPowerBtnPivot) {
       tvPowerBtnCurrZ += (tvPowerBtnTargetZ - tvPowerBtnCurrZ) * Math.min(1, safeDt * 16);
       tvPowerBtnPivot.position.z = 0.197 + tvPowerBtnCurrZ;
@@ -4735,8 +4699,7 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, initialTa
 
   function syncCrtScreen(targetCrtTv, cam, activeStationId) {
     if (!targetCrtTv) return;
-    // Keep the WebGL tube visible without running a second media player
-    // behind the SoundCloud player on touch devices.
+    // Only stream video on touch devices while looking directly at the TV.
     if (!crtScreenAnchor || (touchDevice && activeStationId !== 'tv')) {
       targetCrtTv.setVisibility(0);
       return;
@@ -4782,13 +4745,10 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, initialTa
     targetCrtTv.setVisibility(vis);
   }
 
-  function setTvKnobState({ channelIndex, muted, poweredOn } = {}) {
+  function setTvKnobState({ channelIndex, poweredOn } = {}) {
     if (typeof channelIndex === 'number') {
       // Classic 12-position VHF rotary click detent (clockwise step per channel)
       tvChannelAngleTarget = -channelIndex * (Math.PI / 3);
-    }
-    if (typeof muted === 'boolean') {
-      tvVolumeAngleTarget = muted ? -0.75 : 0.72;
     }
     if (typeof poweredOn === 'boolean') {
       tvPowerBtnTargetZ = poweredOn ? 0 : -0.0055;
@@ -4896,10 +4856,8 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, initialTa
     },
     setMorseKeyPressed,
     selectTape,
-    cycleNextTape,
-    cyclePrevTape,
     setCassettePickedUp,
-    setCassetteTransport,
+    pressCassetteButton,
     getLoadedTapeId: () => loadedTapeId,
   };
 }

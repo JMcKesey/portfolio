@@ -21,6 +21,7 @@ try {
   page.on('framenavigated', frame => { if (frame === page.mainFrame()) navigations++; });
   await page.route('**/*', route => {
     const src = route.request().url();
+    if (/soundcloud\.com|sndcdn\.com|soundcloud\.cloud/i.test(src)) errors.push('Unexpected music request: ' + src);
     return src.startsWith(url) || src.startsWith('blob:' + url) ? route.continue() : route.abort();
   });
   await page.addInitScript(() => {
@@ -61,24 +62,22 @@ try {
         stats.active--;
       }
     };
-    const cassette = window.cassette = { playing: false, volume: 0 };
-    const Events = { READY: 'ready', PLAY: 'play', FINISH: 'finish', ERROR: 'error' };
-    window.SC = { Widget: Object.assign(() => ({
-      bind(event, handler) { cassette[event] = handler; },
-      play() { cassette.playing = true; },
-      pause() { cassette.playing = false; },
-      setVolume(value) { cassette.volume = value; },
-    }), { Events }) };
     window.YT = { Player: class {
       constructor(el, options) {
+        window.tvMuted = options.playerVars.mute === 1;
         this.frame = document.createElement('iframe');
         el.replaceWith(this.frame);
         queueMicrotask(() => options.events.onReady({ target: this }));
       }
       getIframe() { return this.frame; }
-      playVideo() { window.playing = true; }
+      loadVideoById({ videoId }) { window.videoId = videoId; }
+      playVideo() {
+        if (!window.tvMuted) throw new Error('TV started with audio');
+        window.playing = true;
+      }
       pauseVideo() { window.playing = false; }
-      mute() {}
+      mute() { window.tvMuted = true; }
+      unMute() { window.tvMuted = false; }
     } };
   });
 
@@ -118,27 +117,30 @@ try {
   assert.equal(await page.locator('.crt-player-mount iframe').count(), 0);
 
   // Headless tabs can stay visible even with another page in front.
-  async function changeVisibility(hidden, event) {
-    return page.evaluate(({ hidden, event }) => {
-      Object.defineProperty(document, 'hidden', { configurable: true, value: hidden });
+  async function changeVisibility(hidden) {
+    await page.evaluate(hidden => {
+      if (hidden) Object.defineProperty(document, 'hidden', { configurable: true, value: true });
+      else delete document.hidden;
       document.dispatchEvent(new Event('visibilitychange'));
-      if (event) window.cassette[event]();
-      delete document.hidden;
-      return [window.cassette.playing, window.cassette.volume];
-    }, { hidden, event });
+    }, hidden);
   }
-  assert.deepEqual(await changeVisibility(true, 'ready'), [false, 0]);
-  assert.deepEqual(await changeVisibility(false), [true, 2.5]);
-  assert.deepEqual(await changeVisibility(true), [false, 0]);
-  assert.deepEqual(await changeVisibility(false), [true, 2.5]);
+  await changeVisibility(true);
+  await page.waitForFunction(() => window.cabinContext.state !== 'running');
+  await changeVisibility(false);
+  await page.waitForFunction(() => window.cabinContext.state === 'running');
+  await changeVisibility(true);
+  await changeVisibility(false);
   await page.waitForFunction(() => window.cabinContext.state === 'running' &&
     document.getElementById('sound-label').textContent === 'Sound On');
-  await tap('#btn-sound');
+  await page.keyboard.press('m');
   assert.equal(await page.locator('#sound-label').textContent(), 'Sound Off');
-  assert.deepEqual(await changeVisibility(true), [false, 0]);
-  assert.deepEqual(await changeVisibility(false), [false, 0]);
+  await changeVisibility(true);
+  await changeVisibility(false);
+  await page.waitForFunction(() => window.cabinContext.state !== 'running');
+  assert.equal(await page.locator('#sound-label').textContent(), 'Sound Off');
   await tap('#btn-sound');
-  console.log('Cassette visibility, volume and Sound Off passed');
+  await page.waitForFunction(() => window.cabinContext.state === 'running');
+  console.log('Cabin ambience, tab visibility and mute shortcut passed');
 
   // Tap the actual 3D spines at their projected centers on the 390 x 844 viewport.
   await tap('#btn-bookshelf');
@@ -167,6 +169,10 @@ try {
   await tap('#btn-home');
   await tap('#btn-tv');
   await page.waitForFunction(() => window.playing);
+  assert.equal(await page.evaluate(() => window.tvMuted), true);
+  await page.keyboard.press('ArrowRight');
+  assert.equal(await page.evaluate(() => window.videoId), PORTFOLIO_DATA.crtChannels[1].videoId);
+  assert.equal(await page.evaluate(() => window.tvMuted), true);
   await page.waitForTimeout(1550);
   const frame = await inView('.crt-css-frame');
   const video = await inView('.crt-player-mount iframe');
@@ -233,6 +239,7 @@ try {
     await page.waitForTimeout(1050);
   }
   assert.equal(await page.evaluate(() => window.audioStats.peak), 1);
+  assert.equal(await page.locator('#sc-cassette-iframe').count(), 0);
   assert.equal(navigations, 1);
   assert.deepEqual(errors, []);
   console.log('TV, station navigation, rotation and sound toggles passed without reloads');

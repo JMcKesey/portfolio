@@ -25,17 +25,7 @@ const sounds = [
 const radioSounds = new Set(['shortwaveScan', 'shortwaveStatic']);
 const mobileLoops = new Set([...radioSounds, 'fireplace', 'winterWind', 'snowSleet']);
 
-/**
- * 4-Layer Ambient Cabin Soundscape & Multi-Genre Cassette/Radio Synth Engine
- * Inspired by felixrieseberg.com's 4-layer ambient sound architecture:
- *   Layer 1: Crackling Log Fireplace (hearth rumble + flame breath + realistic timber snaps)
- *   Layer 2: Alpine Forest Wind & Blizzard (modulated stereo-feeling winter gusts — scales with Blizzard mode)
- *   Layer 3: Soft Snow Sleet on Window Glass + Occasional Distant Night Owl & Timber Creak
- *   Layer 4: Cassette/Radio Music Bus — switchable live between:
- *            - 'rhodes'  : Midnight Rhodes Lo-Fi (Fmaj7 -> Em7 -> Dm9 -> Cmaj7)
- *            - 'garage'  : Kerri Chandler Deep House / UK Garage 2-step groove (warm organ bass + Rhodes stabs + shuffled hats)
- *            - 'pluggnb' : Nocturnal Underground (1oneam / Summrs dreamy synth pads + glossy bell arps)
- */
+/** Cabin ambience, shortwave static and interactive sound effects. */
 export class CabinAudio {
   constructor() {
     this.ctx = null;
@@ -44,7 +34,6 @@ export class CabinAudio {
       fire: { gain: null, level: 0.88, on: true },
       wind: { gain: null, level: 0.16, on: true },
       snow: { gain: null, level: 0.14, on: true },
-      music: { gain: null, level: 0.05, on: true },
     };
     this.windFilter = null;
     this.noiseBuffer = null;
@@ -93,14 +82,10 @@ export class CabinAudio {
     this.recordingsRequested = false;
     this.initialized = false;
     this.blizzard = false;
-    this.externalMusicActive = true; // SoundCloud streams real cassette music on Layer 4
-    this.musicMode = 'rhodes'; // Fallback synth mode if external stream unavailable
 
     this.crackleTimer = null;
     this.owlTimer = null;
     this.sleetTimer = null;
-    this.musicTimer = null;
-    this.step = 0;
   }
 
   _init() {
@@ -125,7 +110,7 @@ export class CabinAudio {
       bData[i] = last * 3.1;
     }
 
-    // Crisp pink/white noise buffer (2s) for sleet, snow wind, and hi-hats
+    // White noise buffer for weather and mechanical effects
     const wLen = sr * 2;
     this.whiteBuffer = this.ctx.createBuffer(1, wLen, sr);
     const wData = this.whiteBuffer.getChannelData(0);
@@ -133,7 +118,7 @@ export class CabinAudio {
       wData[i] = Math.random() * 2 - 1;
     }
 
-    // Create 4 independent layer gain buses
+    // Create independent gain buses for fire, wind and snow
     for (const key of Object.keys(this.layers)) {
       const g = this.ctx.createGain();
       g.gain.value = this.layers[key].level;
@@ -247,7 +232,6 @@ export class CabinAudio {
     this._scheduleCrackle();
     this._scheduleSnowSleet();
     this._scheduleForestOwl();
-    if (!this.externalMusicActive) this._startMusicSequencer();
   }
 
   async _loadFreesoundAssets() {
@@ -560,214 +544,6 @@ export class CabinAudio {
     }, delay);
   }
 
-  // ---- LAYER 4: MULTI-GENRE CASSETTE & RADIO MUSIC ENGINE ----
-  _startMusicSequencer() {
-    if (this.musicTimer) clearInterval(this.musicTimer);
-    // 16th-note grid at ~122 BPM (122.9ms per 16th) — works cleanly for Garage/House, Rhodes, & Pluggnb!
-    const stepMs = 124;
-    this.musicTimer = setInterval(() => {
-      if (!this._ready() || !this.layers.music.on || this.externalMusicActive) return;
-      const s = this.step;
-      this.step = (this.step + 1) % 64;
-
-      if (this.musicMode === 'rhodes') {
-        this._tickRhodes(s);
-      } else if (this.musicMode === 'garage') {
-        this._tickGarageHouse(s);
-      } else if (this.musicMode === 'pluggnb') {
-        this._tickPluggnb(s);
-      }
-    }, stepMs);
-  }
-
-  _tickRhodes(s) {
-    // Cozy midnight jazz-lofi Rhodes chords every 16 steps (~2 seconds)
-    if (s % 16 !== 0) return;
-    const chords = [
-      [174.61, 220.0, 261.63, 329.63], // Fmaj7
-      [164.81, 196.0, 246.94, 293.66], // Em7
-      [146.83, 174.61, 220.0, 261.63, 329.63], // Dm9
-      [130.81, 196.0, 246.94, 329.63], // Cmaj7
-    ];
-    const notes = chords[(s / 16) % 4];
-    const now = this.ctx.currentTime;
-    const lp = this.ctx.createBiquadFilter();
-    lp.type = 'lowpass';
-    lp.frequency.setValueAtTime(860, now);
-    lp.frequency.exponentialRampToValueAtTime(340, now + 2.6);
-    const cg = this.ctx.createGain();
-    cg.gain.setValueAtTime(0.0001, now);
-    cg.gain.linearRampToValueAtTime(0.085, now + 0.18);
-    cg.gain.exponentialRampToValueAtTime(0.0001, now + 2.8);
-    lp.connect(cg);
-    cg.connect(this.layers.music.gain);
-
-    notes.forEach((f, idx) => {
-      const osc = this.ctx.createOscillator();
-      osc.type = idx === 0 ? 'sine' : 'triangle';
-      osc.frequency.setValueAtTime(f * (1 + (Math.random() - 0.5) * 0.003), now + idx * 0.035);
-      osc.connect(lp);
-      osc.start(now + idx * 0.035);
-      osc.stop(now + 2.9);
-    });
-  }
-
-  _tickGarageHouse(s) {
-    // Kerri Chandler deep house / UK Garage 2-step warm nocturnal groove
-    const now = this.ctx.currentTime;
-    const barStep = s % 16;
-
-    // 2-step syncopated soft kick (beats 0 and 10)
-    if (barStep === 0 || barStep === 10) {
-      const k = this.ctx.createOscillator();
-      const kg = this.ctx.createGain();
-      k.type = 'sine';
-      k.frequency.setValueAtTime(118, now);
-      k.frequency.exponentialRampToValueAtTime(42, now + 0.11);
-      kg.gain.setValueAtTime(0.16, now);
-      kg.gain.exponentialRampToValueAtTime(0.0001, now + 0.16);
-      k.connect(kg);
-      kg.connect(this.layers.music.gain);
-      k.start(now);
-      k.stop(now + 0.17);
-    }
-
-    // Crisp muffled rimshot/clap on 4 and 12
-    if (barStep === 4 || barStep === 12) {
-      const src = this.ctx.createBufferSource();
-      src.buffer = this.whiteBuffer;
-      const bp = this.ctx.createBiquadFilter();
-      bp.type = 'bandpass';
-      bp.frequency.value = 1450;
-      bp.Q.value = 1.6;
-      const g = this.ctx.createGain();
-      g.gain.setValueAtTime(0.055, now);
-      g.gain.exponentialRampToValueAtTime(0.0001, now + 0.065);
-      src.connect(bp);
-      bp.connect(g);
-      g.connect(this.layers.music.gain);
-      src.start(now);
-      src.stop(now + 0.075);
-    }
-
-    // Shuffled UK Garage off-beat hi-hats
-    if (barStep % 2 === 0 || barStep === 7 || barStep === 15) {
-      const src = this.ctx.createBufferSource();
-      src.buffer = this.whiteBuffer;
-      const hp = this.ctx.createBiquadFilter();
-      hp.type = 'highpass';
-      hp.frequency.value = 6500;
-      const g = this.ctx.createGain();
-      const accent = barStep % 4 === 2 ? 0.028 : 0.013;
-      g.gain.setValueAtTime(accent, now);
-      g.gain.exponentialRampToValueAtTime(0.0001, now + 0.032);
-      src.connect(hp);
-      hp.connect(g);
-      g.connect(this.layers.music.gain);
-      src.start(now);
-      src.stop(now + 0.036);
-    }
-
-    // Deep warm house bassline (F1 -> G1 -> A1 -> D1)
-    const bassNotes = [87.31, 98.0, 110.0, 73.42];
-    if (barStep === 0 || barStep === 6 || barStep === 10 || barStep === 14) {
-      const bf = bassNotes[Math.floor(s / 16) % 4] * (barStep === 14 ? 1.122 : 1.0);
-      const b = this.ctx.createOscillator();
-      const lp = this.ctx.createBiquadFilter();
-      lp.type = 'lowpass';
-      lp.frequency.value = 260;
-      const bg = this.ctx.createGain();
-      b.type = 'triangle';
-      b.frequency.setValueAtTime(bf, now);
-      bg.gain.setValueAtTime(0.11, now);
-      bg.gain.exponentialRampToValueAtTime(0.0001, now + 0.28);
-      b.connect(lp);
-      lp.connect(bg);
-      bg.connect(this.layers.music.gain);
-      b.start(now);
-      b.stop(now + 0.3);
-    }
-
-    // Warm Kerri Chandler Rhodes/Organ chord stabs on syncopated 2-step hits
-    if (barStep === 0 || barStep === 3 || barStep === 10) {
-      const stabs = [
-        [220.0, 261.63, 329.63, 392.0], // Am7
-        [246.94, 293.66, 349.23, 440.0], // Bm7b5 / G9
-        [261.63, 329.63, 392.0, 493.88], // Cmaj7
-        [196.0, 246.94, 293.66, 349.23], // G7
-      ];
-      const chord = stabs[Math.floor(s / 16) % 4];
-      const lp = this.ctx.createBiquadFilter();
-      lp.type = 'lowpass';
-      lp.frequency.setValueAtTime(1100, now);
-      lp.frequency.exponentialRampToValueAtTime(420, now + 0.45);
-      const g = this.ctx.createGain();
-      g.gain.setValueAtTime(0.0001, now);
-      g.gain.linearRampToValueAtTime(0.048, now + 0.015);
-      g.gain.exponentialRampToValueAtTime(0.0001, now + 0.48);
-      lp.connect(g);
-      g.connect(this.layers.music.gain);
-      chord.forEach((f) => {
-        const osc = this.ctx.createOscillator();
-        osc.type = 'triangle';
-        osc.frequency.setValueAtTime(f, now);
-        osc.connect(lp);
-        osc.start(now);
-        osc.stop(now + 0.5);
-      });
-    }
-  }
-
-  _tickPluggnb(s) {
-    // Dreamy nocturnal underground (1oneam / Summrs vibe): lush high-9th synth pad + crystal bell plucks
-    const now = this.ctx.currentTime;
-    const barStep = s % 16;
-
-    if (barStep === 0) {
-      const pads = [
-        [261.63, 329.63, 392.0, 493.88, 587.33], // Cmaj9
-        [220.0, 261.63, 329.63, 392.0, 493.88],  // Am9
-        [174.61, 220.0, 261.63, 329.63, 392.0],  // Fmaj9
-        [196.0, 246.94, 293.66, 392.0, 440.0],   // G6/9
-      ];
-      const notes = pads[Math.floor(s / 16) % 4];
-      const lp = this.ctx.createBiquadFilter();
-      lp.type = 'lowpass';
-      lp.frequency.value = 1250;
-      const g = this.ctx.createGain();
-      g.gain.setValueAtTime(0.0001, now);
-      g.gain.linearRampToValueAtTime(0.055, now + 0.35);
-      g.gain.exponentialRampToValueAtTime(0.0001, now + 2.3);
-      lp.connect(g);
-      g.connect(this.layers.music.gain);
-      notes.forEach((f) => {
-        const osc = this.ctx.createOscillator();
-        osc.type = 'sine';
-        osc.frequency.setValueAtTime(f, now);
-        osc.connect(lp);
-        osc.start(now);
-        osc.stop(now + 2.4);
-      });
-    }
-
-    // Sparkling crystal bell arpeggio plucks
-    const bellScale = [523.25, 659.25, 783.99, 987.77, 1174.66, 783.99, 659.25, 587.33];
-    if (barStep === 2 || barStep === 5 || barStep === 8 || barStep === 11 || barStep === 14) {
-      const f = bellScale[(s + barStep) % bellScale.length];
-      const osc = this.ctx.createOscillator();
-      const g = this.ctx.createGain();
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(f, now);
-      g.gain.setValueAtTime(0.0001, now);
-      g.gain.linearRampToValueAtTime(0.032, now + 0.01);
-      g.gain.exponentialRampToValueAtTime(0.0001, now + 0.42);
-      osc.connect(g);
-      g.connect(this.layers.music.gain);
-      osc.start(now);
-      osc.stop(now + 0.45);
-    }
-  }
-
   // ---- LAYER CONTROLS ----
   setLayerLevel(layerKey, val) {
     const layer = this.layers[layerKey];
@@ -777,12 +553,6 @@ export class CabinAudio {
     if (layer.gain && this.ctx) {
       layer.gain.gain.setTargetAtTime(layer.level, this.ctx.currentTime, 0.08);
     }
-  }
-
-  setMusicMode(mode) {
-    if (!['rhodes', 'garage', 'pluggnb'].includes(mode)) return;
-    this.musicMode = mode;
-    this.step = 0;
   }
 
   setBlizzard(on) {
@@ -1249,43 +1019,6 @@ export class CabinAudio {
         onKeyState(false);
       }, startAt + durMs);
       cursor += durMs + unitMs * 0.85;
-    }
-  }
-
-  // Vintage courtside basketball arena organ riff for 89.1 MHz Raptors station
-  playRaptorsOrgan() {
-    if (!this._ready()) return;
-    const now = this.ctx.currentTime;
-    const notes = [
-      { f: 392.0, t: 0.0, d: 0.14 },  // G4
-      { f: 523.25, t: 0.14, d: 0.14 }, // C5
-      { f: 659.25, t: 0.28, d: 0.14 }, // E5
-      { f: 783.99, t: 0.42, d: 0.34 }, // G5
-      { f: 659.25, t: 0.78, d: 0.14 }, // E5
-      { f: 783.99, t: 0.94, d: 0.48 }, // G5!
-    ];
-    for (const n of notes) {
-      const osc = this.ctx.createOscillator();
-      const osc2 = this.ctx.createOscillator();
-      const lp = this.ctx.createBiquadFilter();
-      lp.type = 'lowpass';
-      lp.frequency.value = 1650;
-      const g = this.ctx.createGain();
-      osc.type = 'sawtooth';
-      osc2.type = 'triangle';
-      osc.frequency.setValueAtTime(n.f, now + n.t);
-      osc2.frequency.setValueAtTime(n.f * 2, now + n.t);
-      g.gain.setValueAtTime(0.0001, now + n.t);
-      g.gain.linearRampToValueAtTime(0.042, now + n.t + 0.02);
-      g.gain.exponentialRampToValueAtTime(0.0001, now + n.t + n.d);
-      osc.connect(lp);
-      osc2.connect(lp);
-      lp.connect(g);
-      g.connect(this.masterGain);
-      osc.start(now + n.t);
-      osc2.start(now + n.t);
-      osc.stop(now + n.t + n.d + 0.02);
-      osc2.stop(now + n.t + n.d + 0.02);
     }
   }
 

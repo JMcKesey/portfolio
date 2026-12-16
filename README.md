@@ -1,6 +1,6 @@
 # Jonathan McKesey — Interactive 3D Cabin Portfolio
 
-An interactive photorealistic Three.js alpine cabin portfolio built with Vite, Poly Haven CC0 photogrammetry assets, custom GLSL shaders, a streaming CRT television, interactive shortwave radio, SoundCloud cassette deck, leather engineering journal, curated 3D bookshelf, and detective career corkboard.
+An interactive photorealistic Three.js alpine cabin portfolio built with Vite, Poly Haven CC0 photogrammetry assets, custom GLSL shaders, a silent CRT television, interactive shortwave radio, mechanical cassette deck with blank tapes, leather engineering journal, curated 3D bookshelf, and detective career corkboard.
 
 ## Local Development
 
@@ -34,7 +34,7 @@ npm run bench:startup
 
 The test starts its own local server, delays the scene and model downloads, checks navigation and simulates WebGL context loss. It verifies that the full book covers load on approach. At 1280 × 800 with a device pixel ratio of 2, the overview should stay below 4.8 MB of resources, 315 WebGL draw calls and 200,000 triangles per idle frame. The test estimates GPU texture storage from WebGL allocations. It checks the initial 155 MB budget and verifies that close-up textures are released when the camera returns to the overview. The test stubs video playback and excludes third-party streams.
 
-`npm run test:mobile` uses Chrome with touch input. To run the same checks in WebKit, run `npx playwright-core install webkit` once, then `npm run test:mobile -- --webkit`. The test uses the real local audio decoder and stubs external streams. It checks sound toggles, all 12 book spines, the TV frame, navigation and rotation. A physical iPhone is still needed to test iOS memory pressure and live media playback.
+`npm run test:mobile` uses Chrome with touch input. To run the same checks in WebKit, run `npx playwright-core install webkit` once, then `npm run test:mobile -- --webkit`. The test uses the real local audio decoder and simulates the muted TV player. It checks sound toggles, all 12 book spines, the TV frame, navigation and rotation. A physical iPhone is still needed to test iOS memory pressure and live media playback.
 
 On phones the TV loads when opened, book covers load on selection and radio loops load on entering Contact. The shorter mobile audio loops are committed under `public/assets/audio/mobile`. After changing the original recordings, run `npm run bake:mobile-audio` locally with FFmpeg installed. Vercel uses the prebuilt loops.
 
