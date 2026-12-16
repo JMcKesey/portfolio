@@ -1,3 +1,4 @@
+import woodUrl from '../generated/dark_wood-diff.webp';
 import * as THREE from 'three';
 
 function finalizeTexture(canvas, { isColor = true, repeatX = 1, repeatY = 1, anisotropy = 8 } = {}) {
@@ -747,16 +748,16 @@ export function createMantelPlaqueTexture(anisotropy = 8) {
   // Initial synchronous draw (immediate fallback cursive & walnut grain)
   renderPlaque();
 
-  // Upgrade seamlessly once Poly Haven 2K dark_wood grain photo loads
+  // Upgrade seamlessly once the wood texture loads
   const img = new Image();
   img.crossOrigin = 'anonymous';
   img.onload = () => {
     woodImg = img;
     renderPlaque();
   };
-  img.src = '/assets/textures/dark_wood/diff.jpg';
+  img.src = woodUrl;
 
-  // Upgrade seamlessly once Google Fonts ("Great Vibes" + "Cormorant Garamond") finish loading!
+  // Upgrade seamlessly when both typefaces have loaded.
   if (typeof document !== 'undefined' && document.fonts) {
     Promise.all([
       document.fonts.load('400 108px "Great Vibes"'),

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import wallPhotoUrl from './wall-photo.webp';
+import { createSceneStream, tablePlaceholder } from './scene-stream.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { PORTFOLIO_DATA } from './portfolio-data.js';
 import {
@@ -18,10 +18,6 @@ import {
   createCorkboardMapTexture,
   createSoftGlowTexture,
 } from './textures.js';
-
-const assets = import.meta.glob('../generated/*.{glb,webp}', {
-  eager: true, query: '?url', import: 'default',
-});
 
 function tagInteractive(root, meta) {
   root.userData.interactive = meta;
@@ -45,9 +41,9 @@ function enableShadows(root, cast = true, receive = true) {
  * Loads a Poly Haven scanned PBR texture set (diff, nor, arm)
  * ARM texture packs: R = AO, G = Roughness, B = Metalness
  */
-function loadPolyHavenPBR(texLoader, basePath, { repeatX = 1, repeatY = 1, rotation = 0, color = '#ffffff', roughness = 1.0, metalness = 0.05, normalScale = 1.0, anisotropy = 8 } = {}) {
-  const prep = (url, isColor) => {
-    const t = texLoader.load(url);
+function loadPolyHavenPBR(stream, basePath, { repeatX = 1, repeatY = 1, rotation = 0, color = '#ffffff', roughness = 1.0, metalness = 0.05, normalScale = 1.0, anisotropy = 8 } = {}) {
+  const prep = (channel, isColor) => {
+    const t = stream.texture(basePath, channel);
     t.colorSpace = isColor ? THREE.SRGBColorSpace : THREE.NoColorSpace;
     t.wrapS = THREE.RepeatWrapping;
     t.wrapT = THREE.RepeatWrapping;
@@ -59,9 +55,9 @@ function loadPolyHavenPBR(texLoader, basePath, { repeatX = 1, repeatY = 1, rotat
     t.anisotropy = anisotropy;
     return t;
   };
-  const map = prep(assets[`../generated/${basePath}-diff.webp`], true);
-  const normalMap = prep(assets[`../generated/${basePath}-nor.webp`], false);
-  const armMap = prep(assets[`../generated/${basePath}-arm.webp`], false);
+  const map = prep('diff', true);
+  const normalMap = prep('nor', false);
+  const armMap = prep('arm', false);
   return new THREE.MeshStandardMaterial({
     color,
     map,
@@ -718,70 +714,29 @@ function createAntiqueClockDialTexture(anisotropy = 8) {
   return t;
 }
 
-export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgress = () => {}, initialTapeId = 'dirty-bird') {
+export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, initialTapeId = 'dirty-bird') {
   scene.background = new THREE.Color('#080c15');
   scene.fog = new THREE.FogExp2('#0b0908', 0.026);
 
   const texLoader = new THREE.TextureLoader();
-  const gltfLoader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-
-  // Start downloads before generating procedural materials on the main thread.
-  const modelList = [
-    'ArmChair_01',
-    'WoodenTable_01',
-    'ClassicConsole_01',
-    'CoffeeTable_01',
-    'Lantern_01',
-    'desk_lamp_arm_01',
-    'vintage_radio_transceiver',
-    'Television_01',
-    'cassette_player',
-    'wooden_bookshelf_worn',
-    'book_encyclopedia_set_01',
-    'mantel_clock_01',
-    'calathea_orbifolia_01',
-    'dead_tree_trunk',
-    'dead_tree_trunk_02',
-    'wicker_basket_01',
-    'hatchet',
-    'rock_07',
-    'fancy_picture_frame_01',
-  ];
-
-  let loadedCount = 0;
-  const totalCount = modelList.length + 1;
-  const bumpProgress = () => {
-    loadedCount++;
-    onProgress(Math.round((loadedCount / totalCount) * 100));
-  };
-
-  const loadedModels = {};
-  const modelPromises = modelList.map((name) =>
-    gltfLoader
-      .loadAsync(assets[`../generated/${name}.glb`])
-      .then((gltf) => {
-        loadedModels[name] = gltf.scene;
-        bumpProgress();
-      })
-      .catch((err) => {
-        console.warn(`Failed to load model ${name}:`, err);
-        bumpProgress();
-      })
-  );
-
-  const forestTexPromise = texLoader
-    .loadAsync('/assets/backdrop/forest_a.jpg')
-    .then((tex) => {
-      tex.colorSpace = THREE.SRGBColorSpace;
-      tex.anisotropy = maxAnisotropy;
-      bumpProgress();
-      return tex;
-    });
+  const stream = await createSceneStream();
+  // Leave opportunities for nav input and paint while constructing the room,
+  // especially on slower CPUs. Nothing is attached to the render loop yet.
+  let sliceStart = performance.now();
+  async function yieldIfBusy() {
+    if (performance.now() - sliceStart < 12) return;
+    if (globalThis.scheduler?.yield) await scheduler.yield();
+    else await new Promise(resolve => setTimeout(resolve, 0));
+    sliceStart = performance.now();
+  }
+  const forestTex = stream.texture('forest');
+  forestTex.colorSpace = THREE.SRGBColorSpace;
+  forestTex.anisotropy = maxAnisotropy;
 
   // =========================================================================
   // 1. REAL SCANNED POLY HAVEN PBR MATERIALS
   // =========================================================================
-  const matFloor = loadPolyHavenPBR(texLoader, 'plank_flooring_02', {
+  const matFloor = loadPolyHavenPBR(stream, 'plank_flooring_02', {
     repeatX: 4.5,
     repeatY: 4.2,
     color: '#9e8470',
@@ -791,7 +746,7 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
     anisotropy: maxAnisotropy,
   });
 
-  const matWall = loadPolyHavenPBR(texLoader, 'raw_plank_wall', {
+  const matWall = loadPolyHavenPBR(stream, 'raw_plank_wall', {
     repeatX: 3.4,
     repeatY: 2.0,
     color: '#6b5444',
@@ -802,7 +757,7 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
   });
 
   // Rich Poly Haven 2K dark oiled mahogany/walnut for architectural trim, casing & frames
-  const matWalnut = loadPolyHavenPBR(texLoader, 'dark_wood', {
+  const matWalnut = loadPolyHavenPBR(stream, 'dark_wood', {
     repeatX: 1.8,
     repeatY: 1.0,
     color: '#6b4c39',
@@ -813,7 +768,7 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
   });
 
   // Poly Haven 2K hand-hewn rough alpine timber (grain oriented lengthwise horizontally for mantel & windowsill slabs)
-  const matHewnTimberHoriz = loadPolyHavenPBR(texLoader, 'rough_wood', {
+  const matHewnTimberHoriz = loadPolyHavenPBR(stream, 'rough_wood', {
     repeatX: 0.75,
     repeatY: 2.3,
     rotation: Math.PI / 2,
@@ -825,7 +780,7 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
   });
 
   // Vertical-grain hand-hewn timber for sculpted corbels & side brackets
-  const matHewnTimberVert = loadPolyHavenPBR(texLoader, 'rough_wood', {
+  const matHewnTimberVert = loadPolyHavenPBR(stream, 'rough_wood', {
     repeatX: 0.65,
     repeatY: 1.6,
     rotation: 0,
@@ -837,7 +792,7 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
   });
 
   // Poly Haven 2K weathered saddle leather for the open engineering journal cover & desk blotter
-  const matLeatherCover = loadPolyHavenPBR(texLoader, 'brown_leather', {
+  const matLeatherCover = loadPolyHavenPBR(stream, 'brown_leather', {
     repeatX: 1.4,
     repeatY: 1.4,
     color: '#6b3e24',
@@ -847,7 +802,7 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
     anisotropy: maxAnisotropy,
   });
 
-  const matLeatherBlotter = loadPolyHavenPBR(texLoader, 'brown_leather', {
+  const matLeatherBlotter = loadPolyHavenPBR(stream, 'brown_leather', {
     repeatX: 2.6,
     repeatY: 1.5,
     color: '#3a2419',
@@ -940,7 +895,7 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
     return extrude;
   }
 
-  const matStoneChimney = loadPolyHavenPBR(texLoader, 'stone_brick_wall_001', {
+  const matStoneChimney = loadPolyHavenPBR(stream, 'stone_brick_wall_001', {
     repeatX: 1.5,
     repeatY: 1.9,
     color: '#9b9187',
@@ -950,7 +905,7 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
     anisotropy: maxAnisotropy,
   });
 
-  const matStonePillar = loadPolyHavenPBR(texLoader, 'stone_brick_wall_001', {
+  const matStonePillar = loadPolyHavenPBR(stream, 'stone_brick_wall_001', {
     repeatX: 0.62,
     repeatY: 1.25,
     color: '#9b9187',
@@ -960,7 +915,7 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
     anisotropy: maxAnisotropy,
   });
 
-  const matStoneLintel = loadPolyHavenPBR(texLoader, 'stone_brick_wall_001', {
+  const matStoneLintel = loadPolyHavenPBR(stream, 'stone_brick_wall_001', {
     repeatX: 1.9,
     repeatY: 0.38,
     color: '#9b9187',
@@ -970,7 +925,7 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
     anisotropy: maxAnisotropy,
   });
 
-  const matSlateHearth = loadPolyHavenPBR(texLoader, 'slate_floor_02', {
+  const matSlateHearth = loadPolyHavenPBR(stream, 'slate_floor_02', {
     repeatX: 2.2,
     repeatY: 1.0,
     color: '#5a5856',
@@ -980,7 +935,7 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
     anisotropy: maxAnisotropy,
   });
 
-  const matFirebrick = loadPolyHavenPBR(texLoader, 'dark_brick_wall', {
+  const matFirebrick = loadPolyHavenPBR(stream, 'dark_brick_wall', {
     repeatX: 1.4,
     repeatY: 1.2,
     color: '#4c3e38',
@@ -990,7 +945,7 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
     anisotropy: maxAnisotropy,
   });
 
-  const matBurnedAsh = loadPolyHavenPBR(texLoader, 'burned_ground_01', {
+  const matBurnedAsh = loadPolyHavenPBR(stream, 'burned_ground_01', {
     repeatX: 1.4,
     repeatY: 1.2,
     color: '#453935',
@@ -1050,12 +1005,15 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
     });
   }
 
-  const [, forestTex] = await Promise.all([Promise.all(modelPromises), forestTexPromise]);
+  await yieldIfBusy();
 
   // =========================================================================
   // 3. CABIN ARCHITECTURE (REAL SCANNED PLANKS, STONE, RAFTERS, RUG)
   // =========================================================================
   const archGroup = new THREE.Group();
+  // Draw the room shell after foreground objects so early depth rejection
+  // skips the lighting and texture work behind the desk and fireplace.
+  archGroup.renderOrder = 1;
   scene.add(archGroup);
 
   const floorMesh = new THREE.Mesh(new THREE.PlaneGeometry(10.8, 10.0), matFloor);
@@ -1064,14 +1022,14 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
   archGroup.add(floorMesh);
 
   // Load real Met Museum CC0 Antique Persian Carpet + Poly Haven scanned wool carpet pile maps
-  const persianDiff = texLoader.load(assets['../generated/persian_rug-diff.webp']);
+  const persianDiff = stream.texture('persian_rug', 'diff');
   persianDiff.colorSpace = THREE.SRGBColorSpace;
   persianDiff.anisotropy = maxAnisotropy;
-  const persianNor = texLoader.load(assets['../generated/persian_rug-nor.webp']);
+  const persianNor = stream.texture('persian_rug', 'nor');
   persianNor.wrapS = persianNor.wrapT = THREE.RepeatWrapping;
   persianNor.repeat.set(5, 3);
   persianNor.anisotropy = maxAnisotropy;
-  const persianArm = texLoader.load(assets['../generated/persian_rug-arm.webp']);
+  const persianArm = stream.texture('persian_rug', 'arm');
   persianArm.wrapS = persianArm.wrapT = THREE.RepeatWrapping;
   persianArm.repeat.set(5, 3);
   persianArm.anisotropy = maxAnisotropy;
@@ -1416,6 +1374,7 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
   const forestShaderMat = createForestWindowShader(forestTex);
   const forestPlane = new THREE.Mesh(new THREE.PlaneGeometry(5.6, 3.85), forestShaderMat);
   forestPlane.position.set(2.45, 2.2, -5.65);
+  forestPlane.renderOrder = 2;
   scene.add(forestPlane);
 
   // Foreground 3D Parallax Falling Snowflakes outside the window glass
@@ -1591,8 +1550,8 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
   let clockHourPivot = null;
   let clockMinPivot = null;
   let clockSecPivot = null;
-  if (loadedModels.mantel_clock_01) {
-    const clockRes = placeNormalizedModel(loadedModels.mantel_clock_01, {
+  stream.mount('mantel_clock_01', model => {
+    const clockRes = placeNormalizedModel(model, {
       targetHeight: 0.32,
       position: [-0.94, 1.9, 0.43],
       rotationY: 0.16,
@@ -1658,10 +1617,10 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
     dialHost.add(centerCap);
 
     registerInteractive('mantel-clock', clockRes.wrapper, 'MANTEL CLOCK · INSPECT', 'station', { station: 'clock' });
-  }
+  });
 
   // Potted Calathea Plant on right mantel: positioned cleanly forward & right of upperChimney (z=0.29, x=1.04) so zero leaves ever clip the stone!
-  if (loadedModels.calathea_orbifolia_01) {
+  stream.mount('calathea_orbifolia_01', model => {
     const potGroup = new THREE.Group();
     potGroup.position.set(1.08, 1.9, 0.43);
     const potPts = [
@@ -1689,7 +1648,7 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
     potGroup.add(soil);
 
     // children[1] (calathea_orbifolia_01_b) is centered at local origin [0, 0, 0]; orient narrow axis along Z & slight forward lean clear of chimney stone!
-    const plantChild = (loadedModels.calathea_orbifolia_01.children[1] || loadedModels.calathea_orbifolia_01.children[0]).clone();
+    const plantChild = (model.children[1] || model.children[0]).clone();
     plantChild.position.set(0, 0, 0);
     const plantContainer = new THREE.Group();
     plantContainer.add(plantChild);
@@ -1702,7 +1661,7 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
     // Subtle natural forward tilt toward room light so rear fronds clear the chimney stone face completely
     plantRes.wrapper.rotation.x = 0.08;
     hearthGroup.add(potGroup);
-  }
+  });
 
   // Propped-Up Vintage Ontario Postcard resting on the mantel shelf (Front Photo + Back Bio!)
   const aboutPostcardCtrl = buildAboutPostcard({
@@ -1731,11 +1690,11 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
     roughness: 0.92,
   });
   const charRockMat = new THREE.MeshStandardMaterial({ color: '#1a1513', roughness: 0.96 });
-  for (let c = 0; c < 14; c++) {
-    const angle = (c / 14) * Math.PI * 2 + (c % 3) * 0.35;
-    const rad = 0.05 + ((c * 0.193) % 1) * 0.32;
-    if (loadedModels.rock_07) {
-      const rClone = loadedModels.rock_07.clone();
+  stream.mount('rock_07', rock => {
+    for (let c = 0; c < 14; c++) {
+      const angle = (c / 14) * Math.PI * 2 + (c % 3) * 0.35;
+      const rad = 0.05 + ((c * 0.193) % 1) * 0.32;
+      const rClone = rock.clone();
       rClone.traverse((o) => {
         if (o.isMesh) o.material = c % 2 === 0 ? coalBedMat : charRockMat;
       });
@@ -1746,7 +1705,7 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
         parent: fireInteractiveGroup,
       });
     }
-  }
+  });
 
   // Classic Forged Cast-Iron Andirons & Cradle Grate
   for (const ax of [-0.34, 0.34]) {
@@ -1796,46 +1755,50 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
     res.wrapper.rotation.z = rotZ;
   };
 
-  addHearthLog(loadedModels.dead_tree_trunk_02, {
+  stream.mount('dead_tree_trunk_02', log => addHearthLog(log, {
     width: 0.74,
     pos: [-0.02, 0.11, -0.12],
     rotY: 0.08,
     rotZ: 0.04,
-  });
-  addHearthLog(loadedModels.dead_tree_trunk, {
-    width: 0.72,
-    pos: [-0.06, 0.14, 0.06],
-    rotY: -0.22,
-    rotZ: -0.08,
-  });
-  addHearthLog(loadedModels.dead_tree_trunk, {
-    width: 0.66,
-    pos: [0.06, 0.21, -0.02],
-    rotY: 0.38,
-    rotZ: 0.14,
-    rotX: 0.08,
-  });
-  addHearthLog(loadedModels.dead_tree_trunk, {
-    width: 0.56,
-    pos: [-0.02, 0.26, -0.05],
-    rotY: -0.52,
-    rotZ: -0.18,
+  }));
+  let firewood = null;
+  stream.mount('dead_tree_trunk', log => {
+    firewood = log;
+    addHearthLog(log, {
+      width: 0.72,
+      pos: [-0.06, 0.14, 0.06],
+      rotY: -0.22,
+      rotZ: -0.08,
+    });
+    addHearthLog(log, {
+      width: 0.66,
+      pos: [0.06, 0.21, -0.02],
+      rotY: 0.38,
+      rotZ: 0.14,
+      rotX: 0.08,
+    });
+    addHearthLog(log, {
+      width: 0.56,
+      pos: [-0.02, 0.26, -0.05],
+      rotY: -0.52,
+      rotZ: -0.18,
+    });
   });
 
   // Real Poly Haven Hearthside Props: Overflowing Wicker Firewood Basket + Split Logs + Vintage Hatchet!
   const basketLogs = [];
-  if (loadedModels.wicker_basket_01) {
+  stream.mount('wicker_basket_01', (model, logs) => {
     const basketAnchor = new THREE.Group();
     basketAnchor.position.set(-1.78, 0.0, 0.62);
     basketAnchor.rotation.y = 0.38;
     hearthGroup.add(basketAnchor);
-    placeNormalizedModel(loadedModels.wicker_basket_01, {
+    placeNormalizedModel(model, {
       targetWidth: 0.66,
       position: [0, 0, 0],
       parent: basketAnchor,
     });
     // Generously mound 6 real Poly Haven firewood logs visibly inside & peeking above the woven basket rim
-    if (loadedModels.dead_tree_trunk) {
+    if (logs) {
       const logLayout = [
         { pos: [0.0, 0.085, -0.08], rotY: 0.12, rotZ: 0.04, w: 0.56 },
         { pos: [0.02, 0.09, 0.07], rotY: -0.14, rotZ: -0.05, w: 0.54 },
@@ -1845,7 +1808,7 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
         { pos: [0.02, 0.23, 0.04], rotY: -0.25, rotZ: -0.09, w: 0.52 },
       ];
       for (const spec of logLayout) {
-        const bLog = loadedModels.dead_tree_trunk.clone();
+        const bLog = logs.clone();
         const res = placeNormalizedModel(bLog, {
           targetWidth: spec.w,
           position: spec.pos,
@@ -1857,9 +1820,9 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
       }
     }
     registerInteractive('firewood-basket', basketAnchor, 'FIREWOOD BASKET · TOSS LOG ON FIRE (F)', 'stoke');
-  }
+  }, 'dead_tree_trunk');
 
-  if (loadedModels.hatchet) {
+  stream.mount('hatchet', model => {
     // Lean the hatchet naturally against the front face of the left stone pier (z = +0.44)
     // like a broom resting against a wall: handle butt planted on slate hearth (y = 0.175, z = 0.58)
     const hatchetLean = new THREE.Group();
@@ -1868,13 +1831,13 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
     hatchetLean.rotation.z = 0.06;  // Subtle natural casual angle
     hearthGroup.add(hatchetLean);
 
-    placeNormalizedModel(loadedModels.hatchet, {
+    placeNormalizedModel(model, {
       targetHeight: 0.4,
       position: [0, 0, 0],
       rotationY: Math.PI / 2, // Blade profile rests flat/parallel against the stone bricks
       parent: hatchetLean,
     });
-  }
+  });
 
   // Forged Iron Fireplace Tool Stand on right hearthstone
   const toolsStand = new THREE.Group();
@@ -1964,6 +1927,8 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
   );
   registerInteractive('hearth-fire', fireInteractiveGroup, 'FIREPLACE · STOKE FIRE (F)', 'stoke');
 
+  await yieldIfBusy();
+
   // =========================================================================
   // 6. STATION 2 (WORK): FRAMED CORKBOARD MAP ON RIGHT WALL WITH 5 NODES (INCL. NOTION!)
   // =========================================================================
@@ -2020,143 +1985,22 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
 
   registerInteractive('work-board', frameBack, 'WORK DETECTIVE BOARD · EXPERIENCE', 'station', { station: 'work' });
 
+  await yieldIfBusy();
+
   // =========================================================================
   // 6b. LEFT WALL GALLERY: USER PHOTO IN POLY HAVEN CARVED FRAME + 2000s DIGICAM FILTER
   // =========================================================================
-  function createDigicamPhotoTexture(imgUrl, maxAniso) {
-    const w = 1280;
-    const h = 960;
-    const cv = document.createElement('canvas');
-    cv.width = w;
-    cv.height = h;
-    const ctx = cv.getContext('2d');
-    ctx.fillStyle = '#181a1e';
-    ctx.fillRect(0, 0, w, h);
-
-    const tex = new THREE.CanvasTexture(cv);
-    tex.colorSpace = THREE.SRGBColorSpace;
-    tex.anisotropy = maxAniso;
-
-    const img = new Image();
-    img.crossOrigin = 'anonymous';
-    img.onload = () => {
-      // 1. Center-crop source image cleanly to 4:3
-      const srcAspect = img.width / img.height;
-      const dstAspect = w / h;
-      let sx = 0, sy = 0, sw = img.width, sh = img.height;
-      if (srcAspect > dstAspect) {
-        sw = img.height * dstAspect;
-        sx = (img.width - sw) * 0.5;
-      } else {
-        sh = img.width / dstAspect;
-        sy = (img.height - sh) * 0.5;
-      }
-
-      ctx.drawImage(img, sx, sy, sw, sh, 0, 0, w, h);
-
-      // 2. Classic 2000s CCD digicam dreamy highlight halation bloom
-      const bloomCv = document.createElement('canvas');
-      bloomCv.width = 320;
-      bloomCv.height = 240;
-      const bctx = bloomCv.getContext('2d');
-      bctx.filter = 'blur(5px) brightness(1.12) contrast(1.35)';
-      bctx.drawImage(cv, 0, 0, 320, 240);
-      ctx.save();
-      ctx.globalCompositeOperation = 'screen';
-      ctx.globalAlpha = 0.22;
-      ctx.drawImage(bloomCv, 0, 0, w, h);
-      ctx.restore();
-
-      // 3. Early-2000s CCD color science, subtle radial CA, lifted cool shadows,
-      //    warm sunlit highlights, fine ISO luma/chroma sensor grain & compact lens vignette
-      const imgData = ctx.getImageData(0, 0, w, h);
-      const src = new Uint8ClampedArray(imgData.data);
-      const dst = imgData.data;
-
-      let seed = 133742;
-      const rand = () => {
-        seed = (seed * 1664525 + 1013904223) | 0;
-        return ((seed >>> 8) & 0xffff) / 65535 - 0.5;
-      };
-
-      const cx = w * 0.5;
-      const cy = h * 0.5;
-      const maxR2 = cx * cx + cy * cy;
-
-      for (let y = 0; y < h; y++) {
-        const dy = y - cy;
-        for (let x = 0; x < w; x++) {
-          const dx = x - cx;
-          const r2 = (dx * dx + dy * dy) / maxR2;
-
-          // Subtle compact digicam lens radial chromatic aberration
-          const caShift = r2 * 2.2;
-          const rx = Math.max(0, Math.min(w - 1, Math.round(x + (dx / w) * caShift * 2.0)));
-          const bx = Math.max(0, Math.min(w - 1, Math.round(x - (dx / w) * caShift * 2.0)));
-
-          const i = (y * w + x) * 4;
-          const ir = (y * w + rx) * 4;
-          const ib = (y * w + bx) * 4;
-
-          let r = src[ir] / 255;
-          let g = src[i + 1] / 255;
-          let b = src[ib + 2] / 255;
-
-          const lum = 0.299 * r + 0.587 * g + 0.114 * b;
-          const shadowW = Math.max(0, 1 - lum * 2.2);
-          const highW = Math.max(0, (lum - 0.45) * 1.8);
-
-          // Punchy 2000s CCD contrast, slightly lifted cool-teal shadow floor & warm highlight rolloff
-          r = r * 1.06 + highW * 0.045 - shadowW * 0.01 + 0.018;
-          g = g * 1.04 + highW * 0.032 + shadowW * 0.014 + 0.016;
-          b = b * 1.02 - highW * 0.018 + shadowW * 0.032 + 0.022;
-
-          const sat = 1.08;
-          const nLum = 0.299 * r + 0.587 * g + 0.114 * b;
-          r = nLum + (r - nLum) * sat;
-          g = nLum + (g - nLum) * sat;
-          b = nLum + (b - nLum) * sat;
-
-          const vig = 1.0 - r2 * 0.28;
-          r *= vig;
-          g *= vig;
-          b *= vig;
-
-          const lumaN = rand() * 0.052;
-          const chromaR = rand() * 0.024;
-          const chromaB = rand() * 0.028;
-
-          dst[i] = Math.max(0, Math.min(255, (r + lumaN + chromaR) * 255));
-          dst[i + 1] = Math.max(0, Math.min(255, (g + lumaN * 0.85) * 255));
-          dst[i + 2] = Math.max(0, Math.min(255, (b + lumaN + chromaB) * 255));
-          dst[i + 3] = 255;
-        }
-      }
-      ctx.putImageData(imgData, 0, 0);
-
-      // Subtle nostalgic warm digicam sheen sweep
-      const sheen = ctx.createLinearGradient(0, 0, w * 0.85, h * 0.75);
-      sheen.addColorStop(0, 'rgba(255, 240, 210, 0.06)');
-      sheen.addColorStop(0.45, 'rgba(255, 255, 255, 0)');
-      sheen.addColorStop(1, 'rgba(18, 28, 38, 0.08)');
-      ctx.fillStyle = sheen;
-      ctx.fillRect(0, 0, w, h);
-
-      tex.needsUpdate = true;
-    };
-    img.src = imgUrl;
-    return tex;
-  }
-
   const photoWallGroup = new THREE.Group();
   photoWallGroup.position.set(-4.71, 2.02, -1.4);
   photoWallGroup.rotation.y = Math.PI / 2;
   scene.add(photoWallGroup);
 
-  const digicamPhotoTex = createDigicamPhotoTexture('/assets/photo/wall_photo.jpg', maxAnisotropy);
+  const digicamPhotoTex = texLoader.load(wallPhotoUrl);
+  digicamPhotoTex.colorSpace = THREE.SRGBColorSpace;
+  digicamPhotoTex.anisotropy = maxAnisotropy;
 
-  if (loadedModels.fancy_picture_frame_01) {
-    const frameRes = placeNormalizedModel(loadedModels.fancy_picture_frame_01, {
+  stream.mount('fancy_picture_frame_01', model => {
+    const frameRes = placeNormalizedModel(model, {
       targetWidth: 1.56,
       position: [0, -0.6, 0],
       parent: photoWallGroup,
@@ -2224,7 +2068,7 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
     registerInteractive('wall-photo', photoWallGroup, 'FRAMED PHOTO · INSPECT', 'station', {
       station: 'photo',
     });
-  }
+  });
   tagInteractive(mapFace, { id: 'work-board', label: 'WORK DETECTIVE BOARD · EXPERIENCE', actionType: 'station', station: 'work' });
   interactiveTargets.push(mapFace);
 
@@ -2236,9 +2080,10 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
   benchGroup.rotation.y = -0.22;
   scene.add(benchGroup);
 
-  let deskSurfaceY = 0.78;
-  if (loadedModels.WoodenTable_01) {
-    const tableRes = placeNormalizedModel(loadedModels.WoodenTable_01, {
+  const deskPlaceholder = tablePlaceholder('WoodenTable_01', 2.48, benchGroup);
+  const deskSurfaceY = deskPlaceholder.height;
+  stream.mount('WoodenTable_01', model => {
+    const tableRes = placeNormalizedModel(model, {
       targetWidth: 2.48,
       position: [0, 0, 0],
       parent: benchGroup,
@@ -2253,20 +2098,20 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
         obj.material.needsUpdate = true;
       }
     });
-    deskSurfaceY = tableRes.scaledSize.y;
+    deskPlaceholder.remove();
     registerInteractive('workbench', tableRes.wrapper, 'WORKBENCH · PROJECTS', 'station', { station: 'projects' });
-  }
+  });
 
   // Real Poly Haven Articulated Desk Lamp (desk_lamp_arm_01) — C-clamped cleanly onto the LEFT EDGE of WoodenTable_01
   // aiming straight right & slightly forward directly over the cassette deck, tape stack, cigar box, whisky & leather journal!
   const deskLampBulbMats = [];
   let deskLampBulbMesh = null;
-  if (loadedModels.desk_lamp_arm_01) {
+  stream.mount('desk_lamp_arm_01', model => {
     const lampWrap = new THREE.Group();
     // WoodenTable_01 left edge is x = -1.24; model origin (0,0,0) IS the upper C-clamp tabletop contact!
     lampWrap.position.set(-1.235, deskSurfaceY, -0.12);
     lampWrap.rotation.y = -Math.PI / 2 - 0.16; // Turns model -Z (shade direction) -> +X / slightly +Z over desk items!
-    const lampModel = loadedModels.desk_lamp_arm_01;
+    const lampModel = model;
     lampModel.scale.setScalar(0.78);
     lampModel.position.set(0, 0, 0);
     lampModel.traverse((obj) => {
@@ -2286,7 +2131,14 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
     lampWrap.add(lampModel);
     benchGroup.add(lampWrap);
     registerInteractive('desk-lamp', lampWrap, 'DESK LAMP · SWITCH OFF', 'desk-lamp');
-  }
+    if (deskLampBulbMesh) {
+      lampWrap.updateWorldMatrix(true, true);
+      new THREE.Box3().setFromObject(deskLampBulbMesh).getCenter(deskLampLight.position);
+      deskLampLight.position.y -= 0.055;
+      deskLampLight.position.x += 0.045;
+    }
+    syncLightingState();
+  });
 
   // Real Poly Haven Cassette Player with HINGED FLAP DOOR, EXACT RECESSED BAY, PICK-UP LIFT & 5 WORKING PIANO-KEY BUTTONS!
   const deckRestPos = new THREE.Vector3(-0.8, deskSurfaceY, 0.27);
@@ -2460,12 +2312,12 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
     });
   }
 
-  if (loadedModels.cassette_player) {
+  stream.mount('cassette_player', model => {
     const casWrap = new THREE.Group();
     casWrap.position.copy(deckRestPos);
     casWrap.quaternion.copy(deckRestQuat);
     deckWrapRef = casWrap;
-    const casInner = placeNormalizedModel(loadedModels.cassette_player, {
+    const casInner = placeNormalizedModel(model, {
       maxDim: 0.25,
       position: [0, 0, 0],
       parent: casWrap,
@@ -2540,7 +2392,8 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
       }
     });
     interactiveTargets.push(casWrap);
-  }
+    tapeSpecs.forEach(addCassette);
+  });
 
   // ---- PHYSICAL STACK OF 6 PHOTOREALISTIC POLY HAVEN 3D CASSETTE TAPES (DEFAULT: DIRTY BIRD) ----
   const tapeSpecs = PORTFOLIO_DATA.cassettes;
@@ -2566,14 +2419,6 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
   }
 
   // Paint custom per-tape retro label tint + crooked torn painter's-tape Sharpie label directly onto the real Poly Haven 1K tape UV!
-  const tapeBaseDiffImg = new Image();
-  tapeBaseDiffImg.crossOrigin = 'anonymous';
-  const tapeDiffRedraws = [];
-  tapeBaseDiffImg.onload = () => {
-    for (const fn of tapeDiffRedraws) fn();
-  };
-  tapeBaseDiffImg.src = '/assets/models/cassette_player/textures/cassette_player_tape_orangeblue_diff_1k.jpg';
-
   function createPolyHavenTapeDiffTex(spec, seed, markerStyle) {
     const cv = document.createElement('canvas');
     cv.width = 1024;
@@ -2636,7 +2481,8 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
     function render() {
       ctx.fillStyle = '#22201e';
       ctx.fillRect(0, 0, 1024, 1024);
-      if (tapeBaseDiffImg.complete && tapeBaseDiffImg.naturalWidth > 0) {
+      const tapeBaseDiffImg = polyHavenTapeMesh.material.map?.image;
+      if (tapeBaseDiffImg) {
         ctx.drawImage(tapeBaseDiffImg, 0, 0, 1024, 1024);
       }
 
@@ -2657,7 +2503,6 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
     }
 
     render();
-    tapeDiffRedraws.push(render);
     if (typeof document !== 'undefined' && document.fonts) {
       document.fonts.ready.then(() => render()).catch(() => {});
     }
@@ -2719,34 +2564,26 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
     return { group: g, reels };
   }
 
-  function getLiveDeckBayPose() {
-    const pos = deckWrapRef ? deckWrapRef.position : deckRestPos;
-    const quat = deckWrapRef ? deckWrapRef.quaternion : deckRestQuat;
-    return {
-      pos: deckBayInCasWrapPos.clone().applyQuaternion(quat).add(pos),
-      quat: quat.clone(),
-      scale: deckBayFitScale,
-    };
-  }
+  const deckPose = { pos: new THREE.Vector3(), quat: new THREE.Quaternion(), scale: 1 };
+  const stackSlots = PORTFOLIO_DATA.cassettes.map((_, idx) => ({
+    pos: new THREE.Vector3(
+      stackBasePos.x + Math.sin(idx * 2.1) * 0.006,
+      stackBasePos.y + tapeH / 2 + idx * (tapeH + 0.0012),
+      stackBasePos.z + Math.cos(idx * 1.7) * 0.005
+    ),
+    quat: new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), stackSlotRotY[idx % stackSlotRotY.length]),
+    scale: 1,
+  }));
 
   function getTapeRestPose(id) {
-    if (id === loadedTapeId) {
-      return getLiveDeckBayPose();
-    }
-    const idx = Math.max(0, tapeStackOrder.indexOf(id));
-    const rotY = stackSlotRotY[idx % stackSlotRotY.length];
-    return {
-      pos: new THREE.Vector3(
-        stackBasePos.x + Math.sin(idx * 2.1) * 0.006,
-        stackBasePos.y + tapeH / 2 + idx * (tapeH + 0.0012),
-        stackBasePos.z + Math.cos(idx * 1.7) * 0.005
-      ),
-      quat: new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), rotY),
-      scale: 1.0,
-    };
+    if (id !== loadedTapeId) return stackSlots[Math.max(0, tapeStackOrder.indexOf(id))];
+    deckPose.quat.copy(deckWrapRef?.quaternion ?? deckRestQuat);
+    deckPose.pos.copy(deckBayInCasWrapPos).applyQuaternion(deckPose.quat).add(deckWrapRef?.position ?? deckRestPos);
+    deckPose.scale = deckBayFitScale;
+    return deckPose;
   }
 
-  tapeSpecs.forEach((spec, idx) => {
+  function addCassette(spec, idx) {
     const built = buildCassetteMesh(spec, idx);
     const pose = getTapeRestPose(spec.id);
     built.group.position.copy(pose.pos);
@@ -2765,14 +2602,14 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
     registerInteractive(`tape-${spec.id}`, built.group, `TAPE · ${spec.sharpieTitle} (${spec.artist})`, 'cassette-tape', {
       tapeId: spec.id,
     });
-  });
+  }
 
   function setCassettePickedUp(picked) {
     cassettePickedGoal = picked ? 1 : 0;
   }
 
   function selectTape(nextId) {
-    if (!cassetteTapes.has(nextId)) return false;
+    if (!tapeSpecs.some(spec => spec.id === nextId)) return false;
     if (nextId === loadedTapeId) return false;
 
     const prevId = loadedTapeId;
@@ -2832,11 +2669,12 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
     }
   }
 
+  await yieldIfBusy();
+
   // =========================================================================
   // 7b. HERO PROJECTS CENTERPIECE: HINGED LEATHER ENGINEERING JOURNAL (STARTS CLOSED!)
   //     + OPEN CEDAR CIGAR HUMIDOR BOX & CUT-CRYSTAL WHISKY GLASS TO ITS LEFT
   // =========================================================================
-  const projectDevices = [];
   const journalGroup = new THREE.Group();
   journalGroup.position.set(0.42, deskSurfaceY, 0.02);
   benchGroup.add(journalGroup);
@@ -2885,9 +2723,12 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
   });
 
   // Generate high-res archival left & right spread textures + embossed gold-foil front cover
-  const journalSpreads = PORTFOLIO_DATA.projects.map((proj, idx) =>
-    createJournalSpreadTextures(proj, idx, PORTFOLIO_DATA.projects.length, maxAnisotropy)
-  );
+  const journalSpreads = new Array(PORTFOLIO_DATA.projects.length);
+  function spread(index) {
+    return journalSpreads[index] ??= createJournalSpreadTextures(
+      PORTFOLIO_DATA.projects[index], index, journalSpreads.length, maxAnisotropy
+    );
+  }
   const frontCoverTex = createJournalFrontCoverTexture(maxAnisotropy);
   const matFrontCoverArt = new THREE.MeshStandardMaterial({
     map: frontCoverTex,
@@ -2979,7 +2820,7 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
   bookRoot.add(rightPaperBlock);
 
   const rightPageMat = new THREE.MeshStandardMaterial({
-    map: journalSpreads[0].rightTex,
+    map: frontCoverTex,
     roughness: 1.0,
     metalness: 0.0,
     envMapIntensity: 0.12,
@@ -3031,7 +2872,7 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
   leftPagesHost.add(leftPaperBlock);
 
   const leftPageMat = new THREE.MeshStandardMaterial({
-    map: journalSpreads[0].leftTex,
+    map: frontCoverTex,
     roughness: 1.0,
     metalness: 0.0,
     envMapIntensity: 0.12,
@@ -3066,14 +2907,14 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
   const turnFrontGeo = new THREE.PlaneGeometry(pageW, pageH, turnSegX, turnSegZ);
   const turnBackGeo = new THREE.PlaneGeometry(pageW, pageH, turnSegX, turnSegZ);
   const turnFrontMat = new THREE.MeshStandardMaterial({
-    map: journalSpreads[0].rightTex,
+    map: frontCoverTex,
     roughness: 1.0,
     metalness: 0.0,
     envMapIntensity: 0.12,
     side: THREE.FrontSide,
   });
   const turnBackMat = new THREE.MeshStandardMaterial({
-    map: journalSpreads[0].leftTex,
+    map: frontCoverTex,
     roughness: 1.0,
     metalness: 0.0,
     envMapIntensity: 0.12,
@@ -3147,10 +2988,17 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
 
   function setJournalOpen(isOpen) {
     journalOpenGoal = isOpen ? 1 : 0;
+    // The cover hides both pages until the journal starts to open. Reuse its
+    // texture for shader warmup and paint the first spread on demand.
+    if (isOpen && leftPageMat.map === frontCoverTex) {
+      const pages = spread(currentJournalIdx);
+      leftPageMat.map = pages.leftTex;
+      rightPageMat.map = pages.rightTex;
+    }
     if (!isOpen && journalFlipAnim) {
       currentJournalIdx = journalFlipAnim.toIdx;
-      leftPageMat.map = journalSpreads[currentJournalIdx].leftTex;
-      rightPageMat.map = journalSpreads[currentJournalIdx].rightTex;
+      leftPageMat.map = spread(currentJournalIdx).leftTex;
+      rightPageMat.map = spread(currentJournalIdx).rightTex;
       leftPageMat.needsUpdate = true;
       rightPageMat.needsUpdate = true;
       turnFrontMesh.visible = false;
@@ -3166,8 +3014,8 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
 
     if (instant || journalOpenCurr < 0.7) {
       currentJournalIdx = nextIdx;
-      leftPageMat.map = journalSpreads[nextIdx].leftTex;
-      rightPageMat.map = journalSpreads[nextIdx].rightTex;
+      leftPageMat.map = spread(nextIdx).leftTex;
+      rightPageMat.map = spread(nextIdx).rightTex;
       leftPageMat.needsUpdate = true;
       rightPageMat.needsUpdate = true;
       turnFrontMesh.visible = false;
@@ -3178,8 +3026,8 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
 
     if (journalFlipAnim) {
       currentJournalIdx = journalFlipAnim.toIdx;
-      leftPageMat.map = journalSpreads[currentJournalIdx].leftTex;
-      rightPageMat.map = journalSpreads[currentJournalIdx].rightTex;
+      leftPageMat.map = spread(currentJournalIdx).leftTex;
+      rightPageMat.map = spread(currentJournalIdx).rightTex;
     }
     if (nextIdx === currentJournalIdx) return false;
 
@@ -3189,13 +3037,13 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
       : -1;
 
     if (dir > 0) {
-      turnFrontMat.map = journalSpreads[currentJournalIdx].rightTex;
-      turnBackMat.map = journalSpreads[nextIdx].leftTex;
-      rightPageMat.map = journalSpreads[nextIdx].rightTex;
+      turnFrontMat.map = spread(currentJournalIdx).rightTex;
+      turnBackMat.map = spread(nextIdx).leftTex;
+      rightPageMat.map = spread(nextIdx).rightTex;
     } else {
-      turnBackMat.map = journalSpreads[currentJournalIdx].leftTex;
-      turnFrontMat.map = journalSpreads[nextIdx].rightTex;
-      leftPageMat.map = journalSpreads[nextIdx].leftTex;
+      turnBackMat.map = spread(currentJournalIdx).leftTex;
+      turnFrontMat.map = spread(nextIdx).rightTex;
+      leftPageMat.map = spread(nextIdx).leftTex;
     }
     turnFrontMat.needsUpdate = true;
     turnBackMat.needsUpdate = true;
@@ -3521,6 +3369,8 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
   let whiskySwirlVel = 0;
   registerInteractive('whisky-glass', whiskyGroup, 'SINGLE-MALT WHISKY · SWIRL ICE', 'whisky-glass');
 
+  await yieldIfBusy();
+
   // =========================================================================
   // 8. STATION 4 (CONTACT RADIO) & PLAYABLE CRT TV UNDER THE BIG SNOWY WINDOW
   // =========================================================================
@@ -3529,30 +3379,34 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
   consoleGroup.rotation.y = -0.1;
   scene.add(consoleGroup);
 
-  let consoleTopY = 0.78;
-  if (loadedModels.ClassicConsole_01) {
-    const conRes = placeNormalizedModel(loadedModels.ClassicConsole_01, {
+  const consolePlaceholder = tablePlaceholder('ClassicConsole_01', 1.95, consoleGroup);
+  const consoleTopY = consolePlaceholder.height;
+  stream.mount('ClassicConsole_01', model => {
+    placeNormalizedModel(model, {
       targetWidth: 1.95,
       position: [0, 0, 0],
       parent: consoleGroup,
     });
-    consoleTopY = conRes.scaledSize.y;
-  }
+    consolePlaceholder.remove();
+  });
 
   // Real Poly Haven Vintage Radio Transceiver (right side of console -> 4 CONTACT + LIVE 3D TUNING & MORSE KEY!)
   let radioDialMesh = null;
   let radioDialBaseQuat = null;
   let morseKeyMesh = null;
   let morseKeyBaseQuat = null;
-  let radioFaceLight = null;
+  // Reserve the light before shader compilation. Attaching a new light after
+  // streaming the radio would invalidate every lit material in the room.
+  const radioFaceLight = new THREE.PointLight('#ffaa42', 0, 0.72, 2);
+  scene.add(radioFaceLight);
   let radioTargetMhz = 88.5;
   let radioCurrentMhz = 88.5;
   let radioSignalStrength = 1.0;
   let morseKeyDown = false;
   let morseKeyLerp = 0;
 
-  if (loadedModels.vintage_radio_transceiver) {
-    const radRes = placeNormalizedModel(loadedModels.vintage_radio_transceiver, {
+  stream.mount('vintage_radio_transceiver', model => {
+    const radRes = placeNormalizedModel(model, {
       targetWidth: 0.56,
       position: [0.46, consoleTopY, 0.02],
       rotationY: -0.22,
@@ -3571,7 +3425,6 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
     });
 
     // Subtle warm amber dial backlight wash illuminating the transceiver faceplate (NO floating sphere!)
-    radioFaceLight = new THREE.PointLight('#ffaa42', 0.45, 0.72, 2.0);
     radioFaceLight.position.set(-0.02, radRes.scaledSize.y * 0.42, radRes.scaledSize.z * 0.42);
     radRes.wrapper.add(radioFaceLight);
 
@@ -3596,7 +3449,7 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
         actionType: 'radio-dial',
       });
     }
-  }
+  });
 
   // Taped handwritten Sharpie frequency cheat-sheet sitting right beside the shortwave radio (lifts to left side in 4 Contact!)
   const radioSheetCtrl = buildRadioFrequencySheet({
@@ -3789,8 +3642,8 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
     }
   }
 
-  if (loadedModels.Television_01) {
-    const tvRes = placeNormalizedModel(loadedModels.Television_01, {
+  stream.mount('Television_01', model => {
+    const tvRes = placeNormalizedModel(model, {
       targetHeight: 0.48,
       position: [-0.46, consoleTopY, 0.02],
       rotationY: 0.22,
@@ -3878,41 +3731,42 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
       }
     });
     interactiveTargets.push(tvRes.wrapper);
-  }
+  });
 
   // =========================================================================
   // 9. COZY FIRESIDE CORNER: REAL POLY HAVEN ARMCHAIR, LANTERN, COCONUT WATER, BOOKSHELF
   // =========================================================================
-  if (loadedModels.ArmChair_01) {
-    placeNormalizedModel(loadedModels.ArmChair_01, {
+  stream.mount('ArmChair_01', model => {
+    placeNormalizedModel(model, {
       targetHeight: 0.96,
       position: [-2.55, 0, -0.15],
       rotationY: 0.85,
       parent: scene,
     });
-  }
+  });
 
   // Real Poly Haven Side / Coffee Table holding Oil Lantern
   const sideGroup = new THREE.Group();
   sideGroup.position.set(-1.38, 0, 0.32);
   scene.add(sideGroup);
 
-  let sideTopY = 0.54;
-  if (loadedModels.CoffeeTable_01) {
-    const stRes = placeNormalizedModel(loadedModels.CoffeeTable_01, {
+  const sidePlaceholder = tablePlaceholder('CoffeeTable_01', 0.82, sideGroup, 0.25);
+  const sideTopY = sidePlaceholder.height;
+  stream.mount('CoffeeTable_01', model => {
+    placeNormalizedModel(model, {
       targetWidth: 0.82,
       position: [0, 0, 0],
       rotationY: 0.25,
       parent: sideGroup,
     });
-    sideTopY = stRes.scaledSize.y;
-  }
+    sidePlaceholder.remove();
+  });
 
   // Real Poly Haven Brass & Glass Lantern (Lantern_01) centered cleanly on the side table
   const lanternGlassMats = [];
   let lanternHalo = null;
-  if (loadedModels.Lantern_01) {
-    const lanRes = placeNormalizedModel(loadedModels.Lantern_01, {
+  stream.mount('Lantern_01', model => {
+    const lanRes = placeNormalizedModel(model, {
       targetHeight: 0.34,
       position: [0, sideTopY, 0],
       rotationY: 0.4,
@@ -3939,7 +3793,8 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
     lanternHalo.position.set(0, 0.14, 0);
     lanRes.wrapper.add(lanternHalo);
     registerInteractive('lantern', lanRes.wrapper, 'BRASS LANTERN · TOGGLE LAMPS (L)', 'lantern');
-  }
+    syncLightingState();
+  });
 
   // Real Poly Haven Worn Wooden Bookshelf + Curated Interactive Library (CS Classics, Quant & Manga)
   const shelfAnchor = new THREE.Group();
@@ -3947,8 +3802,8 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
   shelfAnchor.rotation.y = 0.08;
   scene.add(shelfAnchor);
   let bookshelfCtrl = null;
-  if (loadedModels.wooden_bookshelf_worn) {
-    const shRes = placeNormalizedModel(loadedModels.wooden_bookshelf_worn, {
+  stream.mount('wooden_bookshelf_worn', (model, encyclopediaModel) => {
+    const shRes = placeNormalizedModel(model, {
       targetHeight: 2.25,
       position: [0, 0, 0],
       parent: shelfAnchor,
@@ -3960,13 +3815,13 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
     // Populate exact measured shelf planks with 12 bespoke real-cover interactive books + Poly Haven scanned leather volumes
     bookshelfCtrl = populateCuratedBookshelf({
       shelfModel: shRes.model,
-      encyclopediaModel: loadedModels.book_encyclopedia_set_01,
+      encyclopediaModel,
       texLoader,
       maxAnisotropy,
       tagInteractive,
       interactiveTargets,
     });
-  }
+  }, 'book_encyclopedia_set_01');
   shelfAnchor.updateMatrixWorld(true);
 
   // Floating Golden Dust Motes in Warm Light
@@ -3995,6 +3850,8 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
       })
     )
   );
+
+  await yieldIfBusy();
 
   // =========================================================================
   // 10. CINEMATIC LIGHTING RIG
@@ -4026,12 +3883,6 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
   // so light emanates downward from INSIDE the shade and NEVER illuminates the top outer cap of the shade!
   benchGroup.updateMatrixWorld(true);
   const bulbOriginWorld = new THREE.Vector3(-1.08, deskSurfaceY + 0.48, -0.1).applyMatrix4(benchGroup.matrixWorld);
-  if (deskLampBulbMesh) {
-    new THREE.Box3().setFromObject(deskLampBulbMesh).getCenter(bulbOriginWorld);
-    // Offset slightly downward & forward along the shade opening so the spotlight clears the metal cap cleanly
-    bulbOriginWorld.y -= 0.055;
-    bulbOriginWorld.x += 0.045;
-  }
   const deskTargetWorld = new THREE.Vector3(-0.16, deskSurfaceY, 0.1).applyMatrix4(benchGroup.matrixWorld);
   const deskLampLight = new THREE.SpotLight('#ffbf70', 8.4, 5.4, Math.PI * 0.43, 0.62, 1.45);
   deskLampLight.position.copy(bulbOriginWorld);
@@ -4080,32 +3931,25 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
   tvGlowLight.position.set(2.08, consoleTopY + 0.34, -2.95);
   scene.add(tvGlowLight);
 
-  const inspectLight = new THREE.PointLight('#ffd294', 0, 2.6, 1.8);
-  scene.add(inspectLight);
-
   // Soft warm diffuse overhead reading fill (positioned high & matte so zero specular glare hits the paper!)
   const journalReadLight = new THREE.PointLight('#ffe6c2', 0, 2.8, 1.4);
   journalReadLight.position.copy(
     new THREE.Vector3(0.42, deskSurfaceY + 1.04, 0.22).applyMatrix4(benchGroup.matrixWorld)
   );
-  scene.add(journalReadLight);
 
   // Soft warm matte reading fill for inspecting flipped work experience papers up close
   const workReadLight = new THREE.PointLight('#ffe8c8', 0, 2.8, 1.35);
   workReadLight.position.set(1.96, 2.52, -1.65);
-  scene.add(workReadLight);
 
   // Soft warm front-top fill light when picking up the cassette player (even diffuse fill with zero beaming hotspot!)
   const cassetteReadLight = new THREE.PointLight('#ffe4be', 0, 2.8, 1.4);
   cassetteReadLight.position.copy(
     new THREE.Vector3(-0.84, deskSurfaceY + 0.56, 1.32).applyMatrix4(benchGroup.matrixWorld)
   );
-  scene.add(cassetteReadLight);
 
   // Soft warm matte reading fill for inspecting the picked-up About postcard (Front Photo & Back Bio)
   const aboutReadLight = new THREE.PointLight('#ffe8c6', 0, 2.4, 1.35);
   aboutReadLight.position.set(-1.12, 2.38, -0.78);
-  scene.add(aboutReadLight);
 
   // Subtle warm fill for the shortwave radio & Sharpie frequency sheet when tuning in 4 Contact
   consoleGroup.updateMatrixWorld(true);
@@ -4113,7 +3957,26 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
   radioReadLight.position.copy(
     new THREE.Vector3(0.24, consoleTopY + 0.65, 0.56).applyMatrix4(consoleGroup.matrixWorld)
   );
-  scene.add(radioReadLight);
+  // Stations are mutually exclusive. Two live fills cover both sides of a
+  // transition without running five extra point lights for every pixel.
+  const fills = [journalReadLight, workReadLight, cassetteReadLight, aboutReadLight, radioReadLight];
+  const liveFills = [new THREE.PointLight(0xffffff, 0), new THREE.PointLight(0xffffff, 0)];
+  scene.add(...liveFills);
+
+  function updateReadingLights() {
+    fills.sort((a, b) => b.intensity - a.intensity);
+    for (let i = 0; i < liveFills.length; i++) {
+      const src = fills[i];
+      const dest = liveFills[i];
+      dest.intensity = src.intensity;
+      if (src.intensity === 0) continue;
+      dest.position.copy(src.position);
+      dest.color.copy(src.color);
+      dest.distance = src.distance;
+      dest.decay = src.decay;
+    }
+  }
+
   let radioFocusGoal = 0;
   let radioFocusCurr = 0;
 
@@ -4195,7 +4058,6 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
   let stokeEnergy = 0;
   let stokeTarget = 0;
   const tossedLogs = [];
-  const tmpWorldPos = new THREE.Vector3();
 
   function syncLightingState() {
     lanternLight.intensity = lanternOn ? 2.9 : 0;
@@ -4253,7 +4115,7 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
   }
 
   function triggerStokeFire({ onImpact = () => {}, onFlare = () => {} } = {}) {
-    if (!loadedModels.dead_tree_trunk) {
+    if (!firewood) {
       stokeTarget = 1.25;
       for (let i = 0; i < 34; i++) resetEmber(i, true);
       onFlare();
@@ -4261,7 +4123,7 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
     }
 
     // Spawn a real Poly Haven firewood log lifting off the top of the wicker basket & tossing into the grate!
-    const clone = loadedModels.dead_tree_trunk.clone();
+    const clone = firewood.clone();
     const logMats = [];
     clone.traverse((o) => {
       if (o.isMesh && o.material) {
@@ -4346,6 +4208,10 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
   function setMorseKeyPressed(isDown) {
     morseKeyDown = Boolean(isDown);
   }
+
+  const tmpRotation = new THREE.Quaternion();
+  const Z_AXIS = new THREE.Vector3(0, 0, 1);
+  const X_AXIS = new THREE.Vector3(1, 0, 0);
 
   function update(dt, elapsed) {
     const safeDt = Math.min(dt, 0.05);
@@ -4492,45 +4358,22 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
 
     // 5. Detective Corkboard updated via updateDetectiveBoard(dt, camera, pointerSmooth) after camera sync!
 
-    // 6. Workbench Project Devices (subtle tactile lift on focus)
-    let activeDev = null;
-    for (const dev of projectDevices) {
-      const sel = dev.index === selectedDeviceIndex;
-      const hov = hoveredId === `device-${dev.id}`;
-      const goalY = dev.basePos.y + (sel ? 0.042 : hov ? 0.014 : 0);
-      const goalZ = dev.basePos.z + (sel ? 0.075 : hov ? 0.02 : 0);
-      dev.group.position.y += (goalY - dev.group.position.y) * Math.min(1, safeDt * 9);
-      dev.group.position.z += (goalZ - dev.group.position.z) * Math.min(1, safeDt * 9);
-      if (sel) {
-        activeDev = dev;
-        if (dev.subSpin) dev.subSpin.rotation.y += safeDt * 0.45;
-      }
-    }
-    if (activeDev) {
-      activeDev.group.getWorldPosition(tmpWorldPos);
-      inspectLight.position.lerp(new THREE.Vector3(tmpWorldPos.x, tmpWorldPos.y + 0.4, tmpWorldPos.z + 0.25), safeDt * 8);
-      inspectLight.color.lerp(new THREE.Color(activeDev.accent), safeDt * 6);
-      inspectLight.intensity += (2.2 - inspectLight.intensity) * safeDt * 7;
-    } else {
-      inspectLight.intensity += (0 - inspectLight.intensity) * safeDt * 7;
-    }
-
     // 7. Live 3D Shortwave Transceiver Dial Spin, Tapping Morse Key, Warm Faceplate Glow & CRT Game
     radioCurrentMhz += (radioTargetMhz - radioCurrentMhz) * Math.min(1, safeDt * 12);
     if (radioDialMesh && radioDialBaseQuat) {
       // Spin real Poly Haven 3D tuning wheel smoothly around its local +X axle across 86..110 MHz!
       const dialAngle = ((radioCurrentMhz - 86) / 24) * Math.PI * 3.2;
-      const qSpin = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -dialAngle);
+      const qSpin = tmpRotation.setFromAxisAngle(X_AXIS, -dialAngle);
       radioDialMesh.quaternion.copy(radioDialBaseQuat).multiply(qSpin);
     }
 
     morseKeyLerp += ((morseKeyDown ? 1 : 0) - morseKeyLerp) * Math.min(1, safeDt * 28);
     if (morseKeyMesh && morseKeyBaseQuat) {
-      const qTap = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), -morseKeyLerp * 0.14);
+      const qTap = tmpRotation.setFromAxisAngle(Z_AXIS, -morseKeyLerp * 0.14);
       morseKeyMesh.quaternion.copy(morseKeyBaseQuat).multiply(qTap);
     }
 
-    if (radioFaceLight) {
+    if (radioFaceLight.parent !== scene) {
       const lockBoost = radioSignalStrength * 0.55;
       const morseFlash = morseKeyLerp * 1.1;
       radioFaceLight.intensity = 0.32 + lockBoost + morseFlash + Math.sin(elapsed * 4.5) * 0.04;
@@ -4558,9 +4401,6 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
       cassetteFlapHinge.rotation.x = flapAngleCurrent;
     }
 
-    const tmpSwapTiltQ = new THREE.Quaternion();
-    const Z_AXIS = new THREE.Vector3(0, 0, 1);
-
     for (const [id, tape] of cassetteTapes.entries()) {
       const rest = getTapeRestPose(id);
       if (tape.anim) {
@@ -4583,8 +4423,8 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
           tape.group.position.y += arc;
           tape.group.quaternion.slerpQuaternions(a.fromQuat, rest.quat, u);
           if (a.tiltZ !== 0) {
-            tmpSwapTiltQ.setFromAxisAngle(Z_AXIS, Math.sin(u * Math.PI) * a.tiltZ);
-            tape.group.quaternion.multiply(tmpSwapTiltQ);
+            tmpRotation.setFromAxisAngle(Z_AXIS, Math.sin(u * Math.PI) * a.tiltZ);
+            tape.group.quaternion.multiply(tmpRotation);
           }
           const sc = a.fromScale + (rest.scale - a.fromScale) * u;
           tape.group.scale.setScalar(sc);
@@ -4670,8 +4510,8 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
       deformTurningPage(sweep);
       if (t >= 1) {
         currentJournalIdx = journalFlipAnim.toIdx;
-        leftPageMat.map = journalSpreads[currentJournalIdx].leftTex;
-        rightPageMat.map = journalSpreads[currentJournalIdx].rightTex;
+        leftPageMat.map = spread(currentJournalIdx).leftTex;
+        rightPageMat.map = spread(currentJournalIdx).rightTex;
         leftPageMat.needsUpdate = true;
         rightPageMat.needsUpdate = true;
         turnFrontMesh.visible = false;
@@ -4712,7 +4552,9 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
     // 8. Hover Emissive Highlight
     for (const [id, info] of hoverGroups.entries()) {
       const target = id === hoveredId ? 1 : 0;
+      if (target === info.hoverLerp) continue;
       info.hoverLerp += (target - info.hoverLerp) * Math.min(1, safeDt * 10);
+      if (Math.abs(target - info.hoverLerp) < 0.001) info.hoverLerp = target;
       for (const entry of info.mats) {
         if (entry.mat === coalBedMat || lanternGlassMats.includes(entry.mat)) continue;
         if (entry.isDark) {
@@ -4730,9 +4572,16 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
   const crtTmpScale = new THREE.Vector3();
   const crtTmpFwd = new THREE.Vector3();
   const crtTmpToCam = new THREE.Vector3();
+  const crtFrustum = new THREE.Frustum();
+  const crtProjection = new THREE.Matrix4();
+  const crtBounds = new THREE.Sphere();
 
   function syncCrtCssObject(targetCrtTv, cam, activeStationId) {
-    if (!crtScreenAnchor || !targetCrtTv) return;
+    if (!targetCrtTv) return;
+    if (!crtScreenAnchor) {
+      targetCrtTv.setVisibility(0);
+      return;
+    }
     crtScreenAnchor.updateWorldMatrix(true, false);
     crtScreenAnchor.matrixWorld.decompose(crtTmpPos, crtTmpQuat, crtTmpScale);
 
@@ -4748,12 +4597,11 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
     crtTmpToCam.subVectors(cam.position, crtTmpPos).normalize();
     const facing = crtTmpFwd.dot(crtTmpToCam);
     const allowedStation = activeStationId === 'overview' || activeStationId === 'tv' || activeStationId === 'about';
+    // A narrow screen or a turned camera can also put the entire TV out of view.
     const vis = allowedStation ? THREE.MathUtils.smoothstep(facing, 0.56, 0.74) : 0;
-    if (vis < 0.02) {
-      // Park safely behind/below scene when hidden so off-screen CSS3D projection never overlaps other stations
-      obj.position.set(0, -100, 0);
-    }
-    targetCrtTv.setVisibility(vis);
+    crtBounds.set(crtTmpPos, Math.hypot(worldW, worldH) / 2);
+    crtFrustum.setFromProjectionMatrix(crtProjection.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
+    targetCrtTv.setVisibility(vis && crtFrustum.intersectsSphere(crtBounds) ? vis : 0);
   }
 
   function setTvKnobState({ channelIndex, muted, poweredOn } = {}) {
@@ -4805,6 +4653,8 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
 
   return {
     interactiveTargets,
+    updateReadingLights,
+    attachReadyModels: stream.flush,
     hasMovingLogs: () => tossedLogs.length > 0,
     cameraPresets,
     update,

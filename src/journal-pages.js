@@ -313,12 +313,9 @@ export function createJournalSpreadTextures(project, idx, total, maxAnisotropy =
   }
 
   render();
-  if (typeof document !== 'undefined' && document.fonts) {
-    Promise.all([
-      document.fonts.load('400 56px "Shadows Into Light"'),
-      document.fonts.load('400 41px "Shadows Into Light"'),
-      document.fonts.ready,
-    ])
+  const handwriting = '400 56px "Shadows Into Light"';
+  if (document.fonts && !document.fonts.check(handwriting)) {
+    document.fonts.load(handwriting)
       .then(() => render())
       .catch(() => {});
   }

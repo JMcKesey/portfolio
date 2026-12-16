@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 
 /**
@@ -396,23 +397,24 @@ function buildCuratedBookMesh(book, texLoader, maxAniso, sharedMats) {
     g.add(eb);
   }
 
-  // 3. Front Cover Board (+X face renders the REAL official cover artwork!)
-  const frontBoard = new THREE.Mesh(new THREE.BoxGeometry(boardT, H, D - 0.004), [
-    frontMat, boardEdgeMat, boardEdgeMat, boardEdgeMat, boardEdgeMat, boardEdgeMat,
-  ]);
-  frontBoard.position.set(T * 0.5 - boardT * 0.5, H * 0.5, -0.002);
-  frontBoard.castShadow = true;
-  frontBoard.receiveShadow = true;
-  g.add(frontBoard);
-
-  // 4. Back Cover Board
-  const backBoard = new THREE.Mesh(new THREE.BoxGeometry(boardT, H, D - 0.004), [
-    boardEdgeMat, backBoardMat, boardEdgeMat, boardEdgeMat, boardEdgeMat, boardEdgeMat,
-  ]);
-  backBoard.position.set(-(T * 0.5 - boardT * 0.5), H * 0.5, -0.002);
-  backBoard.castShadow = true;
-  backBoard.receiveShadow = true;
-  g.add(backBoard);
+  // Draw the artwork and all five matching edges in two batches per board.
+  for (const [sign, artwork] of [[1, frontMat], [-1, backBoardMat]]) {
+    const geometry = new THREE.BoxGeometry(boardT, H, D - 0.004);
+    const indices = geometry.index.array;
+    if (sign < 0) {
+      // Put the -X face first while retaining the original UVs and winding.
+      const plusX = indices.slice(0, 6);
+      indices.copyWithin(0, 6, 12);
+      indices.set(plusX, 6);
+    }
+    geometry.clearGroups();
+    geometry.addGroup(0, 6, 0);
+    geometry.addGroup(6, 30, 1);
+    const board = new THREE.Mesh(geometry, [artwork, boardEdgeMat]);
+    board.position.set(sign * (T - boardT) / 2, H / 2, -0.002);
+    board.castShadow = board.receiveShadow = true;
+    g.add(board);
+  }
 
   // 5. Realistic Curved Cylindrical Spine Arc (+Z outward, smoothly wraps around both cover boards!)
   const spineArcGeo = new THREE.CylinderGeometry(
@@ -550,28 +552,31 @@ export function populateCuratedBookshelf({
   };
   const SHELF_FRONT_Z = 0.246; // Safely inside front plank edge (+0.2719)
 
-  // Load Poly Haven's real scanned paper & book-cover normal/roughness maps for our 12 curated books too!
-  const prepTex = (url, isColor, repX = 1, repY = 1) => {
-    const t = texLoader.load(url);
-    t.colorSpace = isColor ? THREE.SRGBColorSpace : THREE.NoColorSpace;
-    t.wrapS = THREE.RepeatWrapping;
-    t.wrapT = THREE.RepeatWrapping;
-    t.repeat.set(repX, repY);
-    t.anisotropy = maxAnisotropy;
-    return t;
-  };
-  const paperDiff = prepTex('/assets/models/book_encyclopedia_set_01/textures/book_encyclopedia_set_01_paper_diff_1k.jpg', true, 1, 1);
-  const paperNor = prepTex('/assets/models/book_encyclopedia_set_01/textures/book_encyclopedia_set_01_paper_nor_gl_1k.jpg', false, 1, 1);
-  const paperRough = prepTex('/assets/models/book_encyclopedia_set_01/textures/book_encyclopedia_set_01_paper_roughness_1k.jpg', false, 1, 1);
-  const coverNor = prepTex('/assets/models/book_encyclopedia_set_01/textures/book_encyclopedia_set_01_cover_nor_gl_1k.jpg', false, 1.5, 1.5);
+  // Share the scanned textures embedded in the GLB. Flip the UV transform
+  // rather than requesting four more images for the handcrafted books.
+  const scanned = new Map();
+  encyclopediaModel?.traverse(o => {
+    if (o.material) scanned.set(o.material.name, o.material);
+  });
+  const paper = scanned.get('book_encyclopedia_set_01_paper');
+  const cover = scanned.get('book_encyclopedia_set_01_cover');
+  function bindingMap(source, repeat = 1) {
+    if (!source) return null;
+    const texture = source.clone();
+    texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+    texture.repeat.set(repeat, -repeat);
+    texture.offset.y = 1;
+    texture.anisotropy = maxAnisotropy;
+    return texture;
+  }
 
   const sharedMats = {
-    coverNormalMap: coverNor,
+    coverNormalMap: bindingMap(cover?.normalMap, 1.5),
     paperBlockMat: new THREE.MeshStandardMaterial({
-      map: paperDiff,
-      normalMap: paperNor,
+      map: bindingMap(paper?.map),
+      normalMap: bindingMap(paper?.normalMap),
       normalScale: new THREE.Vector2(1.1, 1.1),
-      roughnessMap: paperRough,
+      roughnessMap: bindingMap(paper?.roughnessMap),
       roughness: 0.94,
       metalness: 0.0,
     }),
@@ -582,6 +587,7 @@ export function populateCuratedBookshelf({
   shelfModel.add(booksRoot);
 
   const interactiveBooks = new Map();
+  const stationary = new THREE.Group();
 
   // Helper to place a horizontal stack of genuine Poly Haven scanned leather books cleanly on any shelf!
   function placePolyHavenStack(shelfY, centerX, count, seed) {
@@ -605,7 +611,7 @@ export function populateCuratedBookshelf({
       wrap.add(inst.mesh);
       wrap.position.set(centerX + (s - 0.5) * 0.01, stackY, SHELF_FRONT_Z - 0.022 - s * 0.004);
       wrap.rotation.y = (s % 2 === 0 ? 0.06 : -0.07);
-      booksRoot.add(wrap);
+      stationary.add(wrap);
       stackY += inst.w;
     }
   }
@@ -672,7 +678,7 @@ export function populateCuratedBookshelf({
           SHELF_FRONT_Z - 0.008 - (k % 3) * 0.006
         );
         inst.mesh.rotation.z = lean;
-        booksRoot.add(inst.mesh);
+        stationary.add(inst.mesh);
         ax += inst.w + 0.004;
         k++;
       }
@@ -705,7 +711,7 @@ export function populateCuratedBookshelf({
           sy,
           SHELF_FRONT_Z - 0.008 - ((i % 3) * 0.007)
         );
-        booksRoot.add(inst.mesh);
+        stationary.add(inst.mesh);
         fx += inst.w + 0.003;
         i++;
       }
@@ -713,6 +719,21 @@ export function populateCuratedBookshelf({
       // 3-book horizontal stack of real Poly Haven leather volumes resting flush on the right
       placePolyHavenStack(sy, 0.37, 3, shelfNum * 6 + 2);
     }
+  }
+
+  // Only decorative volumes are fixed. Batch their pages and covers by
+  // material, keeping the twelve selectable books separate for picking.
+  stationary.updateMatrixWorld(true);
+  const batches = new Map();
+  stationary.traverse(o => {
+    if (!o.isMesh) return;
+    if (!batches.has(o.material)) batches.set(o.material, []);
+    batches.get(o.material).push(o.geometry.clone().applyMatrix4(o.matrixWorld));
+  });
+  for (const [material, parts] of batches) {
+    const mesh = new THREE.Mesh(mergeGeometries(parts), material);
+    mesh.castShadow = mesh.receiveShadow = true;
+    booksRoot.add(mesh);
   }
 
   // ---- INTERACTIVE BOOK PICK-UP & FRONT COVER INSPECTION CONTROLLER ----
@@ -744,7 +765,10 @@ export function populateCuratedBookshelf({
     return interactiveBooks.get(bookId).spec;
   }
 
+  let settling = false;
   function update(dt, camera, hoveredId, pointerSmooth) {
+    if (!settling && !inspectedBookId && !hoveredId) return;
+    settling = false;
     const safeDt = Math.min(dt, 0.05);
 
     booksRoot.updateWorldMatrix(true, false);
@@ -761,11 +785,16 @@ export function populateCuratedBookshelf({
     for (const [id, entry] of interactiveBooks.entries()) {
       const isPicked = id === inspectedBookId;
       const isHovered = !isPicked && hoveredId === `book-${id}`;
+      if (!isHovered && !isPicked && !entry.inspectLerp && !entry.hoverLerp) continue;
+      settling = true;
 
       const goalInspect = isPicked ? 1 : 0;
       const goalHover = isHovered ? 1 : 0;
       entry.inspectLerp += (goalInspect - entry.inspectLerp) * Math.min(1, safeDt * 8.5);
       entry.hoverLerp += (goalHover - entry.hoverLerp) * Math.min(1, safeDt * 12);
+
+      if (!isPicked && entry.inspectLerp < 0.002) entry.inspectLerp = 0;
+      if (!isHovered && entry.hoverLerp < 0.001) entry.hoverLerp = 0;
 
       // Rest pose (with smooth forward slide on hover!)
       const restPullZ = entry.restPos.z + entry.hoverLerp * 0.048;

@@ -5,37 +5,16 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Jonathan McKesey — Software &amp; Computer Science</title>
   <meta name="description" content="Interactive photorealistic 3D fireside cabin portfolio of Jonathan McKesey — Software Engineer at Lyft, SWE Intern at Notion, and CS student at Ontario Tech University." />
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link rel="stylesheet" media="print" onload="this.media='all'" href="https://fonts.googleapis.com/css2?family=Calistoga&family=Caveat:wght@600;700&family=Caveat+Brush&family=Cormorant+Garamond:wght@600;700&family=Gloria+Hallelujah&family=Great+Vibes&family=Permanent+Marker&family=Rock+Salt&family=Sedgwick+Ave&family=Shadows+Into+Light&family=Share+Tech+Mono&display=swap" />
+  <link rel="preload" as="image" href="/src/cabin.webp" fetchpriority="high" />
   <link rel="stylesheet" href="/src/style.css" />
 </head>
-<body>
+<body class="preview">
   <canvas id="scene-canvas" aria-label="Interactive Photorealistic 3D Fireside Cabin Portfolio"></canvas>
   <div id="css3d-layer" class="css3d-layer" aria-hidden="false"></div>
   <div id="vignette-overlay" aria-hidden="true"></div>
 
-  <!-- Cozy Fireside Cabin Entrance Loader -->
-  <div id="loader-veil" class="loader-veil" role="status" aria-live="polite">
-    <div class="loader-hearth-glow" aria-hidden="true"></div>
-    <div class="loader-inner">
-      <div class="loader-ornament" aria-hidden="true">
-        <span class="loader-rule"></span>
-        <span class="loader-ember-dot"></span>
-        <span class="loader-rule"></span>
-      </div>
-      <h1 class="loader-title">Jonathan McKesey</h1>
-      <div class="loader-progress-wrap">
-        <div class="loader-bar-track">
-          <div id="loader-bar-fill" class="loader-bar-fill"></div>
-        </div>
-        <div class="loader-meta-row">
-          <span id="loader-status" class="loader-status">Lighting the fireplace…</span>
-          <span id="loader-pct" class="loader-pct">0%</span>
-        </div>
-      </div>
-    </div>
-  </div>
+  <div class="cabin-preview" aria-hidden="true"></div>
+  <section id="station-preview" aria-live="polite" hidden></section>
 
   <!-- Minimal Persistent Top HUD -->
   <header class="hud-top">
@@ -171,6 +150,6 @@
     </div>
   </footer>
 
-  <script type="module" src="/src/main.js"></script>
+  <script type="module" src="/src/entry.js"></script>
 </body>
 </html>

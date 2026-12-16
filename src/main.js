@@ -1,11 +1,9 @@
 import * as THREE from 'three';
-import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
-import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { loadEnvironment } from './environment.js';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
-import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { CSS3DRenderer } from 'three/examples/jsm/renderers/CSS3DRenderer.js';
 import { PORTFOLIO_DATA } from './portfolio-data.js';
 import { buildCabinScene } from './scene.js';
@@ -18,10 +16,6 @@ import { SoundCloudCassettePlayer } from './soundcloud-player.js';
 // =========================================================================
 const canvas = document.getElementById('scene-canvas');
 const css3dLayer = document.getElementById('css3d-layer');
-const loaderVeil = document.getElementById('loader-veil');
-const loaderBarFill = document.getElementById('loader-bar-fill');
-const loaderStatus = document.getElementById('loader-status');
-const loaderPct = document.getElementById('loader-pct');
 const btnHome = document.getElementById('btn-home');
 const navPills = Array.from(document.querySelectorAll('.nav-pill'));
 const btnLantern = document.getElementById('btn-lantern');
@@ -84,26 +78,7 @@ cssRenderer.domElement.style.inset = '0';
 cssRenderer.domElement.style.pointerEvents = 'none';
 css3dLayer.appendChild(cssRenderer.domElement);
 
-// Load real Poly Haven fireplace_1k.hdr for photorealistic reflections (fallback to RoomEnvironment)
-const pmrem = new THREE.PMREMGenerator(renderer);
-pmrem.compileEquirectangularShader();
-new RGBELoader().load(
-  '/assets/hdri/fireplace_1k.hdr',
-  (hdrTex) => {
-    const envRT = pmrem.fromEquirectangular(hdrTex);
-    scene.environment = envRT.texture;
-    scene.environmentIntensity = 0.44;
-    hdrTex.dispose();
-    pmrem.dispose();
-  },
-  undefined,
-  () => {
-    const envRT = pmrem.fromScene(new RoomEnvironment(), 0.04);
-    scene.environment = envRT.texture;
-    scene.environmentIntensity = 0.3;
-    pmrem.dispose();
-  }
-);
+loadEnvironment(scene).catch(error => console.warn('Environment unavailable', error));
 
 // Use the composer's default half-float buffers without multisample resolves.
 const composer = new EffectComposer(renderer);
@@ -118,48 +93,9 @@ const bloomPass = new UnrealBloomPass(
 );
 composer.addPass(bloomPass);
 
-// Pre-tonemap Optical Camera Lens Pass (subtle -2% barrel curve, radial CA, linear quadratic vignette)
-const LensOpticsShader = {
-  uniforms: {
-    tDiffuse: { value: null },
-  },
-  vertexShader: `
-    varying vec2 vUv;
-    void main() {
-      vUv = uv;
-      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-    }
-  `,
-  fragmentShader: `
-    uniform sampler2D tDiffuse;
-    varying vec2 vUv;
-    void main() {
-      vec2 e = vUv - 0.5;
-      float r2 = dot(e, e);
-      // Subtle vintage 35mm barrel distortion
-      vec2 uv = 0.5 + e * (1.0 - 0.02 * r2);
-      // Delicate radial chromatic aberration toward outer frame corners
-      vec2 ca = e * 0.0075 * r2;
-      float r = texture2D(tDiffuse, clamp(uv + ca, 0.001, 0.999)).r;
-      float g = texture2D(tDiffuse, clamp(uv,      0.001, 0.999)).g;
-      float b = texture2D(tDiffuse, clamp(uv - ca, 0.001, 0.999)).b;
-      vec3 col = vec3(r, g, b);
-      // Guard against any NaN/Inf spikes
-      col = max(col, vec3(0.0));
-      // Smooth linear-space optical vignette before AgX tone mapping
-      col *= (1.0 - r2 * 0.72);
-      gl_FragColor = vec4(col, 1.0);
-    }
-  `,
-};
-const lensPass = new ShaderPass(LensOpticsShader);
-composer.addPass(lensPass);
-
-// Native AgX Tone Mapping + sRGB Encoding
-composer.addPass(new OutputPass());
-
-// Post-Tonemap Luminance-Shaped Bell-Curve 35mm Film Grain Pass (in display sRGB space)
-const FilmGrainShader = {
+// Lens effects in linear light, then AgX, sRGB and grain in one screen pass.
+// Keep the order of operations without two full-size HDR buffer round trips.
+const FinishShader = {
   uniforms: {
     tDiffuse: { value: null },
     uTime: { value: 0 },
@@ -187,8 +123,25 @@ const FilmGrainShader = {
     }
 
     void main() {
-      vec4 base = texture2D(tDiffuse, vUv);
-      vec3 d = base.rgb;
+      vec2 e = vUv - 0.5;
+      float r2 = dot(e, e);
+      // Subtle vintage 35mm barrel distortion
+      vec2 uv = 0.5 + e * (1.0 - 0.02 * r2);
+      // Delicate radial chromatic aberration toward outer frame corners
+      vec2 ca = e * 0.0075 * r2;
+      float r = texture2D(tDiffuse, clamp(uv + ca, 0.001, 0.999)).r;
+      float g = texture2D(tDiffuse, clamp(uv,      0.001, 0.999)).g;
+      float b = texture2D(tDiffuse, clamp(uv - ca, 0.001, 0.999)).b;
+      vec3 col = vec3(r, g, b);
+      // Guard against any NaN/Inf spikes
+      col = max(col, vec3(0.0));
+      // Smooth linear-space optical vignette before AgX tone mapping
+      col *= (1.0 - r2 * 0.72);
+      gl_FragColor = vec4(col, 1.0);
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
+      vec3 d = gl_FragColor.rgb;
+
       // Triangular/bell-shaped animated fine film grain
       float g1 = hash12(vUv * uResolution + fract(uTime) * 97.0) - 0.5;
       float g2 = hash12(gl_FragCoord.yx * 1.37 + fract(uTime * 1.31) * 83.1) - 0.5;
@@ -196,12 +149,15 @@ const FilmGrainShader = {
       // Luminance-shaped amplitude: anti-banding in shadows, peaks in cozy lower-midtones, tapers in highlights
       float l = dot(d, vec3(0.3, 0.59, 0.11));
       float amp = uAmount * (0.006 + 0.052 * l * (1.0 - l) * (1.0 - l));
-      gl_FragColor = vec4(clamp(d + n * amp, 0.0, 1.0), base.a);
+      gl_FragColor = vec4(clamp(d + n * amp, 0.0, 1.0), 1.0);
     }
   `,
 };
-const filmGrainPass = new ShaderPass(FilmGrainShader);
-composer.addPass(filmGrainPass);
+const finishPass = new ShaderPass(FinishShader);
+// Both preceding passes operate in place and this pass targets the screen.
+// Keep a single HDR buffer alive across frames.
+finishPass.needsSwap = false;
+composer.addPass(finishPass);
 
 function handleResize() {
   const w = window.innerWidth;
@@ -215,7 +171,7 @@ function handleResize() {
   composer.setPixelRatio(pr);
   composer.setSize(w, h);
   bloomPass.resolution.set(Math.floor(w / 2), Math.floor(h / 2));
-  filmGrainPass.uniforms.uResolution.value.set(w * pr, h * pr);
+  finishPass.uniforms.uResolution.value.set(w * pr, h * pr);
   clampOverviewLook();
 }
 window.addEventListener('resize', handleResize);
@@ -628,7 +584,8 @@ function drawAnalogTunerCanvas(elapsed) {
   const freqEl = document.getElementById('tuner-mhz-readout');
   const lockEl = document.getElementById('tuner-lock-badge');
   const needleEl = document.getElementById('tuner-smeter-needle');
-  if (freqEl) freqEl.textContent = radioDisplayMhz.toFixed(1);
+  const frequency = radioDisplayMhz.toFixed(1);
+  if (freqEl && freqEl.textContent !== frequency) freqEl.textContent = frequency;
 
   if (needleEl) {
     // Analog S-Meter needle physics: dances nervously on static, sweeps solidly into S9/+20dB on carrier lock
@@ -639,12 +596,10 @@ function drawAnalogTunerCanvas(elapsed) {
   }
 
   if (lockEl) {
-    if (station) {
-      lockEl.textContent = `CARRIER LOCK · ${station.shortLabel}`;
-      lockEl.classList.add('is-locked');
-    } else {
-      lockEl.textContent = 'STATIC · SCANNING';
-      lockEl.classList.remove('is-locked');
+    const label = station ? `CARRIER LOCK · ${station.shortLabel}` : 'STATIC · SCANNING';
+    if (lockEl.textContent !== label) {
+      lockEl.textContent = label;
+      lockEl.classList.toggle('is-locked', Boolean(station));
     }
   }
   updateRadioSignalStream(station, radioDisplayMhz, elapsed);
@@ -1158,6 +1113,7 @@ function renderBookshelfPanel() {
 function setStation(stationId, { silent = false } = {}) {
   if (!cabin) return;
   activeStation = stationId;
+  lastInput = performance.now();
 
   const preset = cabin.cameraPresets[stationId] || cabin.cameraPresets.overview;
   camGoalPos.copy(preset.pos);
@@ -2283,7 +2239,9 @@ canvas.addEventListener('pointerup', (e) => {
 // =========================================================================
 // ASYNC SCENE INIT & ANIMATION LOOP
 // =========================================================================
-const clock = new THREE.Clock();
+let elapsed = 0;
+let previousTime;
+let lastHoverCheck = -Infinity;
 const desiredPos = new THREE.Vector3();
 const desiredTarget = new THREE.Vector3();
 
@@ -2296,29 +2254,48 @@ let shadowsSettled = false;
 for (const event of ['pointermove', 'pointerdown', 'pointerup', 'keydown', 'wheel']) {
   window.addEventListener(event, (e) => {
     lastInput = performance.now();
-    if (event !== 'pointermove' || e.buttons) lastPropInput = lastInput;
+    if (event === 'pointerdown' || event === 'pointerup' || e.buttons || event === 'keydown') {
+      lastPropInput = lastInput;
+    }
   }, { passive: true });
 }
 
+let contextLost = false;
+let revealAfterRender;
+canvas.addEventListener('webglcontextlost', () => {
+  contextLost = true;
+  crtTv.setVisibility(0);
+});
+canvas.addEventListener('webglcontextrestored', () => {
+  contextLost = false;
+  renderer.shadowMap.needsUpdate = true;
+  lastFrame = -Infinity;
+  previousTime = undefined;
+});
+
 function animate(now) {
   requestAnimationFrame(animate);
-  if (document.hidden) return;
-  const interacting = now - lastInput < 1500 || activeStation === 'tv';
+  if (document.hidden || contextLost) return;
+  const interacting = now - lastInput < 1500;
   const interval = 1000 / (interacting ? 60 : 24);
   const delta = now - lastFrame;
   if (delta < interval - 0.5) return;
   lastFrame = now - (delta > 2 * interval ? 0 : Math.max(0, delta - interval));
 
+  if (cabin.attachReadyModels()) shadowsSettled = false;
+
   // Four shadow lights cost 14 scene passes. Refresh during prop motion and
   // once more after settling, then reuse the maps while the camera moves.
   const moving = now - lastPropInput < 2000 || cabin.hasMovingLogs();
-  if ((moving && now - lastShadow >= 150) || (!moving && !shadowsSettled)) {
+  if ((moving || !shadowsSettled) && now - lastShadow >= 150) {
     renderer.shadowMap.needsUpdate = true;
     lastShadow = now;
     shadowsSettled = !moving;
   }
-  const dt = Math.min(clock.getDelta(), 0.05);
-  const elapsed = clock.elapsedTime;
+  const deltaSeconds = Math.max(0, now - (previousTime ?? now)) / 1000;
+  const dt = Math.min(deltaSeconds, 0.05);
+  previousTime = now;
+  elapsed += deltaSeconds;
 
   pointerSmooth.x += (pointerNdc.x - pointerSmooth.x) * Math.min(1, dt * 4.5);
   pointerSmooth.y += (pointerNdc.y - pointerSmooth.y) * Math.min(1, dt * 4.5);
@@ -2376,7 +2353,7 @@ function animate(now) {
     desiredPos.y += pointerSmooth.y * 0.02;
   }
 
-  const ease = 1 - Math.exp(-dt * 4.8);
+  const ease = 1 - Math.exp(-dt * 6.2);
   camCurrentPos.lerp(desiredPos, ease);
   camCurrentTarget.lerp(desiredTarget, ease);
   camera.position.copy(camCurrentPos);
@@ -2392,7 +2369,11 @@ function animate(now) {
     camera.updateProjectionMatrix();
   }
 
-  if (cabin && pointerOnCanvas && !cabin.isBoardDragging() && !radioDialDrag && !overviewLookDrag?.moved) {
+  camera.updateMatrixWorld();
+  // Clicks raycast independently. Only throttle passive hover after the camera settles.
+  if (pointerOnCanvas && (interacting || now - lastHoverCheck >= 100) &&
+      !cabin.isBoardDragging() && !radioDialDrag && !overviewLookDrag?.moved) {
+    lastHoverCheck = now;
     raycaster.setFromCamera(pointerNdc, camera);
     const hits = raycaster.intersectObjects(cabin.interactiveTargets, true);
     let hitMeta = hits.length ? findInteractiveMeta(hits[0].object) : null;
@@ -2495,38 +2476,25 @@ function animate(now) {
     cabin.updateDetectiveBoard(dt, camera, pointerSmooth);
     cabin.updateAboutPostcard(dt, camera, pointerSmooth);
     cabin.updateContactSheet(dt, camera, pointerSmooth);
+    cabin.updateReadingLights();
     cabin.syncCrtCssObject(crtTv, camera, activeStation);
   }
   crtTv.update(dt, elapsed);
   if (activeStation === 'links') {
     drawAnalogTunerCanvas(elapsed);
   }
-  filmGrainPass.uniforms.uTime.value = elapsed;
+  finishPass.uniforms.uTime.value = elapsed;
   composer.render();
   cssRenderer.render(cssScene, camera);
+  if (revealAfterRender) {
+    revealAfterRender(setStation);
+    revealAfterRender = null;
+  }
 }
 
-function getLoaderStageText(pct) {
-  if (pct < 25) return 'Lighting the fireplace…';
-  if (pct < 50) return 'Stacking the cassettes…';
-  if (pct < 75) return 'Tuning the shortwave…';
-  if (pct < 100) return 'Warming up the cabin…';
-  return 'Welcome in.';
-}
-
-buildCabinScene(
-  scene,
-  crtTv,
-  maxAniso,
-  (pct) => {
-    const safePct = Math.max(0, Math.min(100, Math.round(pct)));
-    loaderBarFill.style.width = `${safePct}%`;
-    if (loaderStatus) loaderStatus.textContent = getLoaderStageText(safePct);
-    if (loaderPct) loaderPct.textContent = `${safePct}%`;
-  },
-  initialTape.id
-).then((built) => {
-  cabin = built;
+export async function startCabin(onReady) {
+  canvas.addEventListener('webglcontextrestored', () => { revealAfterRender = onReady; });
+  cabin = await buildCabinScene(scene, crtTv, maxAniso, initialTape.id);
   camGoalPos.copy(cabin.cameraPresets.overview.pos);
   camGoalTarget.copy(cabin.cameraPresets.overview.target);
   camCurrentPos.copy(camGoalPos);
@@ -2534,9 +2502,11 @@ buildCabinScene(
   camera.position.copy(camCurrentPos);
   camera.lookAt(camCurrentTarget);
 
-  loaderBarFill.style.width = '100%';
-  if (loaderStatus) loaderStatus.textContent = 'Welcome in.';
-  if (loaderPct) loaderPct.textContent = '100%';
+  // Warm the actual HDR shader variants asynchronously, while the HTML is usable.
+  renderer.setRenderTarget(composer.readBuffer);
+  const ready = renderer.compileAsync(scene, camera);
+  renderer.setRenderTarget(null);
+  await ready;
+  revealAfterRender = onReady;
   animate(performance.now());
-  loaderVeil.classList.add('is-hidden');
-});
+}

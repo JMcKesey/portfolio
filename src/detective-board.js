@@ -258,8 +258,8 @@ function createDossierBackTexture(spec, workEntry, maxAniso) {
   }
 
   render();
-  if (typeof document !== 'undefined' && document.fonts) {
-    Promise.all([document.fonts.load('400 42px "Shadows Into Light"'), document.fonts.ready])
+  if (document.fonts && !document.fonts.check('400 42px "Shadows Into Light"')) {
+    document.fonts.load('400 42px "Shadows Into Light"')
       .then(() => render())
       .catch(() => {});
   }
@@ -726,10 +726,11 @@ export function buildDetectiveWorkBoard({
     paperMesh.receiveShadow = true;
     paperHolder.add(paperMesh);
 
-    const backTex = createDossierBackTexture(spec, workById.get(spec.id), maxAnisotropy);
     const backGeo = createCrumpledPaperBackGeometry(spec.w, spec.h, spec.seed);
     const backMat = new THREE.MeshStandardMaterial({
-      map: backTex,
+      // The lined back is against the cork until the first flip. Share the
+      // front map to keep the material compiled without five hidden canvases.
+      map: paperPBR.map,
       bumpMap: paperPBR.bumpMap,
       bumpScale: 0.003,
       roughness: 1.0,
@@ -773,6 +774,11 @@ export function buildDetectiveWorkBoard({
       paperHolder,
       paperMesh,
       backPaperMesh,
+      prepareBack() {
+        if (backMat.map === paperPBR.map) {
+          backMat.map = createDossierBackTexture(spec, workById.get(spec.id), maxAnisotropy);
+        }
+      },
       shadowPlane,
       shadowMat,
       pinGroup,
@@ -841,11 +847,17 @@ export function buildDetectiveWorkBoard({
 
   function rebuildYarnGeometry() {
     const pts = storyOrderIds.map((id) => getPinWaistBoardPos(dragItems.get(id)));
-    for (let i = 0; i < pts.length; i++) {
-      yarnKnots[i].position.copy(pts[i]);
-      yarnKnots[i].position.z -= 0.001;
-    }
+    // A moving pin affects only its immediate neighbors. Once it has
+    // settled, looking around an open paper should allocate no new tubes.
+    const moved = pts.map((point, i) => {
+      const knot = yarnKnots[i].position;
+      const z = point.z - 0.001;
+      if (knot.x === point.x && knot.y === point.y && knot.z === z) return false;
+      knot.set(point.x, point.y, z);
+      return true;
+    });
     for (let i = 0; i < pts.length - 1; i++) {
+      if (!moved[i] && !moved[i + 1]) continue;
       const a = pts[i];
       const b = pts[i + 1];
       const dist = a.distanceTo(b);
@@ -1063,6 +1075,7 @@ export function buildDetectiveWorkBoard({
       }
     }
 
+    nextItem.prepareBack();
     inspectedId = id;
     nextItem.phase = 'inspecting';
     nextItem.onReturnRepinCb = null;
@@ -1086,10 +1099,12 @@ export function buildDetectiveWorkBoard({
       if (item.phase === 'pinned') continue;
 
       if (item.phase === 'inspecting' || item.phase === 'returning') {
+        const lastPull = item.pinPull;
         const isOpen = item.phase === 'inspecting';
         if (isOpen) {
           // 1. Pull thumbtack straight out of the cork first, then slip & flip the paper right up to the camera!
           item.pinPull += (0.85 - item.pinPull) * Math.min(1, safeDt * 13);
+          if (item.pinPull > 0.849) item.pinPull = 0.85;
           if (item.pinPull > 0.24) {
             item.inspectLerp += (1 - item.inspectLerp) * Math.min(1, safeDt * 7.2);
             if (item.inspectLerp > 0.998) item.inspectLerp = 1;
@@ -1163,7 +1178,7 @@ export function buildDetectiveWorkBoard({
           }
         }
 
-        if (item.hasPin) yarnNeedsUpdate = true;
+        if (item.hasPin && lastPull !== item.pinPull) yarnNeedsUpdate = true;
         continue;
       }
 

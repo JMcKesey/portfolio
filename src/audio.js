@@ -210,7 +210,7 @@ export class CabinAudio {
     this._scheduleCrackle();
     this._scheduleSnowSleet();
     this._scheduleForestOwl();
-    this._startMusicSequencer();
+    if (!this.externalMusicActive) this._startMusicSequencer();
   }
 
   async _loadFreesoundAssets() {
@@ -759,7 +759,8 @@ export class CabinAudio {
   enable() {
     this._init();
     if (!this.ctx) return false;
-    if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
+    clearTimeout(this.suspendTimer);
+    this.ctx.resume().catch(() => {});
     this.enabled = true;
     const now = this.ctx.currentTime;
     this.masterGain.gain.cancelScheduledValues(now);
@@ -773,6 +774,11 @@ export class CabinAudio {
     const now = this.ctx.currentTime;
     this.masterGain.gain.cancelScheduledValues(now);
     this.masterGain.gain.setTargetAtTime(0.0001, now, 0.14);
+    // Allow the fade to finish, then stop mixing muted loops.
+    clearTimeout(this.suspendTimer);
+    this.suspendTimer = setTimeout(() => {
+      if (!this.enabled) this.ctx.suspend().catch(() => {});
+    }, 1000);
   }
 
   toggle() {

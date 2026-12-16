@@ -1,3 +1,4 @@
+import forestUrl from '../generated/forest.webp';
 import * as THREE from 'three';
 
 function hash2(x, y) {
@@ -463,7 +464,7 @@ export function buildAboutPostcard({
   cardHolder.add(cardCore);
 
   // Front Photo face (+Z)
-  const frontTex = createPostcardFrontTexture('/assets/backdrop/forest_a.jpg', maxAnisotropy);
+  const frontTex = createPostcardFrontTexture(forestUrl, maxAnisotropy);
   const frontMat = new THREE.MeshStandardMaterial({
     map: frontTex,
     roughness: 0.92,

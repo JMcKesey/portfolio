@@ -133,7 +133,8 @@ export class CabinCrtTv {
     this._paintBacking(0);
 
     this._applyOverscanForChannel(this.currentChannel);
-    this._bootYouTubePlayer();
+    this.playerRequested = false;
+    document.addEventListener('visibilitychange', () => this._syncPlayback());
   }
 
   get currentChannel() {
@@ -249,20 +250,40 @@ export class CabinCrtTv {
     this.mountWrapEl.style.left = `${-((wPct - 100) / 2)}%`;
   }
 
+  get shouldPlay() {
+    return this.poweredOn && !document.hidden && this.visibleAlpha > 0.02;
+  }
+
+  _syncPlayback() {
+    if (!this.playerReady) return;
+    if (!this.shouldPlay) {
+      clearInterval(this.loopTimer);
+      this.loopTimer = null;
+      this.player.pauseVideo();
+      return;
+    }
+    if (this.pendingChannelIndex !== null) {
+      this.setChannel(this.pendingChannelIndex, { showOsd: false });
+    } else {
+      if (this.muted) this.player.mute();
+      else {
+        this.player.unMute();
+        this.player.setVolume(82);
+      }
+      this.player.playVideo();
+    }
+    this._startEarlyLoopWatcher();
+  }
+
   _bootYouTubePlayer() {
+    this.playerRequested = true;
     loadYouTubeIframeApi().then((YT) => {
-      const initWhenMounted = () => {
-        if (!this.ytTargetEl.isConnected) {
-          requestAnimationFrame(initWhenMounted);
-          return;
-        }
-        const initial = this.currentChannel;
-        this.player = new YT.Player(this.ytTargetEl, {
+      this.player = new YT.Player(this.ytTargetEl, {
         width: '100%',
         height: '100%',
-        videoId: initial.videoId,
+        videoId: this.currentChannel.videoId,
         playerVars: {
-          autoplay: 1,
+          autoplay: this.shouldPlay ? 1 : 0,
           mute: 1,
           controls: 0,
           disablekb: 1,
@@ -281,18 +302,14 @@ export class CabinCrtTv {
               ifr.classList.add('crt-yt-iframe');
               ifr.setAttribute('allow', 'autoplay; encrypted-media; picture-in-picture');
             }
-            if (this.pendingChannelIndex !== null) {
-              const targetIdx = this.pendingChannelIndex;
-              this.pendingChannelIndex = null;
-              this.setChannel(targetIdx, { showOsd: true, withStatic: true });
-            } else {
-              ev.target.mute();
-              ev.target.playVideo();
-            }
-            this._startEarlyLoopWatcher();
+            this._syncPlayback();
           },
           onStateChange: (ev) => {
             const st = ev.data;
+            if (!this.shouldPlay) {
+              if (st === YT.PlayerState.PLAYING) ev.target.pauseVideo();
+              return;
+            }
             if (st === YT.PlayerState.PLAYING) {
               // Wait 900ms into active playback so YouTube's center Play/Pause ripple icon has 100% vanished!
               this._clearStaticAfter(900);
@@ -307,7 +324,7 @@ export class CabinCrtTv {
                   ev.target.playVideo();
                   if (!this.muted) {
                     setTimeout(() => {
-                      if (!this.muted && this.poweredOn && this.playerReady) {
+                      if (!this.muted && this.shouldPlay && this.playerReady) {
                         ev.target.unMute();
                         ev.target.setVolume(82);
                       }
@@ -325,8 +342,6 @@ export class CabinCrtTv {
           },
         },
       });
-      };
-      initWhenMounted();
     });
   }
 
@@ -334,7 +349,7 @@ export class CabinCrtTv {
     if (this.loopTimer) clearInterval(this.loopTimer);
     // Rewind 1.0s BEFORE the end of each clip so YouTube's end-screen "More videos" shelf never appears!
     this.loopTimer = setInterval(() => {
-      if (!this.playerReady || !this.poweredOn || !this.player) return;
+      if (!this.shouldPlay) return;
       try {
         const dur = this.player.getDuration?.() || 0;
         const cur = this.player.getCurrentTime?.() || 0;
@@ -386,7 +401,8 @@ export class CabinCrtTv {
 
     if (withStatic) this._showStaticInstant();
 
-    if (this.playerReady && this.player) {
+    if (this.playerReady && this.shouldPlay) {
+      this.pendingChannelIndex = null;
       try {
         // Hot-swap inside the live YT.Player — stays covered in CRT snow until PLAYING + 900ms!
         this.player.loadVideoById({ videoId: ch.videoId, startSeconds: 0 });
@@ -445,37 +461,20 @@ export class CabinCrtTv {
     const next = Boolean(on);
     if (next === this.poweredOn) return;
     this.poweredOn = next;
+    this._paintBacking(0);
     this.rootEl.classList.toggle('is-powered-off', !this.poweredOn);
 
     if (!this.poweredOn) {
       this.powerBeamEl.classList.remove('is-flashing');
       void this.powerBeamEl.offsetWidth;
       this.powerBeamEl.classList.add('is-flashing');
-      if (this.playerReady && this.player) {
-        try {
-          this.player.pauseVideo();
-          this.player.mute();
-        } catch {
-          // Ignore
-        }
-      }
     } else {
       this._showStaticInstant();
-      if (this.playerReady && this.player) {
-        try {
-          this.player.playVideo();
-          if (!this.muted) {
-            this.player.unMute();
-            this.player.setVolume(82);
-          }
-        } catch {
-          // Ignore
-        }
-      }
       if (!silentOsd) {
         this._showOsd(this.currentChannel.ch, this.currentChannel.title.toUpperCase());
       }
     }
+    this._syncPlayback();
   }
 
   togglePower() {
@@ -491,10 +490,12 @@ export class CabinCrtTv {
 
   setVisibility(alpha) {
     const clamped = Math.max(0, Math.min(1, alpha));
-    if (Math.abs(clamped - this.visibleAlpha) < 0.015) return;
+    const changed = (this.visibleAlpha > 0.02) !== (clamped > 0.02);
+    if (!changed && Math.abs(clamped - this.visibleAlpha) < 0.015) return;
     this.visibleAlpha = clamped;
     this.rootEl.style.opacity = clamped.toFixed(3);
-    this.rootEl.style.visibility = clamped > 0.02 ? 'visible' : 'hidden';
+    this.cssObject.visible = clamped > 0.02;
+    if (changed) this._syncPlayback();
   }
 
   _paintBacking(elapsed) {
@@ -509,7 +510,12 @@ export class CabinCrtTv {
   }
 
   update(_dt, elapsed) {
-    if (Math.floor(elapsed * 12) !== Math.floor((elapsed - 0.016) * 12)) {
+    // Only load video once the actual TV screen is mounted and visible.
+    if (!this.shouldPlay) return;
+    if (!this.playerRequested && this.ytTargetEl.isConnected) this._bootYouTubePlayer();
+    const tick = Math.floor(elapsed * 12);
+    if (tick !== this.lastGlowTick) {
+      this.lastGlowTick = tick;
       this._paintBacking(elapsed);
     }
   }
