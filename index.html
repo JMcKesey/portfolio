@@ -42,15 +42,26 @@
     </nav>
   </header>
 
-  <!-- Subtle Bottom-Right Audio Controls -->
-  <div class="hud-audio-corner" aria-label="Audio controls">
-    <button id="btn-sound" class="audio-link" type="button" title="Toggle cabin soundscape &amp; cassette music (M)">
-      <span id="sound-label">Sound Off</span>
-    </button>
-    <span class="audio-sep" aria-hidden="true">/</span>
-    <button id="btn-mixer" class="audio-link" type="button" title="Open 4-layer ambient sound mixer" aria-expanded="false" aria-controls="mixer-popover">
-      <span>Mixer</span>
-    </button>
+  <!-- Subtle Bottom-Right Keybinds & Audio Controls -->
+  <div class="hud-audio-corner" aria-label="Shortcuts and audio controls">
+    <div id="overview-hint" class="keybinds-subtle" aria-label="Keyboard shortcuts">
+      <span class="kb-item"><span class="kb-key">1–4</span> Stations</span>
+      <span class="kb-sep">·</span>
+      <span class="kb-item"><span class="kb-key">O</span> Outside</span>
+      <span class="kb-sep">·</span>
+      <span class="kb-item"><span class="kb-key">F</span> Fire</span>
+      <span class="kb-sep">·</span>
+      <span class="kb-item"><span class="kb-key">M</span> Sound</span>
+    </div>
+    <div class="audio-links-row">
+      <button id="btn-sound" class="audio-link" type="button" title="Toggle cabin soundscape &amp; cassette music (M)">
+        <span id="sound-label">Sound Off</span>
+      </button>
+      <span class="audio-sep" aria-hidden="true">/</span>
+      <button id="btn-mixer" class="audio-link" type="button" title="Open 4-layer ambient sound mixer" aria-expanded="false" aria-controls="mixer-popover">
+        <span>Mixer</span>
+      </button>
+    </div>
   </div>
 
   <!-- Compact Floating 4-Layer Ambient Sound Mixer Popover -->
