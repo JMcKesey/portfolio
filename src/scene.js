@@ -717,7 +717,7 @@ function createAntiqueClockDialTexture(anisotropy = 8) {
   return t;
 }
 
-export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgress = () => {}) {
+export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgress = () => {}, initialTapeId = 'dirty-bird') {
   scene.background = new THREE.Color('#080c15');
   scene.fog = new THREE.FogExp2('#0b0908', 0.026);
 
@@ -2557,7 +2557,7 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
   const stackSlotRotY = [0.05, -0.08, 0.09, -0.05, 0.07, -0.09];
 
   const cassetteTapes = new Map();
-  let loadedTapeId = 'dirty-bird'; // Default loaded in deck: dazegxd — Dirty Bird (Sendin My Luv)
+  let loadedTapeId = tapeSpecs.some((s) => s.id === initialTapeId) ? initialTapeId : tapeSpecs[0].id;
   let tapeStackOrder = tapeSpecs
     .filter((s) => s.id !== loadedTapeId)
     .map((s) => s.id)

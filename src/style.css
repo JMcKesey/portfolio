@@ -185,6 +185,10 @@ body {
   pointer-events: auto;
 }
 
+.hud-audio-corner[hidden] {
+  display: none;
+}
+
 .audio-links-row {
   display: flex;
   align-items: center;

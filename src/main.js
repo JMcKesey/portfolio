@@ -46,6 +46,7 @@ const radioStreamText = document.getElementById('radio-stream-text');
 const radioStreamActions = document.getElementById('radio-stream-actions');
 const radioTunerCanvas = document.getElementById('radio-tuner-canvas');
 const overviewHint = document.getElementById('overview-hint');
+const hudAudioCorner = document.getElementById('hud-audio-corner');
 
 // =========================================================================
 // RENDERER, HDRI ENVIRONMENT & CINEMATIC POST-PROCESSING
@@ -241,13 +242,36 @@ const crtTv = new CabinCrtTv({
 });
 cssScene.add(crtTv.cssObject);
 
-let currentTapeId = PORTFOLIO_DATA.cassettes[0].id; // Default: dirty-bird (dazegxd)
+// Queue a random cassette track on every page load (synced with the physical 3D tape inside the deck!)
+function pickRandomStartupTape() {
+  const list = PORTFOLIO_DATA.cassettes;
+  if (!list.length) return null;
+  let lastId = null;
+  try {
+    lastId = window.sessionStorage.getItem('cabin:lastStartupTape');
+  } catch {}
+  const pool = list.length > 1 && lastId ? list.filter((c) => c.id !== lastId) : list;
+  let randIdx = Math.floor(Math.random() * pool.length);
+  try {
+    const buf = new Uint32Array(1);
+    window.crypto.getRandomValues(buf);
+    randIdx = buf[0] % pool.length;
+  } catch {}
+  const chosen = pool[randIdx] || list[0];
+  try {
+    window.sessionStorage.setItem('cabin:lastStartupTape', chosen.id);
+  } catch {}
+  return chosen;
+}
+
+const initialTape = pickRandomStartupTape() || PORTFOLIO_DATA.cassettes[0];
+let currentTapeId = initialTape.id;
 let cassettePlaying = false;
 let cassettePaused = false;
 const getTapeById = (id) =>
   PORTFOLIO_DATA.cassettes.find((c) => c.id === id) || PORTFOLIO_DATA.cassettes[0];
 
-const scPlayer = new SoundCloudCassettePlayer(PORTFOLIO_DATA.cassettes[0].url, () => {
+const scPlayer = new SoundCloudCassettePlayer(initialTape.url, () => {
   // Auto-advance to the next cassette on top of the stack when a song finishes!
   if (cabin && audio.enabled && cassettePlaying) {
     const nextId = cabin.cycleNextTape();
@@ -1201,6 +1225,8 @@ function setStation(stationId, { silent = false } = {}) {
   resetOverviewLook();
 
   if (journalBottomNav) journalBottomNav.hidden = stationId !== 'projects';
+  if (hudAudioCorner) hudAudioCorner.hidden = stationId !== 'overview';
+  if (overviewHint) overviewHint.hidden = stationId !== 'overview';
 
   if (stationId === 'overview') {
     inspectorPanel.classList.remove('is-open');
@@ -2452,10 +2478,16 @@ function animate() {
   cssRenderer.render(cssScene, camera);
 }
 
-buildCabinScene(scene, crtTv, maxAniso, (pct) => {
-  loaderBarFill.style.width = `${pct}%`;
-  loaderStatus.textContent = `Loading photorealistic cabin · ${pct}%`;
-}).then((built) => {
+buildCabinScene(
+  scene,
+  crtTv,
+  maxAniso,
+  (pct) => {
+    loaderBarFill.style.width = `${pct}%`;
+    loaderStatus.textContent = `Loading photorealistic cabin · ${pct}%`;
+  },
+  initialTape.id
+).then((built) => {
   cabin = built;
   camGoalPos.copy(cabin.cameraPresets.overview.pos);
   camGoalTarget.copy(cabin.cameraPresets.overview.target);
