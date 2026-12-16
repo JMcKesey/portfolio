@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { touchDevice } from './device.js';
+import { createPaperInk } from './paper-ink.js';
 
 function hash2(x, y) {
   const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453123;
@@ -21,6 +23,7 @@ function createFrequencySheetTexture(stations, maxAniso, queuePaint) {
   const tex = new THREE.CanvasTexture(cv);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = maxAniso;
+  let lifted = false;
 
   function render() {
     // 1. Warm aged yellow notepad / index-card scrap base
@@ -60,6 +63,11 @@ function createFrequencySheetTexture(stations, maxAniso, queuePaint) {
     ctx.lineWidth = 1;
     ctx.strokeRect(-98, -18, 196, 38);
     ctx.restore();
+
+    if (lifted) {
+      tex.needsUpdate = true;
+      return;
+    }
 
     // Handwritten Sharpie header: "FREQUENCIES"
     ctx.save();
@@ -110,14 +118,21 @@ function createFrequencySheetTexture(stations, maxAniso, queuePaint) {
     tex.needsUpdate = true;
   }
 
-  queuePaint(render, [tex], ['links']);
+  queuePaint(render, [tex], touchDevice ? [] : ['links']);
   if (typeof document !== 'undefined' && document.fonts) {
     Promise.all([document.fonts.load('700 44px "Caveat"'), document.fonts.ready])
       .then(() => render())
       .catch(() => {});
   }
 
-  return tex;
+  return {
+    tex,
+    setLifted(value) {
+      if (lifted === value) return;
+      lifted = value;
+      render();
+    },
+  };
 }
 
 /**
@@ -171,11 +186,12 @@ export function buildRadioFrequencySheet({
   }
   geo.computeVertexNormals();
 
-  const sheetTex = createFrequencySheetTexture(stations, maxAnisotropy, queuePaint);
+  const ink = touchDevice ? createPaperInk('frequency-ink') : null;
+  const sheet = createFrequencySheetTexture(stations, maxAnisotropy, queuePaint);
   const sheetMesh = new THREE.Mesh(
     geo,
     new THREE.MeshStandardMaterial({
-      map: sheetTex,
+      map: sheet.tex,
       roughness: 1.0,
       metalness: 0.0,
       envMapIntensity: 0.12,
@@ -191,6 +207,13 @@ export function buildRadioFrequencySheet({
   const rowStartZ = (138 / 512 - 0.5) * sheetH;
 
   stations.forEach((st, idx) => {
+    if (ink) {
+      const row = document.createElement('li');
+      const frequency = document.createElement('b');
+      frequency.textContent = st.mhz.toFixed(1);
+      row.append(frequency, '→  ' + st.sheetLabel);
+      ink.page.querySelector('ol').append(row);
+    }
     const hit = new THREE.Mesh(new THREE.PlaneGeometry(sheetW * 0.92, rowStepZ * 0.92), hitMat);
     hit.rotation.x = -Math.PI / 2;
     hit.position.set(0, 0.006, rowStartZ + idx * rowStepZ);
@@ -259,10 +282,25 @@ export function buildRadioFrequencySheet({
       // Hold the Sharpie frequency sheet cleanly on the LEFT side of the viewport, above #radio-hud and clear of the radio!
       const stacked = camera.aspect < 1.1;
       const viewHeight = 2 * 0.54 / camera.projectionMatrix.elements[5];
-      const fit = stacked ? Math.min(viewHeight * camera.aspect * 0.72 / sheetW, viewHeight * 0.25 / sheetH) : 1;
-      sheetHolder.scale.setScalar(THREE.MathUtils.lerp(1, fit, ease));
-      if (stacked) tmpCamLocalPos.set(0, viewHeight * 0.23, -0.54);
-      else tmpCamLocalPos.set(-0.205, 0.055, -0.54);
+      if (ink) {
+        sheet.setLifted(true);
+        const width = stacked ? Math.min(innerWidth * 0.74, innerHeight * 0.36, 380)
+          : Math.min(innerWidth * 0.42, innerHeight * 0.64, 390);
+        const height = Math.min(width * 0.8, innerHeight * (stacked ? 0.27 : 0.425));
+        ink.size(width, height);
+        const units = viewHeight / innerHeight;
+        sheetHolder.scale.set(
+          THREE.MathUtils.lerp(1, units * width / sheetW, ease), 1,
+          THREE.MathUtils.lerp(1, units * height / sheetH, ease)
+        );
+        const top = stacked ? Math.max(100, innerHeight * 0.27 - height / 2) : innerHeight * 0.17;
+        tmpCamLocalPos.set(stacked ? 0 : -0.205, viewHeight / 2 - units * (top + height / 2), -0.54);
+      } else {
+        const fit = stacked ? Math.min(viewHeight * camera.aspect * 0.72 / sheetW, viewHeight * 0.25 / sheetH) : 1;
+        sheetHolder.scale.setScalar(THREE.MathUtils.lerp(1, fit, ease));
+        if (stacked) tmpCamLocalPos.set(0, viewHeight * 0.23, -0.54);
+        else tmpCamLocalPos.set(-0.205, 0.055, -0.54);
+      }
       tmpTargetWorldPos.copy(tmpCamLocalPos).applyMatrix4(camera.matrixWorld);
       tmpTargetLocalPos.copy(tmpTargetWorldPos).applyMatrix4(tmpInvMat);
 
@@ -282,7 +320,12 @@ export function buildRadioFrequencySheet({
         .multiply(tmpTiltQuat)
         .multiply(FLAT_TO_FACING_QUAT);
       sheetHolder.quaternion.slerpQuaternions(tmpIdentityQuat, tmpTargetLocalQuat, ease);
+      ink?.project(camera, sheetHolder, sheetW, sheetH, ease);
     } else {
+      if (ink) {
+        ink.hide();
+        sheet.setLifted(false);
+      }
       sheetHolder.scale.setScalar(1);
       sheetHolder.position.set(0, 0, 0);
       sheetHolder.quaternion.identity();

@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { touchDevice } from './device.js';
+import { createPaperInk } from './paper-ink.js';
 
 function hash2(x, y) {
   const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453123;
@@ -107,59 +109,40 @@ function wrapBackParagraphs(ctx, rawText, maxWidth) {
   return out;
 }
 
-/**
- * Renders the matte lined back side of each pinned work experience sheet in #2 graphite pencil,
- * ready for Jonathan's personal notes on what he did at each role/internship.
- */
-function createDossierBackTexture(spec, workEntry, maxAniso) {
-  const w = 960;
-  const h = 840;
-  const cv = document.createElement('canvas');
-  cv.width = w;
-  cv.height = h;
-  const ctx = cv.getContext('2d');
-
-  const tex = new THREE.CanvasTexture(cv);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = maxAniso;
-
+function workNotes(spec, workEntry) {
   const orgTitle = workEntry?.displayOrg || spec.displayName;
   const roleSubtitle =
     workEntry?.period && workEntry.period !== 'Previously' && workEntry.period !== 'Software'
       ? `${workEntry.role} · ${workEntry.period}`
       : spec.roleLine.toLowerCase();
   const notesText = workEntry?.backNotes || '';
+  return { orgTitle, roleSubtitle, notesText };
+}
 
-  function render() {
-    // 1. Warm aged cream dossier rag paper base matching the front side
-    const bg = ctx.createLinearGradient(0, 0, w, h);
-    bg.addColorStop(0, '#f0e6d2');
-    bg.addColorStop(0.55, '#e8dbc2');
-    bg.addColorStop(1, '#dccaa9');
-    ctx.fillStyle = bg;
-    ctx.fillRect(0, 0, w, h);
+/**
+ * Renders the matte lined back side of each pinned work experience sheet in #2 graphite pencil,
+ * ready for Jonathan's personal notes on what he did at each role/internship.
+ */
+function createDossierBackTexture(spec, { orgTitle, roleSubtitle, notesText }, maxAniso) {
+  const w = 960;
+  const h = 840;
+  const cv = document.createElement('canvas');
+  const scale = touchDevice ? 0.5 : 1;
+  cv.width = w * scale;
+  cv.height = h * scale;
+  const ctx = cv.getContext('2d');
+  ctx.scale(scale, scale);
 
-    // Fine organic paper fiber speckles
-    for (let i = 0; i < 2400; i++) {
-      const px = hash2(i + spec.seed * 41, 2.7) * w;
-      const py = hash2(i + spec.seed * 23, 6.1) * h;
-      ctx.fillStyle = i % 3 !== 0 ? 'rgba(84, 62, 38, 0.045)' : 'rgba(255, 250, 240, 0.075)';
-      ctx.fillRect(px, py, 2, 1.5);
-    }
+  const tex = new THREE.CanvasTexture(cv);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = maxAniso;
 
-    // Gentle aged perimeter patina
-    const vig = ctx.createRadialGradient(w * 0.5, h * 0.5, h * 0.28, w * 0.5, h * 0.5, w * 0.68);
-    vig.addColorStop(0, 'rgba(255, 252, 244, 0.04)');
-    vig.addColorStop(0.78, 'rgba(128, 96, 58, 0.06)');
-    vig.addColorStop(1, 'rgba(72, 48, 24, 0.18)');
-    ctx.fillStyle = vig;
-    ctx.fillRect(0, 0, w, h);
-
+  const marginL = 94;
+  function drawWriting() {
     // Subtle college-ruled horizontal lines across the back of the sheet
     const ruleStartY = 212;
     const ruleStepY = 48;
     const ruleCount = 12;
-    const marginL = 94;
     const marginR = w - 68;
 
     ctx.strokeStyle = 'rgba(84, 114, 150, 0.28)';
@@ -171,20 +154,6 @@ function createDossierBackTexture(spec, workEntry, maxAniso) {
       ctx.lineTo(w - 56, ry);
     }
     ctx.stroke();
-
-    // Faint vertical crimson margin line
-    ctx.strokeStyle = 'rgba(176, 82, 78, 0.28)';
-    ctx.lineWidth = 1.6;
-    ctx.beginPath();
-    ctx.moveTo(marginL - 16, 48);
-    ctx.lineTo(marginL - 16, h - 52);
-    ctx.stroke();
-
-    // Pushpin hole ring at top center (matching front puncture)
-    ctx.beginPath();
-    ctx.arc(w * 0.5, 52, 8.5, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(42, 28, 16, 0.28)';
-    ctx.fill();
 
     // Top-right small dossier index tag
     ctx.fillStyle = 'rgba(72, 54, 38, 0.55)';
@@ -232,6 +201,48 @@ function createDossierBackTexture(spec, workEntry, maxAniso) {
       align: 'right',
       alpha: 0.52,
     });
+  }
+
+  function render() {
+    // 1. Warm aged cream dossier rag paper base matching the front side
+    const bg = ctx.createLinearGradient(0, 0, w, h);
+    bg.addColorStop(0, '#f0e6d2');
+    bg.addColorStop(0.55, '#e8dbc2');
+    bg.addColorStop(1, '#dccaa9');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, w, h);
+
+    // Fine organic paper fiber speckles
+    for (let i = 0; i < 2400; i++) {
+      const px = hash2(i + spec.seed * 41, 2.7) * w;
+      const py = hash2(i + spec.seed * 23, 6.1) * h;
+      ctx.fillStyle = i % 3 !== 0 ? 'rgba(84, 62, 38, 0.045)' : 'rgba(255, 250, 240, 0.075)';
+      ctx.fillRect(px, py, 2, 1.5);
+    }
+
+    // Gentle aged perimeter patina
+    const vig = ctx.createRadialGradient(w * 0.5, h * 0.5, h * 0.28, w * 0.5, h * 0.5, w * 0.68);
+    vig.addColorStop(0, 'rgba(255, 252, 244, 0.04)');
+    vig.addColorStop(0.78, 'rgba(128, 96, 58, 0.06)');
+    vig.addColorStop(1, 'rgba(72, 48, 24, 0.18)');
+    ctx.fillStyle = vig;
+    ctx.fillRect(0, 0, w, h);
+
+    // Faint vertical crimson margin line
+    ctx.strokeStyle = 'rgba(176, 82, 78, 0.28)';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(marginL - 16, 48);
+    ctx.lineTo(marginL - 16, h - 52);
+    ctx.stroke();
+
+    // Pushpin hole ring at top center (matching front puncture)
+    ctx.beginPath();
+    ctx.arc(w * 0.5, 52, 8.5, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(42, 28, 16, 0.28)';
+    ctx.fill();
+
+    if (!touchDevice) drawWriting();
 
     // Subtle paper crease shading matching the front creases (mirrored horizontally)
     for (let k = 0; k < 5; k++) {
@@ -258,7 +269,7 @@ function createDossierBackTexture(spec, workEntry, maxAniso) {
   }
 
   render();
-  if (document.fonts && !document.fonts.check('400 42px "Shadows Into Light"')) {
+  if (!touchDevice && document.fonts && !document.fonts.check('400 42px "Shadows Into Light"')) {
     document.fonts.load('400 42px "Shadows Into Light"')
       .then(() => render())
       .catch(() => {});
@@ -571,6 +582,7 @@ export function buildDetectiveWorkBoard({
   registerInteractive,
   workEntries = [],
 }) {
+  const ink = touchDevice ? createPaperInk('work-ink') : null;
   const workById = new Map(workEntries.map((e) => [e.id, e]));
   // Chronological story arc from bottom-left -> top-left -> center -> top-right -> right!
   const storyCards = [
@@ -776,8 +788,15 @@ export function buildDetectiveWorkBoard({
       paperMesh,
       backPaperMesh,
       prepareBack() {
+        const notes = workNotes(spec, workById.get(spec.id));
+        if (ink) {
+          ink.page.querySelector('.work-file').textContent = `File #0${spec.order} · Notes`;
+          ink.page.querySelector('h2').textContent = notes.orgTitle;
+          ink.page.querySelector('.work-role').textContent = notes.roleSubtitle;
+          ink.page.querySelector('p').textContent = notes.notesText;
+        }
         if (backMat.map === paperPBR.map) {
-          backMat.map = createDossierBackTexture(spec, workById.get(spec.id), maxAnisotropy);
+          backMat.map = createDossierBackTexture(spec, notes, maxAnisotropy);
         }
       },
       releaseBack() {
@@ -984,7 +1003,6 @@ export function buildDetectiveWorkBoard({
   const tmpLocalPt = new THREE.Vector3();
   const tmpCardInvMat = new THREE.Matrix4();
   const tmpCardInvQuat = new THREE.Quaternion();
-  const tmpCamFwd = new THREE.Vector3();
   const tmpTargetWorldPos = new THREE.Vector3();
   const tmpTargetLocalPos = new THREE.Vector3();
   const tmpTiltEuler = new THREE.Euler();
@@ -1158,12 +1176,16 @@ export function buildDetectiveWorkBoard({
             tmpCardInvMat.copy(item.cardGroup.matrixWorld).invert();
             item.cardGroup.getWorldQuaternion(tmpCardInvQuat).invert();
 
-            // Place flipped paper dead-center 0.54m in front of camera (fills ~78% viewport height, super crisp!)
-            const width = 2 * 0.54 / camera.projectionMatrix.elements[0];
-            const fit = Math.min(1, 0.88 * width / item.w);
-            item.paperHolder.scale.setScalar(THREE.MathUtils.lerp(1, fit, ease));
-            tmpCamFwd.set(0, 0, -1).applyQuaternion(camera.quaternion);
-            tmpTargetWorldPos.copy(camera.position).addScaledVector(tmpCamFwd, 0.54);
+            const holdDistance = 0.54;
+            let offset = 0;
+            if (ink) {
+              offset = ink.fit(item.paperHolder, camera, item.w, item.h, holdDistance, ease);
+            } else {
+              const width = 2 * holdDistance / camera.projectionMatrix.elements[0];
+              const fit = Math.min(1, 0.88 * width / item.w);
+              item.paperHolder.scale.setScalar(THREE.MathUtils.lerp(1, fit, ease));
+            }
+            tmpTargetWorldPos.set(0, -offset, -holdDistance).applyMatrix4(camera.matrixWorld);
             tmpTargetLocalPos.copy(tmpTargetWorldPos).applyMatrix4(tmpCardInvMat);
 
             // Subtle slight outward arc as paper slips off the pin & turns around
@@ -1183,7 +1205,9 @@ export function buildDetectiveWorkBoard({
             item.paperHolder.quaternion
               .slerpQuaternions(tmpIdentityQuat, tmpAlignFrontQuat, ease)
               .multiply(tmpFlipYQuat);
+            if (ink && (!inspectedId || isOpen)) ink.project(camera, item.paperHolder, -item.w, item.h, ease);
           } else {
+            if (!inspectedId) ink?.hide();
             item.paperHolder.scale.setScalar(1);
             item.paperHolder.position.set(0, 0, 0);
             item.paperHolder.quaternion.identity();

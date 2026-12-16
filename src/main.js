@@ -1448,6 +1448,9 @@ btnClosePanel.addEventListener('click', () => setStation('overview'));
 btnLantern?.addEventListener('click', toggleLamps);
 btnSound.addEventListener('click', toggleSound);
 btnShelf.addEventListener('click', () => setStation('bookshelf'));
+document.querySelector('.work-writing').addEventListener('click', () => {
+  if (activeStation === 'work' && cabin?.getInspectedWorkPaper()) toggleInspectWorkPaper(null);
+});
 document.getElementById('btn-tv').addEventListener('click', () => setStation('tv'));
 
 window.addEventListener('keydown', (e) => {

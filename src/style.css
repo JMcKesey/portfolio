@@ -830,7 +830,7 @@ kbd {
 }
 
 /* Keep the canvas visible and the navigation usable before the first frame. */
-#scene-canvas[inert] ~ :is(.hud-audio-corner, .hud-bottom, #project-page, .inspector-panel, .css3d-layer, .hover-tooltip, .cabin-toast) {
+#scene-canvas[inert] ~ :is(.hud-audio-corner, .hud-bottom, #project-page, .paper-ink, .inspector-panel, .css3d-layer, .hover-tooltip, .cabin-toast) {
   visibility: hidden;
 }
 
@@ -2039,9 +2039,9 @@ html, body {
   -webkit-user-select: text;
   user-select: text;
 }
-.project-writing.scrolled { --ink-top: 22px; }
-.project-writing.has-more { --ink-bottom: 31px; }
-.project-writing:is(.scrolled, .has-more) {
+:is(.project-writing, .work-writing).scrolled { --ink-top: 22px; }
+:is(.project-writing, .work-writing).has-more { --ink-bottom: 31px; }
+:is(.project-writing, .work-writing):is(.scrolled, .has-more) {
   --fade: linear-gradient(transparent, black var(--ink-top, 0px), black calc(100% - var(--ink-bottom, 0px)), transparent);
   -webkit-mask-image: var(--fade);
   mask-image: var(--fade);
@@ -2100,4 +2100,164 @@ html, body {
     font-size: 20px;
     padding: 10px min(4vw, 30px) 3px min(7vw, 50px);
   }
+}
+
+/* Native ink on the mobile postcard and the backs of the work papers. */
+.paper-ink {
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  z-index: 4;
+  pointer-events: none;
+  container-type: size;
+  color: #30211a;
+  font: 600 clamp(19px, 5.2vw, 23px)/1.26 'Caveat', cursive;
+}
+.paper-ink:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+}
+.paper-ink h2 {
+  font: 700 1.32em/1.14 'Caveat', cursive;
+}
+.paper-ink footer {
+  color: #604532;
+  font-size: 15px;
+  line-height: 1.15;
+}
+#postcard-ink {
+  outline: 1px solid rgb(80 50 27 / 30%);
+  outline-offset: -9px;
+}
+.postcard-heading {
+  text-transform: uppercase;
+  text-align: center;
+  font: 700 clamp(15px, 4.5cqw, 21px)/1 'Cormorant Garamond', Georgia, serif;
+  letter-spacing: 0.21em;
+  padding-block: 5cqh 3cqh;
+}
+#postcard-ink canvas {
+  position: absolute;
+  top: 3.5%;
+  right: 4%;
+  width: min(23%, 100px);
+  transform: rotate(3deg);
+}
+.postcard-columns {
+  margin: 2cqh 7cqw 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-evenly;
+  flex: 1;
+  font-size: clamp(17px, 5.9cqw, 23px);
+}
+.postcard-columns h2 { margin-bottom: 0.42em; }
+.postcard-columns p { text-wrap: balance; }
+.postcard-columns p, .postcard-columns address, .work-writing p {
+  background: repeating-linear-gradient(transparent 0 calc(1lh - 1px), rgb(60 79 108 / 22%) calc(1lh - 1px) 1lh);
+}
+.postcard-columns address {
+  white-space: pre-line;
+  font-style: normal;
+  line-height: 1.37;
+  color: #493124;
+  border-top: 1px solid rgb(80 50 27 / 40%);
+}
+#postcard-ink footer {
+  display: flex;
+  justify-content: space-between;
+  margin: 0 7cqw 4.5cqh;
+}
+@container (aspect-ratio > 1) {
+  .postcard-columns {
+    flex-direction: row;
+    align-items: center;
+    margin: 0 5cqw;
+    font-size: clamp(16px, 3.3cqw, 22px);
+  }
+  .postcard-columns section {
+    width: 46%;
+    padding-right: 4%;
+    border-right: 1px solid rgb(80 50 27 / 40%);
+  }
+  .postcard-columns address { width: 49%; border-top: 0; }
+  #postcard-ink canvas { width: min(22cqh, 92px); }
+  #postcard-ink footer { margin: 0 5cqw 5cqh; }
+}
+.work-file {
+  color: #6e4733;
+  font: 600 10px/1.2 var(--font-mono);
+  text-transform: uppercase;
+  letter-spacing: .1em;
+  margin: 5cqh 7cqw 1cqh auto;
+}
+.work-writing {
+  margin: 0 6.5cqw 0 11cqw;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y pinch-zoom;
+  flex: 1;
+  padding: 0 3px;
+  font-size: clamp(19px, 5.6cqw, 23px);
+}
+#work-ink.is-readable .work-writing { pointer-events: auto; }
+.work-writing.has-more + footer::before {
+  content: 'Scroll for more ↓';
+  float: left;
+  margin-left: 4cqw;
+  color: #6a3424;
+}
+.work-writing h2 {
+  text-decoration: underline;
+  text-decoration-color: #765944;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 2px;
+}
+.work-role {
+  margin-block: 0.32em 0.62em;
+  line-height: 1.12;
+  font-size: .92em;
+  color: #6a3424;
+}
+.work-writing p { white-space: pre-line; }
+#work-ink footer {
+  text-align: right;
+  margin: 1cqh 7cqw 4cqh;
+}
+@container (height < 350px) {
+  .work-file { margin-block: 4cqh 0; }
+  .work-writing { font-size: 18px; }
+  #work-ink footer { margin-block: 1cqh 3cqh; }
+  .postcard-columns { font-size: clamp(16px, min(3.42cqw, 6.9cqh), 22px); }
+}
+
+/* Each line sits on the same 66/512 interval as its 3D radio hit target. */
+#frequency-ink strong {
+  margin: 7cqh auto 2cqh;
+  text-transform: uppercase;
+  font: 700 10cqh/1 'Caveat', cursive;
+  border-bottom: 1px solid #8b281d;
+}
+#frequency-ink ol {
+  position: absolute;
+  inset: 20.5% 5% auto 7%;
+  list-style: none;
+  font: 700 min(8.3cqw, 11cqh)/12.89cqh 'Caveat', cursive;
+}
+#frequency-ink b {
+  display: inline-block;
+  color: #8c221b;
+  min-width: 36%;
+}
+#frequency-ink b::after {
+  content: ' MHz';
+  color: #653e26;
+  font: 600 0.55em var(--font-mono);
+}
+#frequency-ink small {
+  position: absolute;
+  right: 6%;
+  bottom: 3%;
+  color: #563625;
+  font-size: 7cqh;
 }

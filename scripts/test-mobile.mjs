@@ -203,6 +203,67 @@ try {
   await tap('#btn-home');
   await page.waitForFunction(() => !window.playing);
 
+  // Watch the actual lift and turn. At rest the letters should be rendered
+  // at native size, with no remaining perspective scale on the text.
+  await page.evaluate(() => {
+    window.paperMotion = {};
+    for (const paper of document.querySelectorAll('.paper-ink')) {
+      const observer = new MutationObserver(() => {
+        if (!paper.hidden && paper.style.transform.startsWith('matrix3d(') && +paper.style.opacity > 0) {
+          window.paperMotion[paper.id] = true;
+          observer.disconnect();
+        }
+      });
+      observer.observe(paper, { attributes: true, attributeFilter: ['style'] });
+    }
+  });
+  async function checkPaper(selector, text) {
+    await page.waitForSelector(selector + '.is-readable');
+    const paper = await inView(selector);
+    const header = await inView('.hud-top');
+    assert(paper.y > header.y + header.height);
+    assert(await page.locator(selector).evaluate(el => el.style.transform.startsWith('translate(')));
+    const notes = page.locator(selector + ' p');
+    assert.equal(await notes.textContent(), text);
+    assert(await notes.evaluate(el => parseFloat(getComputedStyle(el).fontSize) >= 16 &&
+      el.scrollWidth <= el.clientWidth + 1));
+  }
+  await tap('[data-station="about"]');
+  await checkPaper('#postcard-ink', PORTFOLIO_DATA.aboutPostcard.message);
+  await page.touchscreen.tap(194, 420);
+  await page.waitForSelector('#postcard-ink', { state: 'hidden' });
+  await page.waitForTimeout(600);
+  await page.touchscreen.tap(194, 420);
+  await checkPaper('#postcard-ink', PORTFOLIO_DATA.aboutPostcard.message);
+  await tap('[data-station="work"]');
+  await page.waitForTimeout(1500);
+  const jobs = [...PORTFOLIO_DATA.currently, ...PORTFOLIO_DATA.previously];
+  for (const [id, x, y] of [['42macros', 85, 440], ['intuit', 127, 363], ['verily', 199, 446],
+    ['lyft', 249, 364], ['notion', 307, 436]]) {
+    await page.touchscreen.tap(x, y);
+    const job = jobs.find(entry => entry.id === id);
+    await checkPaper('#work-ink', job.backNotes);
+    assert.equal(await page.locator('#work-ink h2').textContent(), job.displayOrg);
+    if (id === 'notion') {
+      await page.setViewportSize({ width: 320, height: 568 });
+      await page.waitForSelector('.work-writing.has-more');
+      const writing = page.locator('.work-writing');
+      await writing.evaluate(el => { el.scrollTop = el.scrollHeight; });
+      await page.waitForSelector('.work-writing:not(.has-more)');
+      const end = await inView('#work-ink p');
+      assert(end.y + end.height <= (await inView('#work-ink footer')).y + 1);
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.waitForTimeout(500);
+    }
+    await page.touchscreen.tap(190, 400);
+    await page.waitForSelector('#work-ink', { state: 'hidden' });
+    await page.waitForTimeout(650);
+  }
+  assert.deepEqual(await page.evaluate(() => window.paperMotion), { 'postcard-ink': true, 'work-ink': true });
+  console.log('Postcard flip and all five work papers passed');
+  await tap('#btn-home');
+  await page.waitForTimeout(1000);
+
   async function checkProject(index) {
     await page.waitForSelector('#project-page.is-readable');
     // Touches work during the last bit of camera travel. Measure layout once
@@ -274,6 +335,7 @@ try {
       await tap(selector);
       await page.waitForSelector(selector + '.is-active');
       await page.waitForTimeout(1300);
+      if (station === 'about') await checkPaper('#postcard-ink', PORTFOLIO_DATA.aboutPostcard.message);
       if (station === 'projects') {
         await checkProject(0);
         const writing = page.locator('.project-writing');
@@ -287,6 +349,9 @@ try {
         await checkProject(0);
       }
       if (station === 'links') {
+        await page.waitForSelector('#frequency-ink.is-readable');
+        await inView('#frequency-ink');
+        assert.equal(await page.locator('#frequency-ink li').count(), 5);
         await page.waitForFunction(() => window.audioStats.count >= 19);
         await page.waitForSelector('.radio-open-link[href^="mailto:"]');
         await inView('#radio-hud');

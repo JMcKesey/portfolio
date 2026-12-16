@@ -1,3 +1,5 @@
+import { watchPaperScroll } from './paper-ink.js';
+
 // Keep the writing at native screen resolution, even when the WebGL render
 // scale drops. Only the ink and touch targets are HTML. The paper is 3D.
 export function createMobileJournal(projects, turn) {
@@ -12,17 +14,7 @@ export function createMobileJournal(projects, turn) {
   let moving = false;
   let previous = null;
 
-  // Long entries can scroll on shorter phones. Recheck after rotation and
-  // font loading as well as when the user reaches the bottom of the page.
-  function updateScrollCue() {
-    const remaining = writing.scrollHeight - writing.clientHeight - writing.scrollTop;
-    writing.classList.toggle('scrolled', writing.scrollTop > 2);
-    writing.classList.toggle('has-more', remaining > 2);
-  }
-  const observer = new ResizeObserver(updateScrollCue);
-  observer.observe(writing);
-  observer.observe(page.querySelector('.project-lines'));
-  writing.addEventListener('scroll', updateScrollCue, { passive: true });
+  watchPaperScroll(writing, page.querySelector('.project-lines'));
 
   function write(index) {
     page.classList.remove('is-readable');

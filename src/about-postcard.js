@@ -1,5 +1,7 @@
 import forestUrl from '../generated/forest.webp';
 import * as THREE from 'three';
+import { touchDevice } from './device.js';
+import { createPaperInk } from './paper-ink.js';
 
 function hash2(x, y) {
   const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453123;
@@ -207,11 +209,76 @@ function drawMapleLeaf(ctx, cx, cy, r) {
   ctx.restore();
 }
 
+function drawPostage(ctx, w) {
+  // ---- TOP-RIGHT PERFORATED VINTAGE CANADA STAMP ----
+  const sx = w - 166;
+  const sy = 50;
+  const sw = 112;
+  const sh = 132;
+
+  // Cream stamp paper backing with scalloped perforation edge
+  ctx.save();
+  ctx.fillStyle = '#f5ecd9';
+  ctx.fillRect(sx, sy, sw, sh);
+  ctx.strokeStyle = 'rgba(66, 48, 32, 0.36)';
+  ctx.lineWidth = 1.6;
+  ctx.setLineDash([4, 4]);
+  ctx.strokeRect(sx, sy, sw, sh);
+  ctx.setLineDash([]);
+
+  // Crimson vintage engraved inner stamp plate
+  ctx.fillStyle = '#8b241f';
+  ctx.fillRect(sx + 10, sy + 10, sw - 20, sh - 20);
+  ctx.strokeStyle = 'rgba(245, 232, 204, 0.65)';
+  ctx.lineWidth = 1.5;
+  ctx.strokeRect(sx + 15, sy + 15, sw - 30, sh - 30);
+
+  ctx.fillStyle = '#f3e5c8';
+  ctx.textAlign = 'center';
+  ctx.font = '700 13px "Cormorant Garamond", Georgia, serif';
+  ctx.fillText('CANADA', sx + sw * 0.5, sy + 34);
+  drawMapleLeaf(ctx, sx + sw * 0.5, sy + 70, 22);
+  ctx.font = '700 14px ui-monospace, Menlo, monospace';
+  ctx.fillText('26¢', sx + sw * 0.5, sy + sh - 22);
+  ctx.restore();
+
+  // ---- FADED CIRCULAR POSTMARK CANCELLATION OVER STAMP CORNER ----
+  ctx.save();
+  ctx.translate(sx - 28, sy + 74);
+  ctx.rotate(-0.14);
+  ctx.strokeStyle = 'rgba(42, 46, 54, 0.42)';
+  ctx.fillStyle = 'rgba(42, 46, 54, 0.45)';
+  ctx.lineWidth = 2.2;
+  ctx.beginPath();
+  ctx.arc(0, 0, 44, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(0, 0, 32, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.textAlign = 'center';
+  ctx.font = '700 11px ui-monospace, Menlo, monospace';
+  ctx.fillText('ONTARIO, CA', 0, -14);
+  ctx.fillText('DEC 2026', 0, 6);
+  ctx.fillText('NORTH', 0, 22);
+
+  // 4 classic wavy postal cancellation lines crossing onto the stamp
+  ctx.lineWidth = 2;
+  for (let k = 0; k < 4; k++) {
+    const wy = -22 + k * 14;
+    ctx.beginPath();
+    ctx.moveTo(46, wy);
+    ctx.bezierCurveTo(68, wy - 7, 88, wy + 7, 114, wy);
+    ctx.bezierCurveTo(132, wy - 6, 146, wy + 6, 160, wy);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
 /**
  * Draws the classic divided-back vintage postcard (matte cardstock, perforated CANADA stamp,
  * ONTARIO postmark cancellation, handwritten personal bio on left, factual details on right).
  */
-function createPostcardBackTexture(portfolioData, maxAniso, queuePaint) {
+function createPostcardBackTexture(portfolioData, maxAniso, queuePaint, ink) {
   const w = 1080;
   const h = 720;
   const cv = document.createElement('canvas');
@@ -231,6 +298,15 @@ function createPostcardBackTexture(portfolioData, maxAniso, queuePaint) {
     'Lyft · Verily · Intuit · 42 Macro',
     'Ontario, Canada',
   ];
+
+  if (ink) {
+    ink.page.querySelector('h2').textContent = greeting;
+    ink.page.querySelector('p').textContent = bioMessage;
+    ink.page.querySelector('address').textContent = addressLines.join('\n');
+    const stamp = ink.page.querySelector('canvas').getContext('2d');
+    stamp.translate(0, -32);
+    drawPostage(stamp, 286);
+  }
 
   function render() {
     // 1. Aged cream cotton-rag postcard stock
@@ -256,6 +332,11 @@ function createPostcardBackTexture(portfolioData, maxAniso, queuePaint) {
     vig.addColorStop(1, 'rgba(66, 44, 22, 0.18)');
     ctx.fillStyle = vig;
     ctx.fillRect(0, 0, w, h);
+
+    if (ink) {
+      tex.needsUpdate = true;
+      return;
+    }
 
     // Outer subtle vintage hairline border
     ctx.strokeStyle = 'rgba(72, 54, 36, 0.22)';
@@ -283,68 +364,7 @@ function createPostcardBackTexture(portfolioData, maxAniso, queuePaint) {
     ctx.lineTo(w * 0.525, h - 54);
     ctx.stroke();
 
-    // ---- TOP-RIGHT PERFORATED VINTAGE CANADA STAMP ----
-    const sx = w - 166;
-    const sy = 50;
-    const sw = 112;
-    const sh = 132;
-
-    // Cream stamp paper backing with scalloped perforation edge
-    ctx.save();
-    ctx.fillStyle = '#f5ecd9';
-    ctx.fillRect(sx, sy, sw, sh);
-    ctx.strokeStyle = 'rgba(66, 48, 32, 0.36)';
-    ctx.lineWidth = 1.6;
-    ctx.setLineDash([4, 4]);
-    ctx.strokeRect(sx, sy, sw, sh);
-    ctx.setLineDash([]);
-
-    // Crimson vintage engraved inner stamp plate
-    ctx.fillStyle = '#8b241f';
-    ctx.fillRect(sx + 10, sy + 10, sw - 20, sh - 20);
-    ctx.strokeStyle = 'rgba(245, 232, 204, 0.65)';
-    ctx.lineWidth = 1.5;
-    ctx.strokeRect(sx + 15, sy + 15, sw - 30, sh - 30);
-
-    ctx.fillStyle = '#f3e5c8';
-    ctx.textAlign = 'center';
-    ctx.font = '700 13px "Cormorant Garamond", Georgia, serif';
-    ctx.fillText('CANADA', sx + sw * 0.5, sy + 34);
-    drawMapleLeaf(ctx, sx + sw * 0.5, sy + 70, 22);
-    ctx.font = '700 14px ui-monospace, Menlo, monospace';
-    ctx.fillText('26¢', sx + sw * 0.5, sy + sh - 22);
-    ctx.restore();
-
-    // ---- FADED CIRCULAR POSTMARK CANCELLATION OVER STAMP CORNER ----
-    ctx.save();
-    ctx.translate(sx - 28, sy + 74);
-    ctx.rotate(-0.14);
-    ctx.strokeStyle = 'rgba(42, 46, 54, 0.42)';
-    ctx.fillStyle = 'rgba(42, 46, 54, 0.45)';
-    ctx.lineWidth = 2.2;
-    ctx.beginPath();
-    ctx.arc(0, 0, 44, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.arc(0, 0, 32, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.textAlign = 'center';
-    ctx.font = '700 11px ui-monospace, Menlo, monospace';
-    ctx.fillText('ONTARIO, CA', 0, -14);
-    ctx.fillText('DEC 2026', 0, 6);
-    ctx.fillText('NORTH', 0, 22);
-
-    // 4 classic wavy postal cancellation lines crossing onto the stamp
-    ctx.lineWidth = 2;
-    for (let k = 0; k < 4; k++) {
-      const wy = -22 + k * 14;
-      ctx.beginPath();
-      ctx.moveTo(46, wy);
-      ctx.bezierCurveTo(68, wy - 7, 88, wy + 7, 114, wy);
-      ctx.bezierCurveTo(132, wy - 6, 146, wy + 6, 160, wy);
-      ctx.stroke();
-    }
-    ctx.restore();
+    drawPostage(ctx, w);
 
     // ---- LEFT HALF: CORRESPONDENCE / PERSONAL BIO (LINED FOR EASY READING) ----
     const leftX = 56;
@@ -411,7 +431,8 @@ function createPostcardBackTexture(portfolioData, maxAniso, queuePaint) {
     tex.needsUpdate = true;
   }
 
-  queuePaint(render, [tex], ['about']);
+  queuePaint(render, [tex], ink ? [] : ['about']);
+  if (ink) return tex;
   if (typeof document !== 'undefined' && document.fonts) {
     Promise.all([
       document.fonts.load('400 40px "Shadows Into Light"'),
@@ -479,7 +500,8 @@ export function buildAboutPostcard({
   cardHolder.add(frontPlane);
 
   // Back Bio face (-Z, rotated Math.PI around Y so UVs read naturally un-mirrored!)
-  const backTex = createPostcardBackTexture(portfolioData, maxAnisotropy, queuePaint);
+  const ink = touchDevice ? createPaperInk('postcard-ink') : null;
+  const backTex = createPostcardBackTexture(portfolioData, maxAnisotropy, queuePaint, ink);
   const backMat = new THREE.MeshStandardMaterial({
     map: backTex,
     roughness: 1.0,
@@ -502,7 +524,6 @@ export function buildAboutPostcard({
 
   const tmpInvMat = new THREE.Matrix4();
   const tmpInvQuat = new THREE.Quaternion();
-  const tmpCamFwd = new THREE.Vector3();
   const tmpTargetWorldPos = new THREE.Vector3();
   const tmpTargetLocalPos = new THREE.Vector3();
   const tmpTiltEuler = new THREE.Euler();
@@ -548,14 +569,18 @@ export function buildAboutPostcard({
       tmpInvMat.copy(anchorGroup.matrixWorld).invert();
       anchorGroup.getWorldQuaternion(tmpInvQuat).invert();
 
-      // Keep the reading distance and light fixed. Fit both halves of the
-      // postcard within 88% of the screen width on narrow displays.
       const holdDistance = 0.34;
-      const viewWidth = 2 * holdDistance / camera.projectionMatrix.elements[0];
-      const fit = Math.min(1, 0.88 * viewWidth / cardW);
-      cardHolder.scale.setScalar(THREE.MathUtils.lerp(1, fit, ease));
-      tmpCamFwd.set(0, 0, -1).applyQuaternion(camera.quaternion);
-      tmpTargetWorldPos.copy(camera.position).addScaledVector(tmpCamFwd, holdDistance);
+      let offset = 0;
+      if (ink) {
+        // Change proportions edge-on, so the scenic front keeps its original shape.
+        const back = THREE.MathUtils.smoothstep(flipAngle / Math.PI, 0.36, 0.64);
+        offset = ink.fit(cardHolder, camera, cardW, cardH, holdDistance, ease, back);
+      } else {
+        const viewWidth = 2 * holdDistance / camera.projectionMatrix.elements[0];
+        const fit = Math.min(1, 0.88 * viewWidth / cardW);
+        cardHolder.scale.setScalar(THREE.MathUtils.lerp(1, fit, ease));
+      }
+      tmpTargetWorldPos.set(0, -offset, -holdDistance).applyMatrix4(camera.matrixWorld);
       tmpTargetLocalPos.copy(tmpTargetWorldPos).applyMatrix4(tmpInvMat);
 
       const liftArc = Math.sin(ease * Math.PI) * 0.055;
@@ -573,7 +598,9 @@ export function buildAboutPostcard({
       cardHolder.quaternion
         .slerpQuaternions(tmpIdentityQuat, tmpAlignFrontQuat, ease)
         .multiply(tmpFlipQuat);
+      ink?.project(camera, cardHolder, -cardW, cardH, Math.min(ease, flipAngle / Math.PI));
     } else {
+      ink?.hide();
       cardHolder.position.set(0, 0, 0);
       cardHolder.quaternion.identity();
       cardHolder.scale.setScalar(1);
