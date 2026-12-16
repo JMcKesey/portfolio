@@ -294,16 +294,16 @@ export class CabinAudio {
       src.start(now);
       this.realSnowGain = g;
     } else if (key === 'clockTick' && !this.clockTickGain) {
-      // Very faint, warm distant mantel clock ticking continuously in the background (daveincamas #27086)
+      // Soft, cozy audible distant mantel clock ticking continuously in the background (daveincamas #27086)
       const src = this.ctx.createBufferSource();
       src.buffer = buffer;
       src.loop = true;
       const lp = this.ctx.createBiquadFilter();
       lp.type = 'lowpass';
-      lp.frequency.value = 2600;
+      lp.frequency.value = 4600;
       const g = this.ctx.createGain();
       g.gain.setValueAtTime(0.0001, now);
-      g.gain.linearRampToValueAtTime(0.068, now + 1.4);
+      g.gain.linearRampToValueAtTime(0.24, now + 1.2);
       src.connect(lp);
       lp.connect(g);
       g.connect(this.masterGain);
