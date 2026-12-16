@@ -3965,8 +3965,9 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
       target: new THREE.Vector3(3.15, consoleTopY + 0.24, -3.32),
     },
     tv: {
-      pos: new THREE.Vector3(1.82, consoleTopY + 0.34, -2.18),
-      target: new THREE.Vector3(2.18, consoleTopY + 0.28, -3.3),
+      // Centered straight-on close-up of the vintage CRT TV & physical dials (no sidebar!)
+      pos: new THREE.Vector3(2.22, consoleTopY + 0.27, -2.30),
+      target: new THREE.Vector3(2.09, consoleTopY + 0.25, -3.34),
     },
     cassette: {
       pos: new THREE.Vector3(0.06, deskSurfaceY + 0.44, 0.36),

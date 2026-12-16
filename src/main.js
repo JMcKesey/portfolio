@@ -721,7 +721,6 @@ function selectTvChannel(idx) {
     });
   }
   audio.playTvKnobClick(true);
-  if (activeStation === 'tv') renderTvPanel();
 }
 
 function toggleTvVolumeDial() {
@@ -739,7 +738,6 @@ function toggleTvVolumeDial() {
   } else if (!unmuted && audio.enabled) {
     scPlayer.play();
   }
-  if (activeStation === 'tv') renderTvPanel();
 }
 
 function toggleTvPowerButton() {
@@ -751,7 +749,6 @@ function toggleTvPowerButton() {
   if (!isOn && !crtTv.muted && audio.enabled) {
     scPlayer.play();
   }
-  if (activeStation === 'tv') renderTvPanel();
 }
 
 function renderCassettePanel() {
@@ -1026,6 +1023,22 @@ function setStation(stationId, { silent = false } = {}) {
     inspectorPanel.setAttribute('aria-hidden', 'true');
     overviewHint.hidden = true;
     btnBack.hidden = false;
+    cabin.setSelectedDevice(-1);
+    cabin.setSelectedMapNode(null);
+    if (!silent) audio.playFocusChime('about');
+    return;
+  }
+
+  if (stationId === 'tv') {
+    // Full-screen CRT TV view — no sidebar; user controls channel, volume & power directly on the TV dials!
+    inspectorPanel.classList.remove('is-open');
+    inspectorPanel.setAttribute('aria-hidden', 'true');
+    overviewHint.hidden = true;
+    btnBack.hidden = false;
+    tooltipEl.classList.remove('is-visible');
+    currentHoverMeta = null;
+    cabin.setHoveredId(null);
+    canvas.style.cursor = 'default';
     cabin.setSelectedDevice(-1);
     cabin.setSelectedMapNode(null);
     if (!silent) audio.playFocusChime('about');
@@ -1475,7 +1488,7 @@ canvas.addEventListener('pointerup', (e) => {
   raycaster.setFromCamera(pointerNdc, camera);
   const hits = raycaster.intersectObjects(cabin.interactiveTargets, true);
   if (!hits.length) {
-    if (activeStation === 'projects' || activeStation === 'work') {
+    if (activeStation === 'projects' || activeStation === 'work' || activeStation === 'tv') {
       setStation('overview');
     } else if (activeStation === 'bookshelf') {
       if (cabin.getInspectedBook()) selectBookshelfBook(null);
@@ -1486,7 +1499,7 @@ canvas.addEventListener('pointerup', (e) => {
 
   const meta = findInteractiveMeta(hits[0].object);
   if (!meta) {
-    if (activeStation === 'projects' || activeStation === 'work') {
+    if (activeStation === 'projects' || activeStation === 'work' || activeStation === 'tv') {
       setStation('overview');
     } else if (activeStation === 'bookshelf') {
       if (cabin.getInspectedBook()) selectBookshelfBook(null);
@@ -1512,6 +1525,7 @@ canvas.addEventListener('pointerup', (e) => {
   if (meta.actionType === 'station') {
     if (meta.station === 'window' && activeStation === 'window') return;
     if (meta.station === 'work' && activeStation === 'work') return;
+    if (meta.station === 'tv' && activeStation === 'tv') return;
     if (meta.station === 'bookshelf' && activeStation === 'bookshelf') {
       if (cabin.getInspectedBook()) selectBookshelfBook(null);
       return;
@@ -1710,6 +1724,18 @@ function animate() {
         hitMeta = { ...hitMeta, label: `${heldBook.shortTitle.toUpperCase()} · PUT BACK ON SHELF` };
       }
     }
+    if (hitMeta && hitMeta.actionType === 'tv-volume-knob') {
+      hitMeta = {
+        ...hitMeta,
+        label: crtTv.muted ? 'VOLUME DIAL · TURN TV AUDIO ON' : 'VOLUME DIAL · MUTE TV AUDIO',
+      };
+    } else if (hitMeta && hitMeta.actionType === 'tv-power-btn') {
+      hitMeta = {
+        ...hitMeta,
+        label: crtTv.poweredOn ? 'TV POWER · TURN OFF' : 'TV POWER · TURN ON',
+      };
+    }
+
     if (hitMeta && activeStation === 'work') {
       const heldWorkId = cabin.getInspectedWorkPaper();
       if (heldWorkId) {
