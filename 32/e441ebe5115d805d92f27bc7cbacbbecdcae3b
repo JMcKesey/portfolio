@@ -1,0 +1,61 @@
+README.md
+  s_31758dc43a4bd1::t_28929c1b17f1d4 20-22,40-46
+  s_31758dc43a4bd1::t_8e41d94f44a505 31,36
+  s_31758dc43a4bd1::t_93c0020b2a951a 37
+package.json
+  s_31758dc43a4bd1::t_a0c6e7f3801ea2 14-15
+  s_31758dc43a4bd1::t_4a3a05d56f5028 13
+index.html
+  s_31758dc43a4bd1::t_07133c1a624856 7
+  s_31758dc43a4bd1::t_a0c6e7f3801ea2 6,8-23
+src/room.js
+  s_31758dc43a4bd1::t_2e9bbbb84fef4d 27-29,80-81,86,114
+  s_31758dc43a4bd1::t_ad9854de5d8786 2-6,10-14,16-25,30-40,42-47,49-79,83,85,89-103,105,107-113,115-143,145-158
+  s_31758dc43a4bd1::t_f92ff4a5be4cf6 1
+  s_31758dc43a4bd1::t_e7b197130d05fc 8,15,41,48,82,84,87-88,104,106
+  s_31758dc43a4bd1::t_a867fe4745290c 7,9,26,144
+src/main.js
+  s_31758dc43a4bd1::t_ad9854de5d8786 68-69,71
+  s_31758dc43a4bd1::t_e7b197130d05fc 70
+  s_31758dc43a4bd1::t_1c4ad51eb77815 753-754
+vite.config.js
+  s_31758dc43a4bd1::t_ad9854de5d8786 9-12,14-16,18-19,37-38
+  s_31758dc43a4bd1::t_2e9bbbb84fef4d 17,58
+  s_31758dc43a4bd1::t_e7b197130d05fc 39-41
+src/entry.js
+  s_31758dc43a4bd1::t_1c4ad51eb77815 25-29
+  s_31758dc43a4bd1::t_2e9bbbb84fef4d 84,86-87
+  s_31758dc43a4bd1::t_e7b197130d05fc 85
+scripts/bake-room.mjs
+  s_31758dc43a4bd1::t_e7b197130d05fc 41-43,49,110-112,130-132,137,147,149,155,174
+  s_31758dc43a4bd1::t_2e9bbbb84fef4d 30,52,74,89,99,102,104-109,113-115,126,134
+  s_31758dc43a4bd1::t_2a8dd0502fc631 1-29,31-40,44-48,50-51,53-73,75-88,90-98,100-101,103,116-125,127-129,133,135-136,138-146,148,150-154,156-173,175-178
+src/portfolio-data.js
+  s_31758dc43a4bd1::t_1c4ad51eb77815 7-8
+src/about-postcard.js
+  s_31758dc43a4bd1::t_453b9029c4cf4c 551-556,558,579
+  s_31758dc43a4bd1::t_1c4ad51eb77815 226,367
+src/style.css
+  s_31758dc43a4bd1::t_1c4ad51eb77815 876-879
+scripts/measure-first-frame.mjs
+  s_31758dc43a4bd1::t_342ef3e0f8537d 1-79
+scripts/test-performance.mjs
+  s_31758dc43a4bd1::t_e7b197130d05fc 29,114-116
+  s_31758dc43a4bd1::t_5d86d423611d5c 117-121
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "32e441ebe5115d805d92f27bc7cbacbbecdcae3b",
+  "prompts": {},
+  "sessions": {
+    "s_31758dc43a4bd1": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27fcd-4afb-7112-b5cc-87ebb812f66c",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Jonathan Mckesey <jonathanmckesey@gmail.com>"
+    }
+  }
+}
