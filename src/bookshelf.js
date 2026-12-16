@@ -772,12 +772,11 @@ export function populateCuratedBookshelf({
       const restPos = tmpLocalPos.set(entry.restPos.x, entry.restPos.y, restPullZ);
 
       if (entry.inspectLerp > 0.002) {
-        // Hold book squarely in front of the camera, scaled comfortably to its height & shifted left of the drawer!
-        const holdDist = entry.spec.shelf === 4 ? 0.45 : 0.52;
+        // Hold book squarely dead-center in front of the camera (no sidebar!)
+        const holdDist = entry.spec.shelf === 4 ? 0.44 : 0.52;
         tmpGoalWorldPos
           .copy(tmpCamWorldPos)
           .addScaledVector(tmpCamDir, holdDist)
-          .addScaledVector(tmpCamRight, -0.1)
           .addScaledVector(tmpCamUp, -entry.spec.height * 0.5);
 
         const inspectLocalPos = tmpGoalWorldPos.clone().applyMatrix4(tmpInvParentMat);

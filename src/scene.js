@@ -3975,9 +3975,9 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
       target: new THREE.Vector3(-4.71, 2.12, -1.4),
     },
     bookshelf: {
-      // Crisp eye-level library close-up framing Shelves 4 & 5 cleanly on the left 70% clear of the drawer
-      pos: new THREE.Vector3(0.34, 1.66, 1.98).applyMatrix4(shelfAnchor.matrixWorld),
-      target: new THREE.Vector3(0.3, 1.62, 0.08).applyMatrix4(shelfAnchor.matrixWorld),
+      // Centered full-screen eye-level library close-up framing all curated shelves (no sidebar!)
+      pos: new THREE.Vector3(0.0, 1.62, 1.94).applyMatrix4(shelfAnchor.matrixWorld),
+      target: new THREE.Vector3(0.0, 1.58, 0.08).applyMatrix4(shelfAnchor.matrixWorld),
     },
   };
 

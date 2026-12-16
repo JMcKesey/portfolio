@@ -836,10 +836,6 @@ function selectBookshelfBook(bookId) {
   if (!cabin) return;
   const held = cabin.pickBook(bookId);
   audio.playPageFlip(held ? 1 : -1);
-  if (activeStation === 'bookshelf') {
-    renderBookshelfPanel();
-    if (held) panelBody.scrollTo({ top: 0, behavior: 'smooth' });
-  }
 }
 
 function renderBookshelfPanel() {
@@ -961,6 +957,22 @@ function setStation(stationId, { silent = false } = {}) {
     return;
   }
 
+  if (stationId === 'bookshelf') {
+    // Full-screen organic bookshelf exploration — no sidebar!
+    inspectorPanel.classList.remove('is-open');
+    inspectorPanel.setAttribute('aria-hidden', 'true');
+    overviewHint.hidden = true;
+    btnBack.hidden = false;
+    tooltipEl.classList.remove('is-visible');
+    currentHoverMeta = null;
+    cabin.setHoveredId(null);
+    canvas.style.cursor = 'default';
+    cabin.setSelectedDevice(-1);
+    cabin.setSelectedMapNode(null);
+    if (!silent) audio.playFocusChime('about');
+    return;
+  }
+
   if (stationId === 'projects') {
     // Full-screen picked-up journal view — no right-hand sidebar!
     inspectorPanel.classList.remove('is-open');
@@ -1038,10 +1050,6 @@ function setStation(stationId, { silent = false } = {}) {
     cabin.setSelectedDevice(-1);
     cabin.setSelectedMapNode(null);
     renderCassettePanel();
-  } else if (stationId === 'bookshelf') {
-    cabin.setSelectedDevice(-1);
-    cabin.setSelectedMapNode(null);
-    renderBookshelfPanel();
   }
 }
 
@@ -1427,13 +1435,23 @@ canvas.addEventListener('pointerup', (e) => {
   raycaster.setFromCamera(pointerNdc, camera);
   const hits = raycaster.intersectObjects(cabin.interactiveTargets, true);
   if (!hits.length) {
-    if (activeStation === 'projects') setStation('overview');
+    if (activeStation === 'projects') {
+      setStation('overview');
+    } else if (activeStation === 'bookshelf') {
+      if (cabin.getInspectedBook()) selectBookshelfBook(null);
+      else setStation('overview');
+    }
     return;
   }
 
   const meta = findInteractiveMeta(hits[0].object);
   if (!meta) {
-    if (activeStation === 'projects') setStation('overview');
+    if (activeStation === 'projects') {
+      setStation('overview');
+    } else if (activeStation === 'bookshelf') {
+      if (cabin.getInspectedBook()) selectBookshelfBook(null);
+      else setStation('overview');
+    }
     return;
   }
 
