@@ -55,7 +55,8 @@ await sharp('src/wall-photo.webp').resize(320).webp({ quality: 86 }).toFile('gen
 // Inline only the glyphs used for the navigation and cabin controls.
 const face = await readFile('node_modules/@fontsource/calistoga/files/calistoga-latin-400-normal.woff2');
 const hudText = (await readFile('index.html', 'utf8')).replace(/<[^>]*>/g, ' ');
-const glyphs = [...new Set(hudText + ' Sound On Off Back ← → 0123456789 /')].join('');
+// Hover labels come from scene objects and use the full uppercase alphabet.
+const glyphs = [...new Set(hudText + ' Sound On Off Back ← → 0123456789 / ABCDEFGHIJKLMNOPQRSTUVWXYZ ()—-:')].join('');
 await writeFile('generated/navigation.woff2', await subsetFont(face, glyphs, { targetFormat: 'woff2' }));
 
 // Subset the display faces to the lettering on the tapes, mantel and postcard.

@@ -36,9 +36,14 @@ try {
         stats.active--;
       }
     };
+    const cassette = window.cassette = { playing: false, volume: 0 };
+    const Events = { READY: 'ready', PLAY: 'play', FINISH: 'finish', ERROR: 'error' };
     window.SC = { Widget: Object.assign(() => ({
-      bind() {}, play() {}, pause() {}, setVolume() {},
-    }), { Events: {} }) };
+      bind(event, handler) { cassette[event] = handler; },
+      play() { cassette.playing = true; },
+      pause() { cassette.playing = false; },
+      setVolume(value) { cassette.volume = value; },
+    }), { Events }) };
     window.YT = { Player: class {
       constructor(el, options) {
         this.frame = document.createElement('iframe');
@@ -73,6 +78,26 @@ try {
   assert.equal(stats.peak, 1);
   assert(stats.bytes < 28e6);
   assert.equal(await page.locator('.crt-player-mount iframe').count(), 0);
+
+  // Headless tabs can stay visible even with another page in front.
+  async function changeVisibility(hidden, event) {
+    return page.evaluate(({ hidden, event }) => {
+      Object.defineProperty(document, 'hidden', { configurable: true, value: hidden });
+      document.dispatchEvent(new Event('visibilitychange'));
+      if (event) window.cassette[event]();
+      delete document.hidden;
+      return [window.cassette.playing, window.cassette.volume];
+    }, { hidden, event });
+  }
+  assert.deepEqual(await changeVisibility(true, 'ready'), [false, 0]);
+  assert.deepEqual(await changeVisibility(false), [true, 2.5]);
+  assert.deepEqual(await changeVisibility(true), [false, 0]);
+  assert.deepEqual(await changeVisibility(false), [true, 2.5]);
+  await tap('#btn-sound');
+  assert.deepEqual(await changeVisibility(true), [false, 0]);
+  assert.deepEqual(await changeVisibility(false), [false, 0]);
+  await tap('#btn-sound');
+  console.log('Cassette visibility, volume and Sound Off passed');
 
   // Tap the actual 3D spines at their projected centers on the 390 x 844 viewport.
   await tap('#btn-bookshelf');

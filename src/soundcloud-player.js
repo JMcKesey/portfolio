@@ -35,6 +35,9 @@ export class SoundCloudCassettePlayer {
   }
 
   _bootstrap() {
+    // Keep the user's play/pause choice separate from a temporary tab switch.
+    document.addEventListener('visibilitychange', () => this._syncPlayback());
+
     // Mount official SoundCloud player iframe offscreen with autoplay permission
     this.iframe = document.createElement('iframe');
     this.iframe.id = 'sc-cassette-iframe';
@@ -57,14 +60,17 @@ export class SoundCloudCassettePlayer {
       this.widget = window.SC.Widget(this.iframe);
       this.widget.bind(window.SC.Widget.Events.READY, () => {
         this.ready = true;
-        this.widget.setVolume(this.volume);
         if (this.pendingUrl && this.pendingUrl !== this.currentUrl) {
           const url = this.pendingUrl;
           this.pendingUrl = null;
           this.loadTrack(url, this.shouldPlay);
-        } else if (this.shouldPlay) {
-          this.widget.play();
+        } else {
+          this._syncPlayback();
         }
+      });
+      this.widget.bind(window.SC.Widget.Events.PLAY, () => {
+        // A queued play command can reach the iframe after the tab is hidden.
+        if (document.hidden || !this.shouldPlay) this._syncPlayback();
       });
       this.widget.bind(window.SC.Widget.Events.FINISH, () => {
         this.onTrackFinish();
@@ -92,25 +98,26 @@ export class SoundCloudCassettePlayer {
   setVolume(vol0to100) {
     // Halve only the SoundCloud mix. Keep fractional levels so 5% becomes 2.5%.
     this.volume = Math.max(0, Math.min(100, vol0to100)) * 0.5;
-    if (this.ready && this.widget) {
-      this.widget.setVolume(this.volume);
-    }
+    if (this.ready && !document.hidden) this.widget.setVolume(this.volume);
+  }
+
+  _syncPlayback() {
+    if (!this.ready) return;
+    const playing = this.shouldPlay && !document.hidden;
+    this.widget.setVolume(playing ? this.volume : 0);
+    if (playing) this.widget.play();
+    else this.widget.pause();
   }
 
   play() {
     this.shouldPlay = true;
     if (!this.iframe) this._bootstrap();
-    if (this.ready && this.widget) {
-      this.widget.setVolume(this.volume);
-      this.widget.play();
-    }
+    this._syncPlayback();
   }
 
   pause() {
     this.shouldPlay = false;
-    if (this.ready && this.widget) {
-      this.widget.pause();
-    }
+    this._syncPlayback();
   }
 
   loadTrack(trackUrl, autoPlay = true) {
@@ -126,13 +133,13 @@ export class SoundCloudCassettePlayer {
       return;
     }
     if (trackUrl === this.currentUrl) {
-      this.widget.setVolume(this.volume);
-      if (this.shouldPlay) this.widget.play();
+      this._syncPlayback();
       return;
     }
     this.currentUrl = trackUrl;
     this.widget.load(trackUrl, {
-      auto_play: this.shouldPlay,
+      // Decide whether to play when the new track is actually ready.
+      auto_play: false,
       buying: false,
       sharing: false,
       download: false,
@@ -142,12 +149,7 @@ export class SoundCloudCassettePlayer {
       show_reposts: false,
       show_teaser: false,
       visual: false,
-      callback: () => {
-        this.widget.setVolume(this.volume);
-        if (this.shouldPlay) {
-          this.widget.play();
-        }
-      },
+      callback: () => this._syncPlayback(),
     });
   }
 }
