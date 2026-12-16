@@ -1,0 +1,63 @@
+scripts/bake-mobile-audio.mjs
+  s_31758dc43a4bd1::t_21802715059dc9 1-20
+src/bookshelf.js
+  s_31758dc43a4bd1::t_a243507eb81bcc 1,712,905-910,914,929
+src/crt-tv.js
+  s_31758dc43a4bd1::t_a243507eb81bcc 1
+  s_31758dc43a4bd1::t_eaf4f93605d3b2 47
+  s_31758dc43a4bd1::t_54283269388c9d 28,36,111,230-233,484
+src/detective-board.js
+  s_31758dc43a4bd1::t_a243507eb81bcc 1162-1164,1187
+  s_31758dc43a4bd1::t_d748a03f2592c8 786
+src/main.js
+  s_31758dc43a4bd1::t_47c18d3fc25f5e 40,2414-2415,2417
+  s_31758dc43a4bd1::t_a243507eb81bcc 1,68,85-88,166-168,170,173-175,179-180,185-189,211,867-869,1039,1196-1198,1617-1619,1622,1786,2308-2312,2323-2326,2332-2333,2388-2399,2411-2413,2418,2420
+  s_31758dc43a4bd1::t_eaf4f93605d3b2 2416
+  s_31758dc43a4bd1::t_c1337ba464b724 37-39,2532
+src/audio.js
+  s_31758dc43a4bd1::t_fefd094ba6c927 1-27,236-243,251-262,264-267,270-272,274-277,384,421-435,801-808,813,1144
+scripts/test-mobile.mjs
+  s_31758dc43a4bd1::t_26e2c25dec0cdc 96-99,113,130,140
+  s_31758dc43a4bd1::t_fc832d69d14fcf 1-95,100-112,114-129,131-139,141-147
+README.md
+  s_31758dc43a4bd1::t_49d45dcbd2bce7 3,31,37-39
+  s_31758dc43a4bd1::t_a97781fb844d5a 40
+src/about-postcard.js
+  s_31758dc43a4bd1::t_a243507eb81bcc 552,555
+src/scene-stream.js
+  s_31758dc43a4bd1::t_a243507eb81bcc 1,190-192
+src/device.js
+  s_31758dc43a4bd1::t_21802715059dc9 1
+  s_31758dc43a4bd1::t_6d4bb8da4157e0 2-3
+src/scene.js
+  s_31758dc43a4bd1::t_a243507eb81bcc 1,2823,3083-3093,3978-3980,3992,4033,4149-4156,4617,4654-4657,4717-4722,4724-4726,4736,4745-4768,4787-4788
+  s_31758dc43a4bd1::t_edf33bc5171e4d 4843
+src/style.css
+  s_31758dc43a4bd1::t_bae8ec131f0bbd 2098-2102,2141
+  s_31758dc43a4bd1::t_eaf4f93605d3b2 2030,2037,2043,2051,2055,2070,2075,2080,2084,2094-2097,2103-2134,2138,2144
+  s_31758dc43a4bd1::t_babb2392748bf8 62,1227-1229,2025-2029,2031-2036,2038-2042,2044-2050,2052-2054,2056-2069,2071-2074,2076-2079,2081-2083,2085-2093,2135-2137,2139-2140,2142-2143
+index.html
+  s_31758dc43a4bd1::t_78ff2a7b0c3e28 61-62,91-98
+package.json
+  s_31758dc43a4bd1::t_a06ce5496a93cd 13,15
+src/contact-sheet.js
+  s_31758dc43a4bd1::t_6c825710d65415 260-265,276,286
+src/journal-pages.js
+  s_31758dc43a4bd1::t_6a189347815bfd 141,146-147,149,152-153,155
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "bc6bcd0bc0e4ae08b0e7ad30cb192bab4abd86a6",
+  "prompts": {},
+  "sessions": {
+    "s_31758dc43a4bd1": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27fcd-4afb-7112-b5cc-87ebb812f66c",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Jonathan Mckesey <jonathanmckesey@gmail.com>"
+    }
+  }
+}
