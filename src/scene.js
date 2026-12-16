@@ -2238,6 +2238,16 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
       position: [0, 0, 0],
       parent: benchGroup,
     });
+    // Hand-oiled satin cabin timber finish (eliminates harsh glossy moon/window mirror glare on the tabletop!)
+    tableRes.model.traverse((obj) => {
+      if (obj.isMesh && obj.material) {
+        obj.material.roughnessMap = null;
+        obj.material.roughness = 0.82;
+        obj.material.metalness = 0.0;
+        obj.material.envMapIntensity = 0.32;
+        obj.material.needsUpdate = true;
+      }
+    });
     deskSurfaceY = tableRes.scaledSize.y;
     registerInteractive('workbench', tableRes.wrapper, 'WORKBENCH · PROJECTS', 'station', { station: 'projects' });
   }
@@ -2273,9 +2283,16 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
     registerInteractive('desk-lamp', lampWrap, 'DESK LAMP · SWITCH OFF', 'desk-lamp');
   }
 
-  // Real Poly Haven Cassette Player with HINGED FLAP DOOR, EXACT RECESSED BAY & 5 WORKING PIANO-KEY BUTTONS!
-  const deckBayLocalPos = new THREE.Vector3(-0.8, deskSurfaceY + 0.04, 0.27);
+  // Real Poly Haven Cassette Player with HINGED FLAP DOOR, EXACT RECESSED BAY, PICK-UP LIFT & 5 WORKING PIANO-KEY BUTTONS!
+  const deckRestPos = new THREE.Vector3(-0.8, deskSurfaceY, 0.27);
+  const deckPickedPos = new THREE.Vector3(-0.78, deskSurfaceY + 0.13, 0.36);
   const deckBayRotY = 0.24;
+  const deckRestQuat = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, deckBayRotY, 0, 'YXZ'));
+  const deckPickedQuat = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.76, 0.06, 0, 'YXZ'));
+  const deckBayInCasWrapPos = new THREE.Vector3(0, 0.04, 0);
+  let deckWrapRef = null;
+  let cassettePickedGoal = 0;
+  let cassettePickedCurr = 0;
   let deckBayFitScale = 0.72;
   let cassetteFlapHinge = null;
   let flapOpenTimer = 0; // > 0 holds flap open during physical swap
@@ -2439,8 +2456,9 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
 
   if (loadedModels.cassette_player) {
     const casWrap = new THREE.Group();
-    casWrap.position.set(-0.8, deskSurfaceY, 0.27);
-    casWrap.rotation.y = deckBayRotY;
+    casWrap.position.copy(deckRestPos);
+    casWrap.quaternion.copy(deckRestQuat);
+    deckWrapRef = casWrap;
     const casInner = placeNormalizedModel(loadedModels.cassette_player, {
       maxDim: 0.25,
       position: [0, 0, 0],
@@ -2451,7 +2469,7 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
     casInner.wrapper.position.set(0, casInner.scaledSize.z * 0.5, 0);
     benchGroup.add(casWrap);
 
-    // Compute exact world->benchGroup coordinates of the real built-in tape bay, hinge the real flap, & split all 5 piano keys!
+    // Compute exact casWrap-local coordinates of the real built-in tape bay, hinge the real flap, & split all 5 piano keys!
     benchGroup.updateMatrixWorld(true);
     let bodyMesh = null;
     let builtinTapeMesh = null;
@@ -2473,9 +2491,10 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
       const baySizeWorld = new THREE.Vector3();
       bayBoxWorld.getCenter(bayCenterWorld);
       bayBoxWorld.getSize(baySizeWorld);
-      // Convert exact recessed tape bay center into benchGroup local space
-      const invBench = new THREE.Matrix4().copy(benchGroup.matrixWorld).invert();
-      deckBayLocalPos.copy(bayCenterWorld).applyMatrix4(invBench);
+      // Store exact bay center inside casWrap local space so the loaded tape rides flush inside the bay when picked up & tilted!
+      casWrap.updateMatrixWorld(true);
+      const invCas = new THREE.Matrix4().copy(casWrap.matrixWorld).invert();
+      deckBayInCasWrapPos.copy(bayCenterWorld).applyMatrix4(invCas);
       // Fit our cassette shell cleanly inside the real bay dimensions (with tiny clearance margin)
       const bayW = Math.max(baySizeWorld.x, baySizeWorld.z);
       deckBayFitScale = Math.min(0.72, (bayW * 0.94) / 0.154);
@@ -2504,7 +2523,7 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
     casWrap.traverse((obj) => {
       if (btnPivots.has(obj) || btnPivots.has(obj.parent)) return;
       if (obj.isMesh) {
-        obj.userData.interactive = { id: 'cassette-deck', label: 'CASSETTE DECK · MIXER & CATALOG', actionType: 'station', station: 'cassette' };
+        obj.userData.interactive = { id: 'cassette-deck', label: 'CASSETTE PLAYER · PICK UP', actionType: 'station', station: 'cassette' };
       }
     });
     interactiveTargets.push(casWrap);
@@ -2592,22 +2611,29 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
     return { group: g, reels };
   }
 
+  function getLiveDeckBayPose() {
+    const pos = deckWrapRef ? deckWrapRef.position : deckRestPos;
+    const quat = deckWrapRef ? deckWrapRef.quaternion : deckRestQuat;
+    return {
+      pos: deckBayInCasWrapPos.clone().applyQuaternion(quat).add(pos),
+      quat: quat.clone(),
+      scale: deckBayFitScale,
+    };
+  }
+
   function getTapeRestPose(id) {
     if (id === loadedTapeId) {
-      return {
-        pos: deckBayLocalPos.clone(),
-        rotY: deckBayRotY,
-        scale: deckBayFitScale,
-      };
+      return getLiveDeckBayPose();
     }
     const idx = Math.max(0, tapeStackOrder.indexOf(id));
+    const rotY = stackSlotRotY[idx % stackSlotRotY.length];
     return {
       pos: new THREE.Vector3(
         stackBasePos.x + Math.sin(idx * 2.1) * 0.006,
         stackBasePos.y + tapeH / 2 + idx * (tapeH + 0.0012),
         stackBasePos.z + Math.cos(idx * 1.7) * 0.005
       ),
-      rotY: stackSlotRotY[idx % stackSlotRotY.length],
+      quat: new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), rotY),
       scale: 1.0,
     };
   }
@@ -2616,7 +2642,7 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
     const built = buildCassetteMesh(spec, idx);
     const pose = getTapeRestPose(spec.id);
     built.group.position.copy(pose.pos);
-    built.group.rotation.y = pose.rotY;
+    built.group.quaternion.copy(pose.quat);
     built.group.scale.setScalar(pose.scale);
     benchGroup.add(built.group);
 
@@ -2633,6 +2659,10 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
     });
   });
 
+  function setCassettePickedUp(picked) {
+    cassettePickedGoal = picked ? 1 : 0;
+  }
+
   function selectTape(nextId) {
     if (!cassetteTapes.has(nextId)) return false;
     if (nextId === loadedTapeId) return false;
@@ -2646,13 +2676,8 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
     // Pop open the real hinged cassette player door for the entire swap (~0.98s), then snap shut!
     flapOpenTimer = 0.98;
 
-    // Launch realistic 4-stage mechanical choreography:
-    // 1) Flap pops open (0.00-0.16s)
-    // 2) Outgoing tape lifts vertically out of bay & arcs onto TOP of stack (0.14-0.74s)
-    // 3) Incoming tape lifts off stack, arcs over open bay & seats cleanly INSIDE bay (0.34-0.96s)
-    // 4) Flap snaps shut over loaded tape (0.98-1.18s)
+    // Launch realistic 4-stage mechanical choreography (dynamically targeting live bay pose even while picked up!):
     for (const [id, tape] of cassetteTapes.entries()) {
-      const goal = getTapeRestPose(id);
       const isOutgoing = id === prevId;
       const isIncoming = id === nextId;
       tape.anim = {
@@ -2662,11 +2687,8 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
         arcHeight: isOutgoing ? 0.13 : isIncoming ? 0.16 : 0.012,
         tiltZ: isOutgoing ? -0.18 : isIncoming ? 0.2 : 0,
         fromPos: tape.group.position.clone(),
-        toPos: goal.pos,
-        fromRotY: tape.group.rotation.y,
-        toRotY: goal.rotY,
+        fromQuat: tape.group.quaternion.clone(),
         fromScale: tape.group.scale.x,
-        toScale: goal.scale,
       };
     }
     return true;
@@ -3934,6 +3956,13 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
   workReadLight.position.set(1.96, 2.52, -1.65);
   scene.add(workReadLight);
 
+  // Soft warm front-top fill light when picking up the cassette player (gentle enough to avoid tabletop specular glare!)
+  const cassetteReadLight = new THREE.PointLight('#ffe4be', 0, 2.6, 1.4);
+  cassetteReadLight.position.copy(
+    new THREE.Vector3(-0.76, deskSurfaceY + 0.74, 1.25).applyMatrix4(benchGroup.matrixWorld)
+  );
+  scene.add(cassetteReadLight);
+
   // =========================================================================
   // 11. CURATED CAMERA PRESETS (INCLUDING CRT TV & CASSETTE DECK!)
   // =========================================================================
@@ -3970,8 +3999,9 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
       target: new THREE.Vector3(2.09, consoleTopY + 0.25, -3.34),
     },
     cassette: {
-      pos: new THREE.Vector3(0.06, deskSurfaceY + 0.44, 0.36),
-      target: new THREE.Vector3(0.62, deskSurfaceY + 0.06, -0.42),
+      // Side-by-side close-up framing the stack of cassette tapes on the left and the picked-up tilted cassette player center-right (no sidebar!)
+      pos: new THREE.Vector3(-0.87, deskSurfaceY + 0.38, 0.96).applyMatrix4(benchGroup.matrixWorld),
+      target: new THREE.Vector3(-0.88, deskSurfaceY + 0.14, 0.34).applyMatrix4(benchGroup.matrixWorld),
     },
     window: {
       pos: new THREE.Vector3(2.45, 2.26, -2.18),
@@ -4347,6 +4377,16 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
     }
     // (CRT TV YouTube stream + backing updated from main animation loop)
 
+    // 7b. Smoothly lift & tilt the cassette player toward the viewer when picked up (while keeping the tape stack on the left!)
+    cassettePickedCurr += (cassettePickedGoal - cassettePickedCurr) * Math.min(1, safeDt * 6.4);
+    if (Math.abs(cassettePickedGoal - cassettePickedCurr) < 0.001) cassettePickedCurr = cassettePickedGoal;
+    const casEase = cassettePickedCurr * cassettePickedCurr * (3 - 2 * cassettePickedCurr);
+    if (deckWrapRef) {
+      deckWrapRef.position.lerpVectors(deckRestPos, deckPickedPos, casEase);
+      deckWrapRef.quaternion.slerpQuaternions(deckRestQuat, deckPickedQuat, casEase);
+    }
+    cassetteReadLight.intensity = casEase * 0.72;
+
     if (cassetteFlapHinge) {
       if (flapOpenTimer > 0) flapOpenTimer = Math.max(0, flapOpenTimer - safeDt);
       const targetFlapAngle = flapOpenTimer > 0 ? -1.02 : 0; // Opens ~58 deg upward when swapping
@@ -4355,35 +4395,58 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
       cassetteFlapHinge.rotation.x = flapAngleCurrent;
     }
 
+    const tmpSwapTiltQ = new THREE.Quaternion();
+    const Z_AXIS = new THREE.Vector3(0, 0, 1);
+
     for (const [id, tape] of cassetteTapes.entries()) {
+      const rest = getTapeRestPose(id);
       if (tape.anim) {
         const a = tape.anim;
         if (a.delay > 0) {
           a.delay = Math.max(0, a.delay - safeDt);
+          // If this tape is sitting inside the bay waiting for the flap to pop open, ride along with the deck!
+          if (id === loadedTapeId && a.t === 0 && a.fromScale < 0.85) {
+            tape.group.position.copy(rest.pos);
+            tape.group.quaternion.copy(rest.quat);
+            a.fromPos.copy(rest.pos);
+            a.fromQuat.copy(rest.quat);
+          }
         } else {
           a.t = Math.min(1, a.t + safeDt / a.duration);
           // Smooth cubic ease in-out
           const u = a.t < 0.5 ? 4 * a.t * a.t * a.t : 1 - Math.pow(-2 * a.t + 2, 3) / 2;
           const arc = Math.sin(u * Math.PI) * a.arcHeight;
-          tape.group.position.lerpVectors(a.fromPos, a.toPos, u);
+          tape.group.position.lerpVectors(a.fromPos, rest.pos, u);
           tape.group.position.y += arc;
-          tape.group.rotation.y = a.fromRotY + (a.toRotY - a.fromRotY) * u;
-          tape.group.rotation.z = Math.sin(u * Math.PI) * a.tiltZ;
-          const sc = a.fromScale + (a.toScale - a.fromScale) * u;
+          tape.group.quaternion.slerpQuaternions(a.fromQuat, rest.quat, u);
+          if (a.tiltZ !== 0) {
+            tmpSwapTiltQ.setFromAxisAngle(Z_AXIS, Math.sin(u * Math.PI) * a.tiltZ);
+            tape.group.quaternion.multiply(tmpSwapTiltQ);
+          }
+          const sc = a.fromScale + (rest.scale - a.fromScale) * u;
           tape.group.scale.setScalar(sc);
           if (a.t >= 1) {
-            tape.group.rotation.z = 0;
+            tape.group.position.copy(rest.pos);
+            tape.group.quaternion.copy(rest.quat);
+            tape.group.scale.setScalar(rest.scale);
             tape.anim = null;
           }
         }
+      } else if (id === loadedTapeId) {
+        // Lock loaded cassette flush inside the recessed bay as the cassette player lifts & tilts!
+        tape.group.position.copy(rest.pos);
+        tape.group.quaternion.copy(rest.quat);
+        tape.group.scale.setScalar(rest.scale);
       } else {
-        // Gentle hover lift on stacked tapes (and spinning reels on the loaded tape!)
-        const rest = getTapeRestPose(id);
-        const isHovered = hoveredId === `tape-${id}` && id !== loadedTapeId;
+        // Gentle hover lift on stacked tapes sitting on the table to the left!
+        const isHovered = hoveredId === `tape-${id}`;
         const targetY = rest.pos.y + (isHovered ? 0.012 : 0);
         const targetZ = rest.pos.z + (isHovered ? 0.018 : 0);
+        tape.group.position.x += (rest.pos.x - tape.group.position.x) * Math.min(1, safeDt * 12);
         tape.group.position.y += (targetY - tape.group.position.y) * Math.min(1, safeDt * 10);
         tape.group.position.z += (targetZ - tape.group.position.z) * Math.min(1, safeDt * 10);
+        tape.group.quaternion.slerp(rest.quat, Math.min(1, safeDt * 12));
+        tape.group.scale.setScalar(rest.scale);
       }
 
       if (id === loadedTapeId && !tape.anim) {
@@ -4606,6 +4669,7 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
     selectTape,
     cycleNextTape,
     cyclePrevTape,
+    setCassettePickedUp,
     setCassetteTransport,
     getLoadedTapeId: () => loadedTapeId,
   };

@@ -27,6 +27,10 @@ const btnLantern = document.getElementById('btn-lantern');
 const lanternLabel = document.getElementById('lantern-label');
 const btnSound = document.getElementById('btn-sound');
 const soundLabel = document.getElementById('sound-label');
+const btnMixer = document.getElementById('btn-mixer');
+const mixerPopover = document.getElementById('mixer-popover');
+const btnCloseMixer = document.getElementById('btn-close-mixer');
+const mixerPopoverBody = document.getElementById('mixer-popover-body');
 const tooltipEl = document.getElementById('hover-tooltip');
 const toastEl = document.getElementById('cabin-toast');
 const inspectorPanel = document.getElementById('inspector-panel');
@@ -250,7 +254,7 @@ const scPlayer = new SoundCloudCassettePlayer(PORTFOLIO_DATA.cassettes[0].url, (
     cabin.setCassetteTransport({ playing: true, paused: false, pulseButton: 'next' });
     scPlayer.loadTrack(track.url, true);
     showToast(`Auto-swapped tape: ${track.title} — ${track.artist}`);
-    if (activeStation === 'cassette') renderCassettePanel();
+    if (mixerOpen) renderMixerPopover();
   }
 });
 
@@ -751,23 +755,11 @@ function toggleTvPowerButton() {
   }
 }
 
-function renderCassettePanel() {
-  panelKicker.textContent = '4-Layer Soundscape · Tape Deck';
-  panelTitle.textContent = 'Cabin Cassette Catalog';
+let mixerOpen = false;
 
+function renderMixerPopover() {
+  if (!mixerPopoverBody) return;
   const activeTrack = getTapeById(currentTapeId);
-  const tapeButtons = PORTFOLIO_DATA.cassettes
-    .map((track) => {
-      const sel = track.id === currentTapeId;
-      return `
-      <button type="button" class="tape-track-btn ${sel ? 'is-selected' : ''}" data-tape="${esc(track.id)}" style="--accent:${esc(track.accent)}">
-        <span class="tape-track-title">${esc(track.sharpieTitle)}</span>
-        <span class="tape-track-artist">${esc(track.artist)}</span>
-      </button>
-    `;
-    })
-    .join('');
-
   const makeSlider = (key, label) => `
     <div class="mixer-row">
       <div class="mixer-head">
@@ -778,43 +770,21 @@ function renderCassettePanel() {
     </div>
   `;
 
-  panelBody.innerHTML = `
-    <div class="now-playing-bar">
-      <div>
-        <div class="section-label">${cassettePlaying ? 'Playing in Deck' : cassettePaused ? 'Paused in Deck' : 'Loaded in Deck'}</div>
-        <div class="now-playing-title">${esc(activeTrack.title)}</div>
-        <div class="now-playing-artist">${esc(activeTrack.artist)}</div>
-      </div>
-      <a class="entry-link" href="${esc(activeTrack.url)}" target="_blank" rel="noopener noreferrer">SoundCloud ↗</a>
-    </div>
-    <div class="cassette-transport-row">
-      <button type="button" class="cas-key-btn" data-cas-btn="prev" title="Previous song (◄◄ Rewind)">◄◄ Prev</button>
-      <button type="button" class="cas-key-btn ${cassettePlaying ? 'is-latched' : ''}" data-cas-btn="play" title="Play (►)">► Play</button>
-      <button type="button" class="cas-key-btn ${cassettePaused ? 'is-latched' : ''}" data-cas-btn="pause" title="Pause (❚❚)">❚❚ Pause</button>
-      <button type="button" class="cas-key-btn" data-cas-btn="next" title="Next song (►► F/Fwd)">Next ►►</button>
-    </div>
-    <div class="section-label">Click a tape or press the 3D deck buttons</div>
-    <div class="tape-catalog-grid">${tapeButtons}</div>
-    <div class="section-label">4-Layer Ambient Mixer</div>
+  mixerPopoverBody.innerHTML = `
     ${makeSlider('fire', '1 · Crackling Fireplace')}
     ${makeSlider('wind', '2 · Alpine Forest Wind')}
     ${makeSlider('snow', '3 · Snow Sleet & Night Owl')}
     ${makeSlider('music', '4 · Cassette Music Deck')}
+    <div class="mixer-now-playing">
+      <div class="mixer-now-meta">
+        <div class="mixer-now-kicker">${cassettePlaying ? 'Playing in Deck' : cassettePaused ? 'Paused in Deck' : 'Loaded in Deck'}</div>
+        <div class="mixer-now-title">${esc(activeTrack.title)} — ${esc(activeTrack.artist)}</div>
+      </div>
+      <a class="mixer-now-link" href="${esc(activeTrack.url)}" target="_blank" rel="noopener noreferrer">SC ↗</a>
+    </div>
   `;
 
-  panelBody.querySelectorAll('[data-cas-btn]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      handleCassetteButton(btn.getAttribute('data-cas-btn'));
-    });
-  });
-
-  panelBody.querySelectorAll('[data-tape]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      switchCassetteTape(btn.getAttribute('data-tape'));
-    });
-  });
-
-  panelBody.querySelectorAll('[data-layer]').forEach((input) => {
+  mixerPopoverBody.querySelectorAll('[data-layer]').forEach((input) => {
     input.addEventListener('input', () => {
       if (!audio.enabled) enableSoundUI();
       const key = input.getAttribute('data-layer');
@@ -827,6 +797,20 @@ function renderCassettePanel() {
       if (valEl) valEl.textContent = `${Math.round(v * 100)}%`;
     });
   });
+}
+
+function setMixerOpen(open) {
+  mixerOpen = Boolean(open);
+  if (mixerPopover) mixerPopover.hidden = !mixerOpen;
+  if (btnMixer) {
+    btnMixer.classList.toggle('is-active', mixerOpen);
+    btnMixer.setAttribute('aria-expanded', String(mixerOpen));
+  }
+  if (mixerOpen) renderMixerPopover();
+}
+
+function renderCassettePanel() {
+  if (mixerOpen) renderMixerPopover();
 }
 
 function selectBookshelfBook(bookId) {
@@ -944,6 +928,9 @@ function setStation(stationId, { silent = false } = {}) {
   cabin.setJournalOpen(openingJournal);
   if (openingJournal && !silent) audio.playPageFlip(1);
 
+  // Pick up & tilt the physical cassette player toward the viewer when entering Cassette view, and set it back down when leaving!
+  cabin.setCassettePickedUp(stationId === 'cassette');
+
   // Return any inspected book or work paper smoothly back when leaving their station
   if (stationId !== 'bookshelf' && cabin.getInspectedBook()) {
     cabin.pickBook(null);
@@ -1023,6 +1010,22 @@ function setStation(stationId, { silent = false } = {}) {
     inspectorPanel.setAttribute('aria-hidden', 'true');
     overviewHint.hidden = true;
     btnBack.hidden = false;
+    cabin.setSelectedDevice(-1);
+    cabin.setSelectedMapNode(null);
+    if (!silent) audio.playFocusChime('about');
+    return;
+  }
+
+  if (stationId === 'cassette') {
+    // Full-screen picked-up cassette player with the tape stack visible on the left — no sidebar!
+    inspectorPanel.classList.remove('is-open');
+    inspectorPanel.setAttribute('aria-hidden', 'true');
+    overviewHint.hidden = true;
+    btnBack.hidden = false;
+    tooltipEl.classList.remove('is-visible');
+    currentHoverMeta = null;
+    cabin.setHoveredId(null);
+    canvas.style.cursor = 'default';
     cabin.setSelectedDevice(-1);
     cabin.setSelectedMapNode(null);
     if (!silent) audio.playFocusChime('about');
@@ -1179,7 +1182,7 @@ function handleCassetteButton(btn) {
     scPlayer.loadTrack(track.url, true);
     showToast(`◄◄ Previous: ${track.title} — ${track.artist}`);
   }
-  if (activeStation === 'cassette') renderCassettePanel();
+  if (mixerOpen) renderMixerPopover();
 }
 
 function switchCassetteTape(tapeId) {
@@ -1199,7 +1202,7 @@ function switchCassetteTape(tapeId) {
   } else {
     audio.playDeviceSelect();
   }
-  if (activeStation === 'cassette') renderCassettePanel();
+  if (mixerOpen) renderMixerPopover();
 }
 
 function toggleSound() {
@@ -1221,7 +1224,7 @@ function toggleSound() {
     scPlayer.pause();
     showToast('Audio Muted');
   }
-  if (activeStation === 'cassette') renderCassettePanel();
+  if (mixerOpen) renderMixerPopover();
 }
 
 function tossFirewoodLog() {
@@ -1304,6 +1307,16 @@ btnJournalPrevPill?.addEventListener('click', () => flipJournalTo(selectedDevice
 btnJournalNextPill?.addEventListener('click', () => flipJournalTo(selectedDeviceIndex + 1));
 btnLantern.addEventListener('click', toggleLamps);
 btnSound.addEventListener('click', toggleSound);
+btnMixer?.addEventListener('click', (e) => {
+  e.stopPropagation();
+  setMixerOpen(!mixerOpen);
+});
+btnCloseMixer?.addEventListener('click', () => setMixerOpen(false));
+document.addEventListener('pointerdown', (e) => {
+  if (!mixerOpen) return;
+  if (mixerPopover?.contains(e.target) || btnMixer?.contains(e.target)) return;
+  setMixerOpen(false);
+});
 
 window.addEventListener('keydown', (e) => {
   if (e.metaKey || e.ctrlKey || e.altKey) return;
@@ -1338,7 +1351,9 @@ window.addEventListener('keydown', (e) => {
   }
 
   if (key === 'escape') {
-    if (activeStation === 'bookshelf' && cabin?.getInspectedBook()) {
+    if (mixerOpen) {
+      setMixerOpen(false);
+    } else if (activeStation === 'bookshelf' && cabin?.getInspectedBook()) {
       selectBookshelfBook(null);
     } else if (activeStation === 'work' && cabin?.getInspectedWorkPaper()) {
       toggleInspectWorkPaper(null);
@@ -1488,7 +1503,7 @@ canvas.addEventListener('pointerup', (e) => {
   raycaster.setFromCamera(pointerNdc, camera);
   const hits = raycaster.intersectObjects(cabin.interactiveTargets, true);
   if (!hits.length) {
-    if (activeStation === 'projects' || activeStation === 'work' || activeStation === 'tv') {
+    if (activeStation === 'projects' || activeStation === 'work' || activeStation === 'tv' || activeStation === 'cassette') {
       setStation('overview');
     } else if (activeStation === 'bookshelf') {
       if (cabin.getInspectedBook()) selectBookshelfBook(null);
@@ -1499,13 +1514,26 @@ canvas.addEventListener('pointerup', (e) => {
 
   const meta = findInteractiveMeta(hits[0].object);
   if (!meta) {
-    if (activeStation === 'projects' || activeStation === 'work' || activeStation === 'tv') {
+    if (activeStation === 'projects' || activeStation === 'work' || activeStation === 'tv' || activeStation === 'cassette') {
       setStation('overview');
     } else if (activeStation === 'bookshelf') {
       if (cabin.getInspectedBook()) selectBookshelfBook(null);
       else setStation('overview');
     }
     return;
+  }
+
+  // While holding the picked-up cassette player, clicking anywhere outside the player, its buttons, or the cassette stack sets it back down!
+  if (activeStation === 'cassette') {
+    const isOnCassette =
+      meta.actionType === 'cassette-btn' ||
+      meta.actionType === 'cassette-tape' ||
+      meta.id === 'cassette-deck';
+    if (!isOnCassette) {
+      setStation('overview');
+      return;
+    }
+    if (meta.id === 'cassette-deck') return;
   }
 
   // While the journal is picked up & open in 3 Projects, clicking anywhere outside the book itself returns to the cabin!
@@ -1672,8 +1700,8 @@ function animate() {
     desiredPos.y += pointerSmooth.y * 0.09;
     desiredTarget.z += pointerSmooth.x * 0.18;
     desiredTarget.y += pointerSmooth.y * 0.12;
-  } else if (activeStation === 'projects') {
-    // Super subtle parallax so the picked-up journal text stays crisp and easy to read
+  } else if (activeStation === 'projects' || activeStation === 'cassette') {
+    // Super subtle parallax so picked-up journal text & cassette deck piano-key buttons stay rock-steady
     desiredPos.x += pointerSmooth.x * 0.014;
     desiredPos.y += pointerSmooth.y * 0.01;
   } else if (activeStation === 'work' && (cabin?.isBoardDragging() || cabin?.getInspectedWorkPaper())) {
@@ -1708,6 +1736,7 @@ function animate() {
         (hitMeta.id === 'wall-photo' && activeStation === 'photo') ||
         (hitMeta.id === 'cabin-bookshelf' && activeStation === 'bookshelf') ||
         (hitMeta.id === 'work-board' && activeStation === 'work') ||
+        (hitMeta.id === 'cassette-deck' && activeStation === 'cassette') ||
         ((hitMeta.id === 'journal-blotter' || hitMeta.id === 'journal-cover') && activeStation === 'projects'))
     ) {
       hitMeta = null;
