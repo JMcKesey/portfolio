@@ -29,6 +29,8 @@ export class CabinAudio {
       shortwaveStatic: null,
       fireplace: null,
       winterWind: null,
+      snowSleet: null,
+      nightOwl: null,
       tapeOpen: null,
       pageFlip: null,
     };
@@ -36,6 +38,7 @@ export class CabinAudio {
     this.windSynthGain = null;
     this.realFireGain = null;
     this.realWindGain = null;
+    this.realSnowGain = null;
 
     // Live interactive shortwave receiver bus (active in 4 Contact)
     this.radioFocused = false;
@@ -203,6 +206,8 @@ export class CabinAudio {
       ['shortwaveStatic', './assets/audio/shortwave_static.mp3'],
       ['fireplace', './assets/audio/fireplace_loop.mp3'],
       ['winterWind', './assets/audio/winter_wind.mp3'],
+      ['snowSleet', './assets/audio/snow_sleet.mp3'],
+      ['nightOwl', './assets/audio/night_owl.mp3'],
       ['tapeOpen', './assets/audio/tape_open.mp3'],
       ['pageFlip', './assets/audio/page_flip.mp3'],
     ];
@@ -248,14 +253,25 @@ export class CabinAudio {
       src.loop = true;
       const g = this.ctx.createGain();
       g.gain.setValueAtTime(0.0001, now);
-      g.gain.linearRampToValueAtTime(0.68, now + 1.2);
+      g.gain.linearRampToValueAtTime(0.62, now + 1.2);
       src.connect(g);
       g.connect(this.layers.wind.gain);
       src.start(now);
       this.realWindGain = g;
       if (this.windSynthGain) {
-        this.windSynthGain.gain.setTargetAtTime(0.1, now, 0.5);
+        this.windSynthGain.gain.setTargetAtTime(0.06, now, 0.5);
       }
+    } else if (key === 'snowSleet' && !this.realSnowGain) {
+      const src = this.ctx.createBufferSource();
+      src.buffer = buffer;
+      src.loop = true;
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.0001, now);
+      g.gain.linearRampToValueAtTime(0.58, now + 1.2);
+      src.connect(g);
+      g.connect(this.layers.snow.gain);
+      src.start(now);
+      this.realSnowGain = g;
     } else if ((key === 'shortwaveStatic' || key === 'shortwaveScan') && !this.radioBedStarted) {
       if (this.buffers.shortwaveStatic && this.buffers.shortwaveScan) {
         this.radioBedStarted = true;
@@ -362,13 +378,13 @@ export class CabinAudio {
     src.start(now);
   }
 
-  // Layer 3a: Soft sleet/snow crystals tapping gently against frosted glass
+  // Layer 3a: Soft sleet/snow crystals fallback when real snow_sleet.mp3 hasn't decoded yet
   _scheduleSnowSleet() {
     if (this.sleetTimer) clearTimeout(this.sleetTimer);
     const baseDelay = this.blizzard ? 70 : 280;
     const delay = baseDelay + Math.random() * (this.blizzard ? 140 : 520);
     this.sleetTimer = setTimeout(() => {
-      if (this._ready() && this.layers.snow.on) {
+      if (this._ready() && this.layers.snow.on && !this.realSnowGain) {
         const now = this.ctx.currentTime;
         const osc = this.ctx.createOscillator();
         const g = this.ctx.createGain();
@@ -386,30 +402,45 @@ export class CabinAudio {
     }, delay);
   }
 
-  // Layer 3b: Very faint distant boreal owl hoot in the snowy pines every ~18-32s
-  _scheduleForestOwl() {
+  // Layer 3b: Real CC0 distant night owl hoot in the snowy pines (first call after ~8-13s, then every ~16-28s)
+  _scheduleForestOwl(first = true) {
     if (this.owlTimer) clearTimeout(this.owlTimer);
-    const delay = 16000 + Math.random() * 18000;
+    const delay = first ? 7500 + Math.random() * 5500 : 16000 + Math.random() * 14000;
     this.owlTimer = setTimeout(() => {
       if (this._ready() && this.layers.snow.on) {
         const now = this.ctx.currentTime;
-        [0, 0.34, 0.56].forEach((offset, idx) => {
-          const osc = this.ctx.createOscillator();
+        if (this.buffers.nightOwl) {
+          const src = this.ctx.createBufferSource();
+          src.buffer = this.buffers.nightOwl;
+          src.playbackRate.value = 0.96 + Math.random() * 0.08;
+          const lp = this.ctx.createBiquadFilter();
+          lp.type = 'lowpass';
+          lp.frequency.value = 2800;
           const g = this.ctx.createGain();
-          osc.type = 'sine';
-          const base = idx === 2 ? 330 : 392;
-          osc.frequency.setValueAtTime(base, now + offset);
-          osc.frequency.exponentialRampToValueAtTime(base * 0.88, now + offset + 0.22);
-          g.gain.setValueAtTime(0.0001, now + offset);
-          g.gain.linearRampToValueAtTime(0.022, now + offset + 0.04);
-          g.gain.exponentialRampToValueAtTime(0.0001, now + offset + 0.28);
-          osc.connect(g);
+          g.gain.setValueAtTime(0.38, now);
+          src.connect(lp);
+          lp.connect(g);
           g.connect(this.layers.snow.gain);
-          osc.start(now + offset);
-          osc.stop(now + offset + 0.3);
-        });
+          src.start(now);
+        } else {
+          [0, 0.34, 0.56].forEach((offset, idx) => {
+            const osc = this.ctx.createOscillator();
+            const g = this.ctx.createGain();
+            osc.type = 'sine';
+            const base = idx === 2 ? 330 : 392;
+            osc.frequency.setValueAtTime(base, now + offset);
+            osc.frequency.exponentialRampToValueAtTime(base * 0.88, now + offset + 0.22);
+            g.gain.setValueAtTime(0.0001, now + offset);
+            g.gain.linearRampToValueAtTime(0.04, now + offset + 0.04);
+            g.gain.exponentialRampToValueAtTime(0.0001, now + offset + 0.28);
+            osc.connect(g);
+            g.connect(this.layers.snow.gain);
+            osc.start(now + offset);
+            osc.stop(now + offset + 0.3);
+          });
+        }
       }
-      this._scheduleForestOwl();
+      this._scheduleForestOwl(false);
     }, delay);
   }
 
