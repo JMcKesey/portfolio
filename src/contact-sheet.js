@@ -257,7 +257,12 @@ export function buildRadioFrequencySheet({
       anchorGroup.getWorldQuaternion(tmpInvQuat).invert();
 
       // Hold the Sharpie frequency sheet cleanly on the LEFT side of the viewport, above #radio-hud and clear of the radio!
-      tmpCamLocalPos.set(-0.205, 0.055, -0.54);
+      const stacked = camera.aspect < 1.1;
+      const viewHeight = 2 * 0.54 / camera.projectionMatrix.elements[5];
+      const fit = stacked ? Math.min(viewHeight * camera.aspect * 0.72 / sheetW, viewHeight * 0.25 / sheetH) : 1;
+      sheetHolder.scale.setScalar(THREE.MathUtils.lerp(1, fit, ease));
+      if (stacked) tmpCamLocalPos.set(0, viewHeight * 0.23, -0.54);
+      else tmpCamLocalPos.set(-0.205, 0.055, -0.54);
       tmpTargetWorldPos.copy(tmpCamLocalPos).applyMatrix4(camera.matrixWorld);
       tmpTargetLocalPos.copy(tmpTargetWorldPos).applyMatrix4(tmpInvMat);
 
@@ -268,7 +273,7 @@ export function buildRadioFrequencySheet({
       // Natural slight inward angle as if held in your left hand while tuning the radio on the right
       const px = (pointerSmooth?.x || 0) * 0.045 * ease;
       const py = -(pointerSmooth?.y || 0) * 0.035 * ease;
-      tmpTiltEuler.set(py, 0.14 + px, -0.025, 'YXZ');
+      tmpTiltEuler.set(py, (stacked ? 0 : 0.14) + px, -0.025, 'YXZ');
       tmpTiltQuat.setFromEuler(tmpTiltEuler);
 
       tmpTargetLocalQuat
@@ -278,6 +283,7 @@ export function buildRadioFrequencySheet({
         .multiply(FLAT_TO_FACING_QUAT);
       sheetHolder.quaternion.slerpQuaternions(tmpIdentityQuat, tmpTargetLocalQuat, ease);
     } else {
+      sheetHolder.scale.setScalar(1);
       sheetHolder.position.set(0, 0, 0);
       sheetHolder.quaternion.identity();
     }

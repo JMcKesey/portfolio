@@ -1,3 +1,4 @@
+import { touchDevice } from './device.js';
 import * as THREE from 'three';
 import { tables, previews, detailStations } from '../generated/scene-layout.json';
 
@@ -186,7 +187,9 @@ export async function createSceneStream() {
     if (!maps.has(file)) {
       const view = new THREE.Texture(defaults[channel] || images[name]);
       view.needsUpdate = true;
-      const level = track([view], detailStations[name], detailAssets[`../generated/detail/${file}.webp`]);
+      // The base PBR maps already cover a phone display. Reserve close-up
+      // detail for the models, artwork and the interactive forest view.
+      const level = track([view], detailStations[name], touchDevice && channel ? null : detailAssets[`../generated/detail/${file}.webp`]);
       maps.set(file, level);
       imageLoader.load(assets[`../generated/${file}.webp`], image => {
         upgrades.push(() => {

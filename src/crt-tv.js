@@ -1,5 +1,5 @@
+import { touchDevice } from './device.js';
 import * as THREE from 'three';
-import { CSS3DObject } from 'three/examples/jsm/renderers/CSS3DRenderer.js';
 import { PORTFOLIO_DATA } from './portfolio-data.js';
 
 let ytApiPromise = null;
@@ -25,20 +25,7 @@ function loadYouTubeIframeApi() {
   return ytApiPromise;
 }
 
-/**
- * Streams real YouTube anime videos directly inside Poly Haven's 3D Television_01 bezel
- * via Three.js CSS3DRenderer + official YouTube YT.Player API, layered under a full
- * analog CRT filter.
- *
- * Zero YouTube UI chrome:
- *  - Official YT.Player hot-swaps channels via `loadVideoById()` with ZERO iframe teardown.
- *  - Instant 0ms opaque CRT static veil covers the tube whenever switching channels, buffering,
- *    or starting — and ONLY fades away 900ms AFTER `YT.PlayerState.PLAYING` is active (well
- *    after YouTube's center play/pause ripple icon has completely vanished).
- *  - 176% vertical overscan clipped by `clip-path: inset(0 round 12% / 15%)` crops out
- *    YouTube's top title bar and bottom "More videos" / logo strip completely outside the bezel.
- *  - Early pre-end loop rewinds 1.0s before the video ends so end-screen cards never trigger.
- */
+/** The iframe and glass effects share one plane projected onto the TV bezel. */
 export class CabinCrtTv {
   constructor({ onClickFocus = () => {}, onHoverChange = () => {} } = {}) {
     this.channels = PORTFOLIO_DATA.crtChannels;
@@ -46,7 +33,7 @@ export class CabinCrtTv {
     this.muted = true;
     this.poweredOn = true;
     this.focused = false;
-    this.visibleAlpha = 1;
+    this.visibleAlpha = 0;
     this.player = null;
     this.playerReady = false;
     this.pendingChannelIndex = null;
@@ -57,7 +44,7 @@ export class CabinCrtTv {
     this.onClickFocus = onClickFocus;
     this.onHoverChange = onHoverChange;
 
-    // 480x360 exact 4:3 CRT tube container mounted into Three.js CSS3DScene
+    // Logical size of the 4:3 tube before projection onto the bezel.
     this.width = 480;
     this.height = 360;
 
@@ -121,7 +108,7 @@ export class CabinCrtTv {
       this.onClickFocus();
     });
 
-    this.cssObject = new CSS3DObject(this.rootEl);
+    this.rootEl.hidden = true;
 
     // Subtle animated phosphor glow canvas texture for the WebGL curved glass backing
     this.glowCanvas = document.createElement('canvas');
@@ -240,10 +227,10 @@ export class CabinCrtTv {
   }
 
   _applyOverscanForChannel(ch) {
-    // Generous 176% vertical overscan pushes YouTube's top title bar AND bottom
-    // "More videos" / logo strip completely outside the clipped CRT bezel!
-    const hPct = ch.overscanH || 176;
-    const wPct = ch.overscanW || 235;
+    // Keep the mobile player inside the tube. A 235% iframe wastes video
+    // memory and Safari can composite its edges outside the transformed clip.
+    const hPct = touchDevice ? 100 : ch.overscanH || 176;
+    const wPct = touchDevice ? 100 : ch.overscanW || 235;
     this.mountWrapEl.style.height = `${hPct}%`;
     this.mountWrapEl.style.top = `${-((hPct - 100) / 2)}%`;
     this.mountWrapEl.style.width = `${wPct}%`;
@@ -494,7 +481,7 @@ export class CabinCrtTv {
     if (!changed && Math.abs(clamped - this.visibleAlpha) < 0.015) return;
     this.visibleAlpha = clamped;
     this.rootEl.style.opacity = clamped.toFixed(3);
-    this.cssObject.visible = clamped > 0.02;
+    this.rootEl.hidden = clamped <= 0.02;
     if (changed) this._syncPlayback();
   }
 

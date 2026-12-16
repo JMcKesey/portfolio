@@ -1,3 +1,4 @@
+import { touchDevice } from './device.js';
 import * as THREE from 'three';
 import { batchFixedMeshes } from './batch.js';
 import photoPreviewUrl from '../generated/preview/photo.webp';
@@ -2819,7 +2820,7 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, initialTa
   const journalSpreads = new Array(PORTFOLIO_DATA.projects.length);
   function spread(index) {
     return journalSpreads[index] ??= createJournalSpreadTextures(
-      PORTFOLIO_DATA.projects[index], index, journalSpreads.length, maxAnisotropy
+      PORTFOLIO_DATA.projects[index], index, journalSpreads.length, maxAnisotropy, touchDevice ? 0.625 : 1
     );
   }
   const frontCoverTex = createJournalFrontCoverTexture(maxAnisotropy);
@@ -3079,11 +3080,17 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, initialTa
     turnBackGeo.computeBoundingSphere();
   }
 
-  function releasePageTextures() {
-    for (const pair of journalSpreads) {
-      if (!pair) continue;
-      pair.leftTex.dispose();
-      pair.rightTex.dispose();
+  function releasePageTextures(discard = false) {
+    for (let i = 0; i < journalSpreads.length; i++) {
+      const pair = journalSpreads[i];
+      if (!pair || (discard && journalOpenGoal && i === currentJournalIdx)) continue;
+      for (const tex of [pair.leftTex, pair.rightTex]) {
+        tex.dispose();
+        // Free WebKit's canvas storage immediately after a page is put away.
+        // Context recovery still needs its source pixels.
+        if (discard) tex.image.width = 0;
+      }
+      if (discard) journalSpreads[i] = null;
     }
   }
 
@@ -3968,7 +3975,9 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, initialTa
   const hearthLight = new THREE.PointLight('#ff7c32', 7.4, 13.0, 1.5);
   hearthLight.position.set(-1.12, 0.68, -2.92);
   hearthLight.castShadow = true;
-  hearthLight.shadow.mapSize.set(512, 512);
+  // Each point light allocates six shadow faces.
+  const shadowSize = touchDevice ? 256 : 512;
+  hearthLight.shadow.mapSize.set(shadowSize, shadowSize);
   hearthLight.shadow.bias = -0.0008;
   hearthLight.shadow.normalBias = 0.025;
   scene.add(hearthLight);
@@ -3980,7 +3989,7 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, initialTa
   const lanternLight = new THREE.PointLight('#ffaa4c', 2.9, 8.2, 1.6);
   lanternLight.position.set(-1.38, sideTopY + 0.28, 0.32);
   lanternLight.castShadow = true;
-  lanternLight.shadow.mapSize.set(512, 512);
+  lanternLight.shadow.mapSize.set(shadowSize, shadowSize);
   lanternLight.shadow.bias = -0.0008;
   lanternLight.shadow.normalBias = 0.02;
   scene.add(lanternLight);
@@ -4021,7 +4030,7 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, initialTa
   moonLight.position.set(3.2, 4.1, -7.8);
   moonLight.target.position.set(1.2, 0.35, -0.5);
   moonLight.castShadow = true;
-  moonLight.shadow.mapSize.set(1024, 1024);
+  moonLight.shadow.mapSize.set(2 * shadowSize, 2 * shadowSize);
   moonLight.shadow.camera.near = 1;
   moonLight.shadow.camera.far = 16;
   moonLight.shadow.camera.left = -4.8;
@@ -4136,6 +4145,14 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, initialTa
       // Unobstructed straight-on gallery close-up of the framed digicam photo & brass picture lamp (clear of top nav)
       pos: new THREE.Vector3(-2.18, 2.08, -1.4),
       target: new THREE.Vector3(-4.71, 2.12, -1.4),
+    },
+    bookshelfPortrait: {
+      pos: new THREE.Vector3(-0.36, 1.76, 1.63).applyMatrix4(shelfAnchor.matrixWorld),
+      target: new THREE.Vector3(-0.36, 1.76, 0.08).applyMatrix4(shelfAnchor.matrixWorld),
+    },
+    radioPortrait: {
+      pos: new THREE.Vector3(0.42, consoleTopY + 0.44, 1.06).applyMatrix4(consoleGroup.matrixWorld),
+      target: new THREE.Vector3(0.46, consoleTopY + 0.105, 0.08).applyMatrix4(consoleGroup.matrixWorld),
     },
     bookshelf: {
       // Centered full-screen eye-level library close-up framing all curated shelves (no sidebar!)
@@ -4597,8 +4614,7 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, initialTa
     // stores and GPU mip chains once the hinge finishes, even mid-page-turn.
     if (journalOpenCurr === 0 && !journalOpenGoal && leftPageMat.map !== frontCoverTex) {
       leftPageMat.map = rightPageMat.map = turnFrontMat.map = turnBackMat.map = frontCoverTex;
-      releasePageTextures();
-      journalSpreads.fill(null);
+      releasePageTextures(true);
     }
     bookOpenPivot.rotation.z = -Math.PI * (1 - journalOpenCurr);
     // Smoothly lift the journal up off the blotter and tilt it squarely toward the viewer for crisp reading!
@@ -4635,6 +4651,10 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, initialTa
         turnFrontMesh.visible = false;
         turnBackMesh.visible = false;
         journalFlipAnim = null;
+        if (touchDevice) {
+          turnFrontMat.map = turnBackMat.map = frontCoverTex;
+          releasePageTextures(true);
+        }
       }
     }
 
@@ -4694,23 +4714,26 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, initialTa
   const crtProjection = new THREE.Matrix4();
   const crtBounds = new THREE.Sphere();
 
-  function syncCrtCssObject(targetCrtTv, cam, activeStationId) {
+  const tubeCenter = new THREE.Vector3();
+  const tubeX = new THREE.Vector3();
+  const tubeY = new THREE.Vector3();
+  const oppositeEdge = new THREE.Vector3();
+
+  function syncCrtScreen(targetCrtTv, cam, activeStationId) {
     if (!targetCrtTv) return;
-    if (!crtScreenAnchor) {
+    // Keep the WebGL tube visible without running a second media player
+    // behind the SoundCloud player on touch devices.
+    if (!crtScreenAnchor || (touchDevice && activeStationId !== 'tv')) {
       targetCrtTv.setVisibility(0);
       return;
     }
     crtScreenAnchor.updateWorldMatrix(true, false);
     crtScreenAnchor.matrixWorld.decompose(crtTmpPos, crtTmpQuat, crtTmpScale);
 
-    const obj = targetCrtTv.cssObject;
-    obj.position.copy(crtTmpPos);
-    obj.quaternion.copy(crtTmpQuat);
     const worldW = crtAnchorModelW * crtTmpScale.x;
     const worldH = crtAnchorModelH * crtTmpScale.y;
-    obj.scale.set(worldW / targetCrtTv.width, worldH / targetCrtTv.height, 1);
 
-    // Show CSS3D CRT screen ONLY in views where the TV sits cleanly in-frame & unobstructed (overview, tv, about)
+    // Show the player only in views where the TV sits cleanly in-frame & unobstructed (overview, tv, about)
     crtTmpFwd.set(0, 0, 1).applyQuaternion(crtTmpQuat);
     crtTmpToCam.subVectors(cam.position, crtTmpPos).normalize();
     const facing = crtTmpFwd.dot(crtTmpToCam);
@@ -4719,7 +4742,30 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, initialTa
     const vis = allowedStation ? THREE.MathUtils.smoothstep(facing, 0.56, 0.74) : 0;
     crtBounds.set(crtTmpPos, Math.hypot(worldW, worldH) / 2);
     crtFrustum.setFromProjectionMatrix(crtProjection.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
-    targetCrtTv.setVisibility(vis && crtFrustum.intersectsSphere(crtBounds) ? vis : 0);
+    if (!vis || !crtFrustum.intersectsSphere(crtBounds)) {
+      targetCrtTv.setVisibility(0);
+      return;
+    }
+
+    // Safari can flatten a nested perspective transform on video layers.
+    // Project the center and edge midpoints here, then use only a 2D CSS
+    // transform for the entire clipped player, including the iframe.
+    crtProjection.multiply(crtScreenAnchor.matrixWorld);
+    tubeCenter.set(0, 0, 0).applyMatrix4(crtProjection);
+    tubeX.set(crtAnchorModelW / 2, 0, 0).applyMatrix4(crtProjection);
+    tubeX.sub(oppositeEdge.set(-crtAnchorModelW / 2, 0, 0).applyMatrix4(crtProjection));
+    tubeY.set(0, -crtAnchorModelH / 2, 0).applyMatrix4(crtProjection);
+    tubeY.sub(oppositeEdge.set(0, crtAnchorModelH / 2, 0).applyMatrix4(crtProjection));
+
+    const sx = innerWidth / 2, sy = innerHeight / 2;
+    const a = sx * tubeX.x / targetCrtTv.width;
+    const b = -sy * tubeX.y / targetCrtTv.width;
+    const c = sx * tubeY.x / targetCrtTv.height;
+    const d = -sy * tubeY.y / targetCrtTv.height;
+    const x = sx * (1 + tubeCenter.x - (tubeX.x + tubeY.x) / 2);
+    const y = sy * (1 - tubeCenter.y + (tubeX.y + tubeY.y) / 2);
+    targetCrtTv.rootEl.style.transform = `matrix(${a},${b},${c},${d},${x},${y})`;
+    targetCrtTv.setVisibility(vis);
   }
 
   function setTvKnobState({ channelIndex, muted, poweredOn } = {}) {
@@ -4738,7 +4784,8 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, initialTa
   function updateDetails(dt, cam, pointerSmooth, activeStationId) {
     const nearby = hoveredId === 'wall-photo' ? 'photo'
       : hoveredId === 'cabin-bookshelf' ? 'bookshelf' : null;
-    stream.focus(activeStationId, nearby);
+    const held = activeStationId === 'bookshelf' && bookshelfCtrl?.getInspectedBook();
+    stream.focus(activeStationId, touchDevice && held ? 'cover-' + held.id : nearby);
     updatePaint(activeStationId);
     if (!bookshelfCtrl) return;
     const bookHover = activeStationId === 'bookshelf' ? hoveredId : null;
@@ -4793,7 +4840,7 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, initialTa
     pickBook: (bookId) => (bookshelfCtrl ? bookshelfCtrl.pickBook(bookId) : null),
     getInspectedBook: () => (bookshelfCtrl ? bookshelfCtrl.getInspectedBook() : null),
     getBookshelfCatalog: () => (bookshelfCtrl ? bookshelfCtrl.books : []),
-    syncCrtCssObject,
+    syncCrtScreen,
     setTvKnobState,
     setLampsOn,
     setDeskLampOn,

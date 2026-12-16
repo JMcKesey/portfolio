@@ -59,7 +59,7 @@ body {
   touch-action: none;
 }
 
-/* Three.js CSS3DRenderer plane aligned to the 3D CRT TV bezel */
+/* Projected player aligned to the WebGL TV bezel. */
 .css3d-layer {
   position: fixed;
   inset: 0;
@@ -1224,7 +1224,9 @@ kbd {
    3D VINTAGE CRT TELEVISION — YOUTUBE STREAM + CONVEX BULGING CRT GLASS FILTER
    ========================================================================= */
 .crt-css-frame {
-  position: relative;
+  position: absolute;
+  inset: 0 auto auto 0;
+  transform-origin: 0 0;
   overflow: hidden;
   /* Razor-sharp square border matching Television_01's exact inner bezel cutout edge-to-edge */
   border-radius: 0;
@@ -2019,4 +2021,124 @@ kbd {
   box-shadow:
     inset 0 2px 4px rgba(0, 0, 0, 0.65),
     inset 3px 0 0 #ffc56c;
+}
+
+/* Keep phone controls within the visible area, including after rotation. */
+html, body {
+  overscroll-behavior: none;
+  -webkit-text-size-adjust: 100%;
+}
+@media (max-width: 620px) {
+  .hud-top {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+    padding: max(8px, env(safe-area-inset-top)) 4vw 0;
+  }
+  .hud-nav {
+    width: 100%;
+    max-width: 420px;
+    justify-content: space-between;
+    gap: 0;
+  }
+  .brand-mark, .nav-pill, .audio-link { min-height: 42px; }
+  .brand-name { font-size: clamp(19px, 6vw, 24px); }
+  .nav-pill { font-size: clamp(14px, 4.4vw, 17px); }
+  .nav-pill::after { bottom: 3px; }
+  .hud-bottom {
+    padding: 0 9px;
+    bottom: max(10px, env(safe-area-inset-bottom));
+  }
+  .radio-hud {
+    width: min(100%, 490px);
+    padding: 10px 13px;
+  }
+  .radio-faceplate-top, .radio-sig-right, .radio-sig-status { gap: 6px; }
+  .radio-silk-label { white-space: normal; letter-spacing: 0.06em; }
+  .radio-hud .tuner-lock-badge { font-size: 10px; letter-spacing: 0.04em; }
+  .radio-freq-window { padding: 3px 5px; }
+  .radio-hud .tuner-mhz { font-size: 16px; }
+  .radio-smeter-bezel { width: min(17vw, 82px); }
+  .radio-stream-row { flex-direction: column; gap: 6px; }
+  .radio-stream-text {
+    max-width: 100%;
+    text-align: center;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    font-size: 12px;
+    letter-spacing: 0.02em;
+  }
+  .radio-stream-actions { max-width: 100%; flex-wrap: wrap; justify-content: center; }
+  .radio-stream-actions:empty { display: none; }
+  .radio-open-link { min-height: 31px; padding-inline: 7px; }
+  .radio-hud .tuner-canvas { height: 56px; }
+}
+@media (pointer: coarse) {
+  .hud-audio-corner {
+    right: max(16px, env(safe-area-inset-right));
+    bottom: max(10px, env(safe-area-inset-bottom));
+  }
+  .audio-link { padding: 10px 2px; min-height: 44px; }
+  .keybinds-subtle, .hover-tooltip { display: none; }
+  .crt-video-stage { filter: none; }
+}
+@media (min-width: 480px) and (max-height: 480px) {
+  .hud-top { flex-direction: row; flex-wrap: nowrap; gap: 10px; padding: 4px 12px; }
+  .brand-name { font-size: clamp(15px, 3.3vw, 20px); white-space: nowrap; }
+  .hud-nav { width: auto; gap: clamp(8px, 2vw, 20px); }
+  .nav-pill { font-size: clamp(12px, 2.5vw, 16px); }
+  .hud-bottom { bottom: 5px; }
+  .radio-hud { padding: 5px 15px; }
+  .radio-faceplate-inner { gap: 3px; }
+  .radio-hud .tuner-canvas { height: 38px; }
+  .radio-stream-row { flex-direction: row; min-height: 30px; padding-block: 2px; }
+  .radio-sig-right .radio-smeter-svg { height: 23px; }
+}
+@media (min-width: 480px) and (max-height: 340px) {
+  .radio-faceplate-inner { display: grid; grid-template-columns: 168px 1fr; }
+  .radio-faceplate-top { flex-direction: column; gap: 3px; }
+  .radio-silk-label { display: none; }
+  .radio-smeter-bezel { width: 64px; }
+  .radio-dial-bar { align-self: center; }
+  .radio-stream-row { grid-column: 1 / -1; }
+}
+
+.touch-control { display: none; }
+.touch-device .touch-control:not([hidden]) { display: inline-flex; }
+@media (pointer: coarse), (any-pointer: coarse) {
+  .audio-links-row { gap: 20px; }
+  .audio-link:disabled { opacity: 0.45; }
+  #btn-tv { min-width: 42px; justify-content: center; }
+  #book-picker, #journal-bottom-nav {
+    pointer-events: auto;
+    max-width: 100%;
+    color: var(--text);
+    background: var(--surface-strong);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    font: 16px 'Calistoga', var(--font-serif);
+    min-height: 44px;
+    text-align: center;
+  }
+  #book-picker {
+    appearance: none;
+    max-width: min(320px, 88vw);
+    height: 44px;
+    padding: 6px 26px;
+    text-overflow: ellipsis;
+    background-image: linear-gradient(45deg, transparent 50%, currentColor 50%),
+      linear-gradient(135deg, currentColor 50%, transparent 50%);
+    background-position: right 17px center, right 12px center;
+    background-size: 5px 5px;
+    background-repeat: no-repeat;
+  }
+  #journal-bottom-nav { align-items: center; gap: 5px; }
+  #journal-bottom-nav button { min-width: 44px; font-size: 18px; }
+  #project-link { text-decoration: none; }
+}
+@media (pointer: coarse) and (min-width: 480px) and (max-height: 480px) {
+  #book-picker, #journal-bottom-nav { align-self: flex-end; }
+  #book-picker { max-width: min(44vw, 250px); }
+  #journal-bottom-nav { gap: 0; }
+  #project-link { font-size: 13px; }
 }

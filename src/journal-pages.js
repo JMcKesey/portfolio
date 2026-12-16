@@ -138,19 +138,21 @@ function wrapParagraphs(ctx, rawText, maxWidth) {
  *  - Left page: Project title + Jonathan's personal penciled write-up on college-ruled lines
  *  - Right page: Penciled Stack list + clickable GitHub / YouTube Demo link in the exact same pencil handwriting!
  */
-export function createJournalSpreadTextures(project, idx, total, maxAnisotropy = 8) {
+export function createJournalSpreadTextures(project, idx, total, maxAnisotropy = 8, scale = 1) {
   const w = 1024;
   const h = 1320;
 
   const leftCv = document.createElement('canvas');
-  leftCv.width = w;
-  leftCv.height = h;
+  leftCv.width = w * scale;
+  leftCv.height = h * scale;
   const lctx = leftCv.getContext('2d');
+  lctx.scale(scale, scale);
 
   const rightCv = document.createElement('canvas');
-  rightCv.width = w;
-  rightCv.height = h;
+  rightCv.width = w * scale;
+  rightCv.height = h * scale;
   const rctx = rightCv.getContext('2d');
+  rctx.scale(scale, scale);
 
   const leftTex = new THREE.CanvasTexture(leftCv);
   leftTex.colorSpace = THREE.SRGBColorSpace;

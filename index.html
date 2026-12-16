@@ -58,6 +58,8 @@
       <span class="kb-item"><span class="kb-key">M</span> Sound</span>
     </div>
     <div class="audio-links-row">
+      <button id="btn-bookshelf" class="audio-link touch-control" type="button" disabled>Bookshelf</button>
+      <button id="btn-tv" class="audio-link touch-control" type="button">TV</button>
       <button id="btn-sound" class="audio-link" type="button" title="Toggle cabin soundscape &amp; cassette music (M)">
         <span id="sound-label">Sound Off</span>
       </button>
@@ -86,6 +88,14 @@
 
   <!-- Context-Aware Bottom Bar -->
   <footer class="hud-bottom">
+    <select id="book-picker" class="touch-control" aria-label="Select a book" hidden>
+      <option value="">All books</option>
+    </select>
+    <nav id="journal-bottom-nav" class="touch-control" aria-label="Project journal" hidden>
+      <button type="button" id="btn-journal-prev-pill" class="audio-link" aria-label="Previous project">←</button>
+      <a id="project-link" class="audio-link" target="_blank" rel="noopener noreferrer"></a>
+      <button type="button" id="btn-journal-next-pill" class="audio-link" aria-label="Next project">→</button>
+    </nav>
     <!-- Vintage Military/Ham Shortwave Transceiver Faceplate (4 Contact — Zero Sidebar!) -->
     <div id="radio-hud" class="radio-hud" hidden>
       <span class="radio-screw tl" aria-hidden="true"></span>

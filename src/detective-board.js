@@ -783,6 +783,7 @@ export function buildDetectiveWorkBoard({
       releaseBack() {
         if (backMat.map === paperPBR.map) return;
         backMat.map.dispose();
+        backMat.map.image.width = 0;
         backMat.map = paperPBR.map;
       },
       shadowPlane,
@@ -1158,6 +1159,9 @@ export function buildDetectiveWorkBoard({
             item.cardGroup.getWorldQuaternion(tmpCardInvQuat).invert();
 
             // Place flipped paper dead-center 0.54m in front of camera (fills ~78% viewport height, super crisp!)
+            const width = 2 * 0.54 / camera.projectionMatrix.elements[0];
+            const fit = Math.min(1, 0.88 * width / item.w);
+            item.paperHolder.scale.setScalar(THREE.MathUtils.lerp(1, fit, ease));
             tmpCamFwd.set(0, 0, -1).applyQuaternion(camera.quaternion);
             tmpTargetWorldPos.copy(camera.position).addScaledVector(tmpCamFwd, 0.54);
             tmpTargetLocalPos.copy(tmpTargetWorldPos).applyMatrix4(tmpCardInvMat);
@@ -1180,6 +1184,7 @@ export function buildDetectiveWorkBoard({
               .slerpQuaternions(tmpIdentityQuat, tmpAlignFrontQuat, ease)
               .multiply(tmpFlipYQuat);
           } else {
+            item.paperHolder.scale.setScalar(1);
             item.paperHolder.position.set(0, 0, 0);
             item.paperHolder.quaternion.identity();
           }

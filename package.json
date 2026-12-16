@@ -10,7 +10,9 @@
     "predev": "node scripts/optimize-assets.mjs",
     "bake:lighting": "node scripts/bake-lighting.mjs",
     "bake:photo": "node scripts/bake-photo.mjs",
+    "bake:mobile-audio": "node scripts/bake-mobile-audio.mjs",
     "bake:room": "node scripts/bake-room.mjs",
+    "test:mobile": "node scripts/test-mobile.mjs",
     "test:perf": "node scripts/test-performance.mjs",
     "bench:startup": "node scripts/measure-first-frame.mjs"
   },

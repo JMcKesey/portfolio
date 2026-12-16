@@ -1,3 +1,4 @@
+import { touchDevice } from './device.js';
 import * as THREE from 'three';
 import atlasUrl from '../generated/preview/covers.webp';
 import { covers } from '../generated/scene-layout.json';
@@ -708,7 +709,7 @@ export function populateCuratedBookshelf({
       const tile = covers.indexOf(spec.coverUrl.split('/').pop());
       frontTex.repeat.x = 1 / covers.length;
       frontTex.offset.x = tile / covers.length;
-      detail(frontTex, 'bookshelf', spec.coverUrl, { width: frontTex.repeat.x, left: frontTex.offset.x });
+      detail(frontTex, touchDevice ? 'cover-' + spec.id : 'bookshelf', spec.coverUrl, { width: frontTex.repeat.x, left: frontTex.offset.x });
       const parts = buildCuratedBookMesh(spec, frontTex, maxAnisotropy, sharedMats);
       const { mesh } = parts;
       const bx = cursorX + spec.thickness * 0.5;
@@ -901,10 +902,16 @@ export function populateCuratedBookshelf({
       if (entry.inspectLerp > 0.002) {
         // Hold book squarely dead-center in front of the camera (no sidebar!)
         const holdDist = entry.spec.shelf === 4 ? 0.44 : 0.52;
+        const parentScale = booksRoot.matrixWorld.getMaxScaleOnAxis();
+        const width = 2 * holdDist / camera.projectionMatrix.elements[0];
+        const height = 2 * holdDist / camera.projectionMatrix.elements[5];
+        const fit = Math.min(1, 0.78 * width / (entry.spec.depth * parentScale),
+          0.67 * height / (entry.spec.height * parentScale));
+        entry.mesh.scale.setScalar(THREE.MathUtils.lerp(1, fit, entry.inspectLerp));
         tmpGoalWorldPos
           .copy(tmpCamWorldPos)
           .addScaledVector(tmpCamDir, holdDist)
-          .addScaledVector(tmpCamUp, -entry.spec.height * 0.5);
+          .addScaledVector(tmpCamUp, -entry.spec.height * 0.5 * (fit < 1 ? fit * parentScale : 1));
 
         const inspectLocalPos = tmpGoalWorldPos.clone().applyMatrix4(tmpInvParentMat);
 
@@ -919,6 +926,7 @@ export function populateCuratedBookshelf({
         entry.mesh.position.lerpVectors(restPos, inspectLocalPos, entry.inspectLerp);
         entry.mesh.quaternion.slerpQuaternions(entry.restQuat, tmpLocalQuat, entry.inspectLerp);
       } else {
+        entry.mesh.scale.setScalar(1);
         entry.mesh.position.copy(restPos);
         entry.mesh.quaternion.copy(entry.restQuat);
       }

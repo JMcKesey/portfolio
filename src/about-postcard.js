@@ -549,10 +549,10 @@ export function buildAboutPostcard({
       anchorGroup.getWorldQuaternion(tmpInvQuat).invert();
 
       // Keep the reading distance and light fixed. Fit both halves of the
-      // postcard within 94% of the screen width on narrow displays.
+      // postcard within 88% of the screen width on narrow displays.
       const holdDistance = 0.34;
       const viewWidth = 2 * holdDistance / camera.projectionMatrix.elements[0];
-      const fit = Math.min(1, 0.94 * viewWidth / cardW);
+      const fit = Math.min(1, 0.88 * viewWidth / cardW);
       cardHolder.scale.setScalar(THREE.MathUtils.lerp(1, fit, ease));
       tmpCamFwd.set(0, 0, -1).applyQuaternion(camera.quaternion);
       tmpTargetWorldPos.copy(camera.position).addScaledVector(tmpCamFwd, holdDistance);

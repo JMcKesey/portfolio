@@ -1,3 +1,4 @@
+import { touchDevice } from './device.js';
 import * as THREE from 'three';
 import { optimizeCabinLighting, watchShadowCasters } from './lighting.js';
 import { loadEnvironment } from './environment.js';
@@ -5,7 +6,6 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
-import { CSS3DRenderer } from 'three/examples/jsm/renderers/CSS3DRenderer.js';
 import { PORTFOLIO_DATA } from './portfolio-data.js';
 import { buildCabinScene } from './scene.js';
 import { CabinAudio } from './audio.js';
@@ -34,7 +34,10 @@ const btnBack = document.getElementById('btn-back');
 const journalBottomNav = document.getElementById('journal-bottom-nav');
 const btnJournalPrevPill = document.getElementById('btn-journal-prev-pill');
 const btnJournalNextPill = document.getElementById('btn-journal-next-pill');
-const journalPageIndicator = document.getElementById('journal-page-indicator');
+const projectLink = document.getElementById('project-link');
+const bookPicker = document.getElementById('book-picker');
+const btnShelf = document.getElementById('btn-bookshelf');
+document.documentElement.classList.toggle('touch-device', touchDevice);
 const radioHud = document.getElementById('radio-hud');
 const radioSigLed = document.getElementById('radio-sig-led');
 const radioStreamRow = document.getElementById('radio-stream-row');
@@ -62,7 +65,7 @@ renderer.outputColorSpace = THREE.SRGBColorSpace;
 // Bound the cost of every HDR pass, including on Retina and external 4K displays.
 function renderScale() {
   const pixels = window.innerWidth * window.innerHeight;
-  return Math.min(window.devicePixelRatio || 1, 1.5, Math.sqrt(1_500_000 / pixels));
+  return Math.min(window.devicePixelRatio || 1, 1.5, Math.sqrt((touchDevice ? 720_000 : 1_500_000) / pixels));
 }
 const initialPR = renderScale();
 renderer.setDrawingBufferSize(window.innerWidth, window.innerHeight, initialPR);
@@ -72,21 +75,17 @@ renderer.resetState();
 
 const scene = new THREE.Scene();
 watchShadowCasters(scene);
-const cssScene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 45);
 const maxAniso = Math.min(renderer.capabilities.getMaxAnisotropy(), 4);
-
-const cssRenderer = new CSS3DRenderer();
-cssRenderer.setSize(window.innerWidth, window.innerHeight);
-cssRenderer.domElement.style.position = 'absolute';
-cssRenderer.domElement.style.inset = '0';
-cssRenderer.domElement.style.pointerEvents = 'none';
-css3dLayer.appendChild(cssRenderer.domElement);
 
 loadEnvironment(scene).catch(error => console.warn('Environment unavailable', error));
 
 // Use the composer's default half-float buffers without multisample resolves.
 const composer = new EffectComposer(renderer);
+// Size post-processing in drawing-buffer pixels. Resizing the ratio and the
+// dimensions separately would reallocate the HDR targets twice per resize.
+composer.setPixelRatio(1);
+composer.setSize(canvas.width, canvas.height);
 composer.addPass(new RenderPass(scene, camera));
 
 // Half-res soft cinema bloom (creamy AgX highlight rolloff)
@@ -164,22 +163,30 @@ const finishPass = new ShaderPass(FinishShader);
 finishPass.needsSwap = false;
 composer.addPass(finishPass);
 
+let resizeFrame = 0;
+let viewportWidth = innerWidth;
+let viewportHeight = innerHeight;
 function handleResize() {
+  resizeFrame = 0;
   const w = window.innerWidth;
   const h = window.innerHeight;
+  if (!w || !h || (w === viewportWidth && h === viewportHeight && renderer.getPixelRatio() === renderScale())) return;
+  viewportWidth = w;
+  viewportHeight = h;
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
   const pr = renderScale();
-  renderer.setPixelRatio(pr);
-  renderer.setSize(w, h, false);
-  cssRenderer.setSize(w, h);
-  composer.setPixelRatio(pr);
-  composer.setSize(w, h);
+  renderer.setDrawingBufferSize(w, h, pr);
+  composer.setSize(canvas.width, canvas.height);
   bloomPass.resolution.set(Math.floor(w / 2), Math.floor(h / 2));
   finishPass.uniforms.uResolution.value.set(w * pr, h * pr);
   clampOverviewLook();
 }
-window.addEventListener('resize', handleResize);
+function scheduleResize() {
+  if (!resizeFrame) resizeFrame = requestAnimationFrame(handleResize);
+}
+window.addEventListener('resize', scheduleResize);
+window.addEventListener('pageshow', scheduleResize);
 
 // =========================================================================
 // AUDIO & LIVE YOUTUBE ANIME CRT TELEVISION
@@ -201,7 +208,7 @@ const crtTv = new CabinCrtTv({
     }
   },
 });
-cssScene.add(crtTv.cssObject);
+css3dLayer.appendChild(crtTv.rootEl);
 
 // Queue a random cassette track on every page load (synced with the physical 3D tape inside the deck!)
 function pickRandomStartupTape() {
@@ -857,9 +864,9 @@ function renderProjectsPanel() {
 }
 
 function updateJournalBottomNav() {
-  if (journalPageIndicator) {
-    journalPageIndicator.textContent = `${selectedDeviceIndex + 1} / ${PORTFOLIO_DATA.projects.length}`;
-  }
+  const project = PORTFOLIO_DATA.projects[selectedDeviceIndex];
+  projectLink.href = project.url;
+  projectLink.textContent = project.shortTitle + ' ↗';
 }
 
 function flipJournalTo(nextIndex) {
@@ -1029,6 +1036,7 @@ function renderCassettePanel() {}
 function selectBookshelfBook(bookId) {
   if (!cabin) return;
   const held = cabin.pickBook(bookId);
+  bookPicker.value = held?.id || '';
   audio.playBookShelf(Boolean(held));
 }
 
@@ -1185,7 +1193,9 @@ function setStation(stationId, { silent = false } = {}) {
   activeTouchPointers.clear();
   resetOverviewLook();
 
-  if (journalBottomNav) journalBottomNav.hidden = stationId !== 'projects';
+  journalBottomNav.hidden = !touchDevice || stationId !== 'projects';
+  bookPicker.hidden = !touchDevice || stationId !== 'bookshelf';
+  if (bookPicker.hidden) bookPicker.value = '';
   if (hudAudioCorner) hudAudioCorner.hidden = stationId !== 'overview';
   if (overviewHint) overviewHint.hidden = stationId !== 'overview';
 
@@ -1604,9 +1614,12 @@ btnJournalPrevPill?.addEventListener('click', () => flipJournalTo(selectedDevice
 btnJournalNextPill?.addEventListener('click', () => flipJournalTo(selectedDeviceIndex + 1));
 btnLantern?.addEventListener('click', toggleLamps);
 btnSound.addEventListener('click', toggleSound);
+btnShelf.addEventListener('click', () => setStation('bookshelf'));
+document.getElementById('btn-tv').addEventListener('click', () => setStation('tv'));
+bookPicker.addEventListener('change', () => selectBookshelfBook(bookPicker.value || null));
 
 window.addEventListener('keydown', (e) => {
-  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.metaKey || e.ctrlKey || e.altKey || e.target === bookPicker) return;
   const key = e.key.toLowerCase();
 
   // Flip leather engineering journal pages with Left/Right arrows while in 3 Projects
@@ -1770,7 +1783,7 @@ function findInteractiveMeta(obj) {
 }
 
 canvas.addEventListener('pointermove', (e) => {
-  pointerOnCanvas = true;
+  pointerOnCanvas = e.pointerType !== 'touch';
   pointerClientX = e.clientX;
   pointerClientY = e.clientY;
   pointerNdc.x = (e.clientX / window.innerWidth) * 2 - 1;
@@ -2292,6 +2305,11 @@ canvas.addEventListener('webglcontextrestored', () => {
   previousTime = undefined;
 });
 
+// Each value is the minimum width / height of the original shot that
+// contains all of its controls. Preserve desktop framing on wider displays.
+const stationAspect = {
+  work: 1.08, projects: 1.42, tv: 0.96, cassette: 1.24, photo: 1.3, clock: 0.86,
+};
 function animate(now) {
   requestAnimationFrame(animate);
   if (document.hidden || contextLost) return;
@@ -2302,13 +2320,17 @@ function animate(now) {
   lastFrame = now - (delta > 2 * interval ? 0 : Math.max(0, delta - interval));
 
   cabin.attachReadyModels();
+  if (touchDevice && btnShelf.disabled && cabin.getBookshelfCatalog().length) {
+    for (const book of cabin.getBookshelfCatalog()) bookPicker.add(new Option(book.shortTitle, book.id));
+    btnShelf.disabled = false;
+  }
   const deltaSeconds = Math.max(0, now - (previousTime ?? now)) / 1000;
   const dt = Math.min(deltaSeconds, 0.05);
   previousTime = now;
   elapsed += deltaSeconds;
 
-  pointerSmooth.x += (pointerNdc.x - pointerSmooth.x) * Math.min(1, dt * 4.5);
-  pointerSmooth.y += (pointerNdc.y - pointerSmooth.y) * Math.min(1, dt * 4.5);
+  pointerSmooth.x += ((touchDevice ? 0 : pointerNdc.x) - pointerSmooth.x) * Math.min(1, dt * 4.5);
+  pointerSmooth.y += ((touchDevice ? 0 : pointerNdc.y) - pointerSmooth.y) * Math.min(1, dt * 4.5);
 
   desiredPos.copy(camGoalPos);
   desiredTarget.copy(camGoalTarget);
@@ -2363,6 +2385,18 @@ function animate(now) {
     desiredPos.y += pointerSmooth.y * 0.02;
   }
 
+  // The interactive books occupy the upper left of the cabinet. On phones
+  // use the width for their spines, leaving the decorative volumes to the side.
+  if (activeStation === 'bookshelf' && camera.aspect < 1) {
+    const amount = 1 - THREE.MathUtils.smoothstep(camera.aspect, 0.55, 1);
+    desiredPos.lerp(cabin.cameraPresets.bookshelfPortrait.pos, amount);
+    desiredTarget.lerp(cabin.cameraPresets.bookshelfPortrait.target, amount);
+  }
+  if (activeStation === 'links' && camera.aspect < 1.35) {
+    desiredPos.lerp(cabin.cameraPresets.radioPortrait.pos, 1 - THREE.MathUtils.smoothstep(camera.aspect, 1, 1.35));
+    desiredTarget.lerp(cabin.cameraPresets.radioPortrait.target, 1 - THREE.MathUtils.smoothstep(camera.aspect, 1, 1.35));
+  }
+
   const ease = 1 - Math.exp(-dt * 6.2);
   camCurrentPos.lerp(desiredPos, ease);
   camCurrentTarget.lerp(desiredTarget, ease);
@@ -2374,8 +2408,16 @@ function animate(now) {
     activeStation === 'overview'
       ? THREE.MathUtils.lerp(OVERVIEW_BASE_FOV, OVERVIEW_MIN_FOV, overviewZoomCurr)
       : OVERVIEW_BASE_FOV;
-  if (Math.abs(camera.fov - targetFov) > 0.015) {
+  const fitAspect = activeStation === 'links' ? (camera.aspect < 1.1 ? 0.92 : 1.58)
+    : activeStation === 'bookshelf' ? 0.43 : stationAspect[activeStation];
+  let zoom = fitAspect ? Math.min(1, camera.aspect / fitAspect) : 1;
+  if (viewportHeight <= 480 && fitAspect) {
+    // Leave space for the project controls on short landscape displays.
+    zoom *= activeStation === 'projects' ? THREE.MathUtils.clamp((1 - 112 / viewportHeight) / 0.82, 0.5, 0.88) : 0.88;
+  }
+  if (Math.abs(camera.fov - targetFov) > 0.015 || camera.zoom !== zoom) {
     camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 8.5);
+    camera.zoom = Math.abs(camera.zoom - zoom) < 0.001 ? zoom : THREE.MathUtils.lerp(camera.zoom, zoom, ease);
     camera.updateProjectionMatrix();
   }
 
@@ -2487,7 +2529,7 @@ function animate(now) {
     cabin.updateAboutPostcard(dt, camera, pointerSmooth);
     cabin.updateContactSheet(dt, camera, pointerSmooth);
     cabin.updateReadingLights();
-    cabin.syncCrtCssObject(crtTv, camera, activeStation);
+    cabin.syncCrtScreen(crtTv, camera, activeStation);
   }
   crtTv.update(dt, elapsed);
   if (activeStation === 'links') {
@@ -2495,7 +2537,6 @@ function animate(now) {
   }
   finishPass.uniforms.uTime.value = elapsed;
   composer.render();
-  cssRenderer.render(cssScene, camera);
   if (onFirstFrame) {
     onFirstFrame(setStation);
     onFirstFrame = null;

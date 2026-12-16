@@ -1,3 +1,30 @@
+import { touchDevice } from './device.js';
+
+const sounds = [
+  ['shortwaveScan', 'shortwave_scan'],
+  ['shortwaveStatic', 'shortwave_static'],
+  ['fireplace', 'fireplace_loop'],
+  ['winterWind', 'winter_wind'],
+  ['snowSleet', 'snow_sleet'],
+  ['nightOwl', 'night_owl'],
+  ['tapeOpen', 'tape_open'],
+  ['cassetteSwap', 'cassette_swap'],
+  ['lampClick', 'lamp_click'],
+  ['logThrow', 'log_throw'],
+  ['humidorOpen', 'humidor_open'],
+  ['humidorClose', 'humidor_close'],
+  ['clockTick', 'clock_tick'],
+  ['pageFlip', 'page_flip'],
+  ['paperTwist', 'paper_twist'],
+  ['bookShelf', 'book_shelf'],
+  ['roomTransition', 'room_transition'],
+  ['pinPush', 'pin_push'],
+  ['pinPull', 'pin_pull'],
+];
+
+const radioSounds = new Set(['shortwaveScan', 'shortwaveStatic']);
+const mobileLoops = new Set([...radioSounds, 'fireplace', 'winterWind', 'snowSleet']);
+
 /**
  * 4-Layer Ambient Cabin Soundscape & Multi-Genre Cassette/Radio Synth Engine
  * Inspired by felixrieseberg.com's 4-layer ambient sound architecture:
@@ -206,7 +233,14 @@ export class CabinAudio {
     this.radioScanBedGain.connect(this.radioMasterGain);
 
     this.initialized = true;
-    this._loadFreesoundAssets();
+    document.addEventListener('visibilitychange', () => {
+      if (!this.enabled) return;
+      if (document.hidden) this.ctx.suspend().catch(() => {});
+      else {
+        this.ctx.resume().catch(() => {});
+        this._loadFreesoundAssets();
+      }
+    });
     this._scheduleCrackle();
     this._scheduleSnowSleet();
     this._scheduleForestOwl();
@@ -214,42 +248,33 @@ export class CabinAudio {
   }
 
   async _loadFreesoundAssets() {
-    const manifest = [
-      ['shortwaveScan', './assets/audio/shortwave_scan.mp3'],
-      ['shortwaveStatic', './assets/audio/shortwave_static.mp3'],
-      ['fireplace', './assets/audio/fireplace_loop.mp3'],
-      ['winterWind', './assets/audio/winter_wind.mp3'],
-      ['snowSleet', './assets/audio/snow_sleet.mp3'],
-      ['nightOwl', './assets/audio/night_owl.mp3'],
-      ['tapeOpen', './assets/audio/tape_open.mp3'],
-      ['cassetteSwap', './assets/audio/cassette_swap.mp3'],
-      ['lampClick', './assets/audio/lamp_click.mp3'],
-      ['logThrow', './assets/audio/log_throw.mp3'],
-      ['humidorOpen', './assets/audio/humidor_open.mp3'],
-      ['humidorClose', './assets/audio/humidor_close.mp3'],
-      ['clockTick', './assets/audio/clock_tick.mp3'],
-      ['pageFlip', './assets/audio/page_flip.mp3'],
-      ['paperTwist', './assets/audio/paper_twist.mp3'],
-      ['bookShelf', './assets/audio/book_shelf.mp3'],
-      ['roomTransition', './assets/audio/room_transition.mp3'],
-      ['pinPush', './assets/audio/pin_push.mp3'],
-      ['pinPull', './assets/audio/pin_pull.mp3'],
-    ];
-
-    await Promise.all(
-      manifest.map(async ([key, url]) => {
+    // Bound peak decoder memory. Re-evaluate the queue between files so a
+    // mute, background tab or station change also stops unnecessary work.
+    if (this.loading || !this.enabled) return;
+    this.loading = true;
+    const failed = new Set();
+    try {
+      while (this.enabled && !document.hidden) {
+        const next = sounds.find(([key]) => !this.buffers[key] && !failed.has(key) &&
+          (!radioSounds.has(key) || this.radioFocused));
+        if (!next) break;
+        const [key, file] = next;
+        const folder = touchDevice && mobileLoops.has(key) ? 'mobile/' : '';
         try {
-          const resp = await fetch(url);
-          if (!resp.ok) return;
-          const arr = await resp.arrayBuffer();
-          const decoded = await this.ctx.decodeAudioData(arr);
+          const response = await fetch('./assets/audio/' + folder + file + '.mp3');
+          if (!response.ok) throw new Error('HTTP ' + response.status);
+          const decoded = await this.ctx.decodeAudioData(await response.arrayBuffer());
+          if (radioSounds.has(key) && !this.radioFocused) continue;
           this.buffers[key] = decoded;
           this._attachDecodedBuffer(key, decoded);
-        } catch (err) {
-          console.warn(`[CabinAudio] Fallback synth active for ${key}:`, err);
+        } catch (error) {
+          failed.add(key);
+          console.warn('[CabinAudio] Using fallback for ' + key, error);
         }
-      })
-    );
+      }
+    } finally {
+      this.loading = false;
+    }
   }
 
   _attachDecodedBuffer(key, buffer) {
@@ -356,6 +381,7 @@ export class CabinAudio {
         scSrc.connect(scBP);
         scBP.connect(this.radioScanBedGain);
         scSrc.start(now);
+        this.radioSources = [stSrc, scSrc];
 
         this._applyRadioBedLevels();
       }
@@ -392,6 +418,21 @@ export class CabinAudio {
 
   setRadioFocus(focused, mhz = 88.5, signalStrength = 1) {
     this.radioFocused = Boolean(focused);
+    clearTimeout(this.radioRelease);
+    if (this.radioFocused) {
+      this._loadFreesoundAssets();
+    } else if (this.buffers.shortwaveScan || this.buffers.shortwaveStatic) {
+      // Let the focus fade finish before freeing both radio loops.
+      this.radioRelease = setTimeout(() => {
+        for (const source of this.radioSources || []) {
+          source.stop();
+          source.disconnect();
+        }
+        this.radioSources = null;
+        this.radioBedStarted = false;
+        this.buffers.shortwaveScan = this.buffers.shortwaveStatic = null;
+      }, 900);
+    }
     this.radioSignalStrength = Math.max(0, Math.min(1, signalStrength));
     if (this.radioStaticFilter && this.ctx) {
       this.radioStaticFilter.frequency.setTargetAtTime(
@@ -757,11 +798,19 @@ export class CabinAudio {
   }
 
   enable() {
-    this._init();
+    try {
+      this._init();
+    } catch (error) {
+      this.ctx?.close().catch(() => {});
+      this.ctx = null;
+      console.warn('[CabinAudio] Audio unavailable', error);
+      return false;
+    }
     if (!this.ctx) return false;
     clearTimeout(this.suspendTimer);
     this.ctx.resume().catch(() => {});
     this.enabled = true;
+    this._loadFreesoundAssets();
     const now = this.ctx.currentTime;
     this.masterGain.gain.cancelScheduledValues(now);
     this.masterGain.gain.setTargetAtTime(0.78, now, 0.22);
@@ -1092,7 +1141,7 @@ export class CabinAudio {
     this.updateRadioSignal(mhz, signalStrength);
 
     if (this.buffers.shortwaveScan) {
-      // Map the MHz band directly across the 116s real Freesound shortwave recording so every dial spot has its own authentic RF texture!
+      // Map the MHz band directly across the real Freesound shortwave recording so every dial spot has its own authentic RF texture!
       const scanBuf = this.buffers.shortwaveScan;
       const norm = Math.max(0, Math.min(0.97, (mhz - 86) / 24));
       const offset = norm * Math.max(0.5, scanBuf.duration - 0.4);
