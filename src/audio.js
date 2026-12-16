@@ -42,6 +42,7 @@ export class CabinAudio {
       paperTwist: null,
       bookShelf: null,
       roomTransition: null,
+      roomTransitionReverse: null,
       pinPush: null,
       pinPull: null,
     };
@@ -295,6 +296,18 @@ export class CabinAudio {
       g.connect(this.layers.snow.gain);
       src.start(now);
       this.realSnowGain = g;
+    } else if (key === 'roomTransition') {
+      // Pre-compute reversed AudioBuffer for pulling back out to Cabin Overview
+      const rev = this.ctx.createBuffer(buffer.numberOfChannels, buffer.length, buffer.sampleRate);
+      for (let ch = 0; ch < buffer.numberOfChannels; ch++) {
+        const srcData = buffer.getChannelData(ch);
+        const dstData = rev.getChannelData(ch);
+        const len = srcData.length;
+        for (let i = 0; i < len; i++) {
+          dstData[i] = srcData[len - 1 - i];
+        }
+      }
+      this.buffers.roomTransitionReverse = rev;
     } else if (key === 'clockTick' && !this.clockTickGain) {
       // Soft, cozy audible distant mantel clock ticking continuously in the background (daveincamas #27086)
       const src = this.ctx.createBufferSource();
@@ -781,16 +794,17 @@ export class CabinAudio {
     osc.stop(now + 0.038);
   }
 
-  // Subtle organic air-whoosh transition when gliding back to Cabin Overview (Freesound #241146)
+  // Reversed subtle air-whoosh transition when pulling back out to Cabin Overview (Freesound #241146 reversed)
   playBackClick() {
     if (!this._ready()) return;
     const now = this.ctx.currentTime;
-    if (this.buffers.roomTransition) {
+    const buf = this.buffers.roomTransitionReverse || this.buffers.roomTransition;
+    if (buf) {
       const src = this.ctx.createBufferSource();
-      src.buffer = this.buffers.roomTransition;
-      src.playbackRate.value = 0.85 + Math.random() * 0.05;
+      src.buffer = buf;
+      src.playbackRate.value = 0.96 + Math.random() * 0.05;
       const g = this.ctx.createGain();
-      g.gain.value = 0.14;
+      g.gain.value = 0.16;
       src.connect(g);
       g.connect(this.masterGain);
       src.start(now);
