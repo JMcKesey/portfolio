@@ -2301,6 +2301,7 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
   const deckPickedQuat = new THREE.Quaternion().setFromEuler(new THREE.Euler(1.16, 0.0, 0, 'YXZ'));
   const deckBayInCasWrapPos = new THREE.Vector3(0, 0.04, 0);
   let deckWrapRef = null;
+  let polyHavenTapeMesh = null;
   let cassettePickedGoal = 0;
   let cassettePickedCurr = 0;
   let deckBayFitScale = 0.72;
@@ -2496,23 +2497,30 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
     }
 
     if (builtinTapeMesh) {
+      polyHavenTapeMesh = builtinTapeMesh;
       const bayBoxWorld = new THREE.Box3().setFromObject(builtinTapeMesh);
       const bayCenterWorld = new THREE.Vector3();
       const baySizeWorld = new THREE.Vector3();
       bayBoxWorld.getCenter(bayCenterWorld);
       bayBoxWorld.getSize(baySizeWorld);
-      // Store exact bay center inside casWrap local space so the loaded tape rides flush inside the bay when picked up & tilted!
+      // Store exact bay center inside casWrap local space, nudged 5mm forward so the slim Poly Haven cassette sits flush right behind the clear acrylic door!
       casWrap.updateMatrixWorld(true);
       const invCas = new THREE.Matrix4().copy(casWrap.matrixWorld).invert();
       deckBayInCasWrapPos.copy(bayCenterWorld).applyMatrix4(invCas);
+      deckBayInCasWrapPos.y += 0.0052;
       // Fit our cassette shell cleanly inside the real bay dimensions (with tiny clearance margin)
       const bayW = Math.max(baySizeWorld.x, baySizeWorld.z);
-      deckBayFitScale = Math.min(0.72, (bayW * 0.94) / 0.154);
+      deckBayFitScale = Math.min(0.72, (bayW * 0.94) / 0.148);
       // Hide static built-in placeholder tape so our real interactive cassette sits in its bay
       builtinTapeMesh.visible = false;
     }
 
     if (flapMesh && flapMesh.parent) {
+      // Keep the hinged acrylic cassette window clean & clear so the Poly Haven cassette label reads sharply through it!
+      if (flapMesh.material) {
+        flapMesh.material.opacity = Math.min(flapMesh.material.opacity ?? 1, 0.36);
+        flapMesh.material.transparent = true;
+      }
       // Hinge flap along its rear edge (z = -0.0177, y = 0.045 in flap local space) so front opens upward!
       const flapParent = flapMesh.parent;
       const hingeZ = -0.0177;
@@ -2539,12 +2547,12 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
     interactiveTargets.push(casWrap);
   }
 
-  // ---- PHYSICAL STACK OF 6 HAND-LABELED SOUNDCLOUD CASSETTE TAPES (DEFAULT: DIRTY BIRD) ----
+  // ---- PHYSICAL STACK OF 6 PHOTOREALISTIC POLY HAVEN 3D CASSETTE TAPES (DEFAULT: DIRTY BIRD) ----
   const tapeSpecs = PORTFOLIO_DATA.cassettes;
 
-  const tapeH = 0.025;
-  const tapeW = 0.154;
-  const tapeD = 0.096;
+  const tapeH = 0.0165;
+  const tapeW = 0.148;
+  const tapeD = 0.095;
   const stackBasePos = new THREE.Vector3(-1.05, deskSurfaceY, 0.34);
   const stackSlotRotY = [0.05, -0.08, 0.09, -0.05, 0.07, -0.09];
 
@@ -2562,56 +2570,151 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
     [shuffledSharpieFonts[i], shuffledSharpieFonts[j]] = [shuffledSharpieFonts[j], shuffledSharpieFonts[i]];
   }
 
+  // Paint custom per-tape retro label tint + crooked torn painter's-tape Sharpie label directly onto the real Poly Haven 1K tape UV!
+  const tapeBaseDiffImg = new Image();
+  tapeBaseDiffImg.crossOrigin = 'anonymous';
+  const tapeDiffRedraws = [];
+  tapeBaseDiffImg.onload = () => {
+    for (const fn of tapeDiffRedraws) fn();
+  };
+  tapeBaseDiffImg.src = '/assets/models/cassette_player/textures/cassette_player_tape_orangeblue_diff_1k.jpg';
+
+  function createPolyHavenTapeDiffTex(spec, seed, markerStyle) {
+    const cv = document.createElement('canvas');
+    cv.width = 1024;
+    cv.height = 1024;
+    const ctx = cv.getContext('2d');
+    const tex = new THREE.CanvasTexture(cv);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.flipY = false; // GLTF UVs use flipY = false!
+    tex.anisotropy = maxAnisotropy;
+
+    const paletteByKind = {
+      'painters-blue': { tape: '#6c91bc', tint: 'rgba(56, 98, 152, 0.42)' },
+      'masking-cream': { tape: '#e6d8b4', tint: 'rgba(116, 76, 158, 0.34)' },
+      'scrap-lined': { tape: '#e8e0cf', tint: 'rgba(58, 72, 92, 0.38)' },
+      'masking-warm': { tape: '#ebd29d', tint: 'rgba(208, 114, 38, 0.22)' },
+    };
+    const pal = paletteByKind[spec.tapeKind] || paletteByKind['masking-cream'];
+
+    function drawTapeStrip(cx, cy, sw, sh, angle, flipped180) {
+      ctx.save();
+      ctx.translate(cx, cy);
+      if (flipped180) ctx.rotate(Math.PI);
+      ctx.rotate(angle);
+
+      // Torn masking/painter's tape strip covering the stock "Classic Rock Vol. 1" handwriting line
+      ctx.fillStyle = pal.tape;
+      ctx.beginPath();
+      ctx.moveTo(-sw * 0.5, -sh * 0.48);
+      ctx.lineTo(sw * 0.5, -sh * 0.5);
+      for (let i = 0; i <= 5; i++) {
+        ctx.lineTo(sw * 0.5 - (i % 2 === 0 ? 5 : 0), -sh * 0.5 + (i / 5) * sh);
+      }
+      ctx.lineTo(-sw * 0.5, sh * 0.5);
+      for (let i = 5; i >= 0; i--) {
+        ctx.lineTo(-sw * 0.5 + (i % 2 === 0 ? 5 : 0), -sh * 0.5 + (i / 5) * sh);
+      }
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.strokeStyle = 'rgba(24, 16, 10, 0.24)';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      // Handwritten Sharpie title in our randomized marker font
+      const titleFont = markerStyle?.title || '"Permanent Marker", cursive';
+      const titleScale = markerStyle?.scale || 1.0;
+      const baseSize = spec.sharpieTitle.length > 14 ? 32 : 38;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = spec.inkColor || '#191614';
+      ctx.font = `700 ${Math.round(baseSize * titleScale)}px ${titleFont}`;
+      ctx.fillText(spec.sharpieTitle, 0, -4);
+
+      ctx.font = `600 18px "Caveat", cursive`;
+      ctx.fillStyle = 'rgba(30, 24, 18, 0.72)';
+      ctx.fillText(spec.sharpieSub || spec.artist, 0, 22);
+      ctx.restore();
+    }
+
+    function render() {
+      ctx.fillStyle = '#22201e';
+      ctx.fillRect(0, 0, 1024, 1024);
+      if (tapeBaseDiffImg.complete && tapeBaseDiffImg.naturalWidth > 0) {
+        ctx.drawImage(tapeBaseDiffImg, 0, 0, 1024, 1024);
+      }
+
+      // Subtle per-tape retro color tint over the Side A & Side B cassette label stripes (keeping black molded plastic & steel screws untouched!)
+      ctx.save();
+      ctx.globalCompositeOperation = 'color';
+      ctx.fillStyle = pal.tint;
+      ctx.fillRect(26, 248, 578, 268);
+      ctx.fillRect(26, 706, 578, 268);
+      ctx.restore();
+
+      const tilt = ((seed * 17) % 1 - 0.5) * 0.04;
+      // Cover Side B header ("Classic Rock Vol. 1") & Side A header (180° inverted) with our torn Sharpie tape!
+      drawTapeStrip(330, 296, 448, 76, tilt, false);
+      drawTapeStrip(290, 912, 448, 76, -tilt, true);
+
+      tex.needsUpdate = true;
+    }
+
+    render();
+    tapeDiffRedraws.push(render);
+    if (typeof document !== 'undefined' && document.fonts) {
+      document.fonts.ready.then(() => render()).catch(() => {});
+    }
+    return tex;
+  }
+
   function buildCassetteMesh(spec, idx) {
     const g = new THREE.Group();
     const markerStyle = shuffledSharpieFonts[idx % shuffledSharpieFonts.length];
-    const shellMat = new THREE.MeshStandardMaterial({
-      color: spec.shellColor,
-      roughness: 0.42,
-      metalness: 0.08,
-    });
-    // Main beveled blank cassette shell
-    const body = new THREE.Mesh(new RoundedBoxGeometry(tapeW, tapeH, tapeD, 3, 0.003), shellMat);
-    body.castShadow = true;
-    body.receiveShadow = true;
-    g.add(body);
 
-    // Front spine facing the viewer: torn painter's tape / scrappy paper + random Sharpie font title!
+    if (polyHavenTapeMesh && polyHavenTapeMesh.geometry) {
+      // REAL 1,036-triangle Poly Haven sculpted cassette tape with real normalMap, armMap, molded screws & diamond-plate head bridge!
+      const customDiff = createPolyHavenTapeDiffTex(spec, idx + 1.3, markerStyle);
+      const baseMat = polyHavenTapeMesh.material;
+      const mat = baseMat.clone();
+      mat.map = customDiff;
+      mat.roughness = 0.72;
+      mat.metalness = 0.14;
+      mat.needsUpdate = true;
+
+      const shell = new THREE.Mesh(polyHavenTapeMesh.geometry, mat);
+      shell.scale.set(tapeW / 0.1005, tapeH / 0.00709, tapeD / 0.06472);
+      shell.castShadow = true;
+      shell.receiveShadow = true;
+      g.add(shell);
+    } else {
+      const shellMat = new THREE.MeshStandardMaterial({
+        color: spec.shellColor,
+        roughness: 0.42,
+        metalness: 0.08,
+      });
+      const body = new THREE.Mesh(new RoundedBoxGeometry(tapeW, tapeH, tapeD, 3, 0.003), shellMat);
+      body.castShadow = true;
+      body.receiveShadow = true;
+      g.add(body);
+    }
+
+    // Crisp torn Sharpie tape strip along the front spine edge so stacked tapes read cleanly at a glance!
     const spineTex = createCassetteSpineTexture(spec, idx + 1.3, maxAnisotropy, markerStyle);
-    const spineMat = new THREE.MeshStandardMaterial({ map: spineTex, roughness: 0.72 });
-    const frontSpine = new THREE.Mesh(new THREE.PlaneGeometry(tapeW * 0.96, tapeH * 0.9), spineMat);
-    frontSpine.position.set(0, 0, tapeD / 2 + 0.0009);
+    const spineMat = new THREE.MeshStandardMaterial({ map: spineTex, roughness: 0.85, metalness: 0.0 });
+    const frontSpine = new THREE.Mesh(new THREE.PlaneGeometry(tapeW * 0.92, tapeH * 0.84), spineMat);
+    frontSpine.position.set(0, 0, tapeD / 2 + 0.0008);
     g.add(frontSpine);
 
-    // Back spine mirror so stacked cassettes look finished from any angle
-    const backSpine = new THREE.Mesh(new THREE.PlaneGeometry(tapeW * 0.96, tapeH * 0.9), spineMat);
-    backSpine.rotation.y = Math.PI;
-    backSpine.position.set(0, 0, -tapeD / 2 - 0.0009);
-    g.add(backSpine);
-
-    // Top face: crooked torn painter's/masking tape + matching Sharpie font title
-    const topTex = createCassetteTopTexture(spec, idx + 1.3, maxAnisotropy, markerStyle);
-    const topLabel = new THREE.Mesh(
-      new THREE.PlaneGeometry(tapeW * 0.94, tapeD * 0.9),
-      new THREE.MeshStandardMaterial({ map: topTex, roughness: 0.68 })
-    );
-    topLabel.rotation.x = -Math.PI / 2;
-    topLabel.position.y = tapeH / 2 + 0.0009;
-    g.add(topLabel);
-
-    // Twin spinning magnetic tape reels visible through center window
+    // Twin spinning toothed tape reel hubs seated cleanly inside the Poly Haven cassette spindle windows!
     const reels = [];
-    for (const rx of [-0.03, 0.03]) {
+    for (const rx of [-0.031, 0.031]) {
       const reelG = new THREE.Group();
-      reelG.position.set(rx, tapeH / 2 + 0.0017, 0.011);
-      const tapeRing = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.0145, 0.0145, 0.0018, 20),
-        new THREE.MeshStandardMaterial({ color: '#33221a', roughness: 0.45 })
-      );
-      reelG.add(tapeRing);
+      reelG.position.set(rx, tapeH / 2 + 0.0005, -0.002);
       const hub = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.0075, 0.0075, 0.0024, 6),
-        new THREE.MeshStandardMaterial({ color: '#e6dfd3', roughness: 0.35 })
+        new THREE.CylinderGeometry(0.0068, 0.0068, 0.0016, 6),
+        new THREE.MeshStandardMaterial({ color: '#e6dfd3', roughness: 0.38 })
       );
       reelG.add(hub);
       g.add(reelG);
