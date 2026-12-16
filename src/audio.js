@@ -303,7 +303,7 @@ export class CabinAudio {
       lp.frequency.value = 3800;
       const g = this.ctx.createGain();
       g.gain.setValueAtTime(0.0001, now);
-      g.gain.linearRampToValueAtTime(0.095, now + 1.2);
+      g.gain.linearRampToValueAtTime(0.055, now + 1.2);
       src.connect(lp);
       lp.connect(g);
       g.connect(this.masterGain);
