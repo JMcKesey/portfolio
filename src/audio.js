@@ -40,6 +40,7 @@ export class CabinAudio {
       clockTick: null,
       pageFlip: null,
       paperTwist: null,
+      bookShelf: null,
       pinPush: null,
       pinPull: null,
     };
@@ -227,6 +228,7 @@ export class CabinAudio {
       ['clockTick', './assets/audio/clock_tick.mp3'],
       ['pageFlip', './assets/audio/page_flip.mp3'],
       ['paperTwist', './assets/audio/paper_twist.mp3'],
+      ['bookShelf', './assets/audio/book_shelf.mp3'],
       ['pinPush', './assets/audio/pin_push.mp3'],
       ['pinPull', './assets/audio/pin_pull.mp3'],
     ];
@@ -1459,6 +1461,24 @@ export class CabinAudio {
       return;
     }
     this.playPageFlip(direction);
+  }
+
+  // Real Freesound (SholeColtis #683413) wooden bookshelf book slide foley
+  playBookShelf(pickingUp = true) {
+    if (!this._ready()) return;
+    const now = this.ctx.currentTime;
+    if (this.buffers.bookShelf) {
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.buffers.bookShelf;
+      src.playbackRate.value = (pickingUp ? 1.02 : 0.9) + (Math.random() - 0.5) * 0.05;
+      const g = this.ctx.createGain();
+      g.gain.value = 0.84;
+      src.connect(g);
+      g.connect(this.masterGain);
+      src.start(now);
+      return;
+    }
+    this.playPageFlip(pickingUp ? 1 : -1);
   }
 
   // Crisp crystal rocks glass ice-cube clink

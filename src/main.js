@@ -914,7 +914,7 @@ function renderCassettePanel() {
 function selectBookshelfBook(bookId) {
   if (!cabin) return;
   const held = cabin.pickBook(bookId);
-  audio.playPageFlip(held ? 1 : -1);
+  audio.playBookShelf(Boolean(held));
 }
 
 function toggleInspectWorkPaper(workId) {
