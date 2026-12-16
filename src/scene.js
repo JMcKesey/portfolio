@@ -2849,8 +2849,9 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
 
   const rightPageMat = new THREE.MeshStandardMaterial({
     map: journalSpreads[0].rightTex,
-    roughness: 0.9,
+    roughness: 1.0,
     metalness: 0.0,
+    envMapIntensity: 0.12,
   });
   const rightPageMesh = new THREE.Mesh(buildCurvedPageGeo(1), rightPageMat);
   rightPageMesh.receiveShadow = true;
@@ -2900,8 +2901,9 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
 
   const leftPageMat = new THREE.MeshStandardMaterial({
     map: journalSpreads[0].leftTex,
-    roughness: 0.9,
+    roughness: 1.0,
     metalness: 0.0,
+    envMapIntensity: 0.12,
   });
   const leftPageMesh = new THREE.Mesh(buildCurvedPageGeo(-1), leftPageMat);
   leftPageMesh.receiveShadow = true;
@@ -2934,14 +2936,16 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
   const turnBackGeo = new THREE.PlaneGeometry(pageW, pageH, turnSegX, turnSegZ);
   const turnFrontMat = new THREE.MeshStandardMaterial({
     map: journalSpreads[0].rightTex,
-    roughness: 0.88,
+    roughness: 1.0,
     metalness: 0.0,
+    envMapIntensity: 0.12,
     side: THREE.FrontSide,
   });
   const turnBackMat = new THREE.MeshStandardMaterial({
     map: journalSpreads[0].leftTex,
-    roughness: 0.88,
+    roughness: 1.0,
     metalness: 0.0,
+    envMapIntensity: 0.12,
     side: THREE.BackSide,
   });
   const turnFrontMesh = new THREE.Mesh(turnFrontGeo, turnFrontMat);
@@ -3087,9 +3091,20 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
   tagInteractive(leftBoard, { id: 'journal-cover', label: 'ENGINEERING LOG · OPEN PROJECTS', actionType: 'station', station: 'projects' });
   tagInteractive(frontCoverPlate, { id: 'journal-cover', label: 'ENGINEERING LOG · OPEN PROJECTS', actionType: 'station', station: 'projects' });
   tagInteractive(leftPageMesh, { id: 'journal-left', label: 'ENGINEERING JOURNAL · PREV PAGE (←)', actionType: 'journal-prev' });
+  // Invisible clickable 3D hitbox right over the penciled GitHub / YouTube link box on the right page (rows 9..13)
+  const journalLinkHit = new THREE.Mesh(
+    new THREE.PlaneGeometry(pageW * 0.84, pageH * 0.26),
+    new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })
+  );
+  journalLinkHit.rotation.x = -Math.PI / 2;
+  journalLinkHit.position.set(pageW * 0.52, bookArchY(0.52) + 0.0045, pageH * 0.14);
+  journalLinkHit.visible = false;
+  bookRoot.add(journalLinkHit);
+
+  tagInteractive(journalLinkHit, { id: 'journal-link', label: 'OPEN PROJECT LINK ↗', actionType: 'journal-link' });
   tagInteractive(rightPageMesh, { id: 'journal-right', label: 'ENGINEERING JOURNAL · NEXT PAGE (→)', actionType: 'journal-next' });
   tagInteractive(blotter, { id: 'journal-blotter', label: 'ENGINEERING JOURNAL · PROJECTS', actionType: 'station', station: 'projects' });
-  interactiveTargets.push(frontCoverPlate, leftBoard, leftPageMesh, rightPageMesh, blotter);
+  interactiveTargets.push(frontCoverPlate, leftBoard, leftPageMesh, journalLinkHit, rightPageMesh, blotter);
 
   // =========================================================================
   // 7c. TO THE LEFT OF THE LEATHER DOSSIER: OPEN CEDAR CIGAR BOX & CRYSTAL WHISKY GLASS
@@ -3904,6 +3919,13 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
   const inspectLight = new THREE.PointLight('#ffd294', 0, 2.6, 1.8);
   scene.add(inspectLight);
 
+  // Soft warm diffuse overhead reading fill (positioned high & matte so zero specular glare hits the paper!)
+  const journalReadLight = new THREE.PointLight('#ffe6c2', 0, 2.8, 1.4);
+  journalReadLight.position.copy(
+    new THREE.Vector3(0.42, deskSurfaceY + 1.04, 0.22).applyMatrix4(benchGroup.matrixWorld)
+  );
+  scene.add(journalReadLight);
+
   // =========================================================================
   // 11. CURATED CAMERA PRESETS (INCLUDING CRT TV & CASSETTE DECK!)
   // =========================================================================
@@ -3921,9 +3943,13 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
       target: new THREE.Vector3(4.72, 1.94, -1.25),
     },
     projects: {
-      // Intimate overhead study angle centered on the open leather engineering journal (framed cleanly left of the drawer!)
-      pos: new THREE.Vector3(0.46, deskSurfaceY + 0.72, 0.62).applyMatrix4(benchGroup.matrixWorld),
-      target: new THREE.Vector3(0.54, deskSurfaceY + 0.02, 0.02).applyMatrix4(benchGroup.matrixWorld),
+      // Full-screen dead-center reading view aimed perpendicularly at the picked-up, tilted open journal (no sidebar!)
+      pos: new THREE.Vector3(
+        0.42,
+        deskSurfaceY + blotterH + 0.24 + 0.56 * Math.cos(0.72),
+        0.06 + 0.56 * Math.sin(0.72)
+      ).applyMatrix4(benchGroup.matrixWorld),
+      target: new THREE.Vector3(0.42, deskSurfaceY + blotterH + 0.24, 0.06).applyMatrix4(benchGroup.matrixWorld),
     },
     links: {
       pos: new THREE.Vector3(2.45, consoleTopY + 0.46, -1.85),
@@ -4378,11 +4404,19 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
       b.pivot.position.z = b.baseZ - b.curr * 0.0018;
     }
 
-    // 7c-1. Leather Engineering Journal Cover Open / Close Hinge Animation (starts CLOSED, swings 180° OPEN in 3 Projects!)
+    // 7c-1. Leather Engineering Journal Pick-Up, Tilt & Cover Open Hinge Animation
     journalOpenCurr += (journalOpenGoal - journalOpenCurr) * Math.min(1, safeDt * 5.8);
     if (Math.abs(journalOpenGoal - journalOpenCurr) < 0.001) journalOpenCurr = journalOpenGoal;
     bookOpenPivot.rotation.z = -Math.PI * (1 - journalOpenCurr);
-    bookRoot.position.x = THREE.MathUtils.lerp(-0.14, -0.02, journalOpenCurr);
+    // Smoothly lift the journal up off the blotter and tilt it squarely toward the viewer for crisp reading!
+    const liftEase = journalOpenCurr * journalOpenCurr * (3 - 2 * journalOpenCurr);
+    bookRoot.position.x = THREE.MathUtils.lerp(-0.14, 0.0, liftEase);
+    bookRoot.position.y = blotterH + liftEase * 0.24;
+    bookRoot.position.z = THREE.MathUtils.lerp(0.01, 0.04, liftEase);
+    bookRoot.rotation.x = liftEase * 0.72;
+    bookRoot.rotation.y = THREE.MathUtils.lerp(-0.05, 0.0, liftEase);
+    journalReadLight.intensity = liftEase * 0.95;
+    journalLinkHit.visible = journalOpenCurr > 0.75;
     // Spine wraps vertically around the closed book, then flattens cleanly underneath the open center pages!
     spineBridge.position.y = THREE.MathUtils.lerp(coverH + stackH * 0.65, coverH * 0.52, journalOpenCurr);
     spineBridge.scale.y = THREE.MathUtils.lerp(2.2, 0.85, journalOpenCurr);

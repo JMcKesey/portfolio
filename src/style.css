@@ -668,8 +668,37 @@ body {
   z-index: 20;
   display: flex;
   justify-content: center;
+  align-items: center;
+  gap: 10px;
   pointer-events: none;
   padding: 0 16px;
+}
+
+.journal-bottom-nav {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.journal-bottom-nav[hidden] {
+  display: none;
+}
+
+.journal-pill {
+  padding: 10px 14px;
+}
+
+.journal-pill-counter {
+  padding: 8px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: rgba(20, 14, 11, 0.86);
+  backdrop-filter: blur(12px);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  color: var(--text-soft);
 }
 
 .overview-hint {

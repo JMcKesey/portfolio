@@ -76,7 +76,10 @@ export const PORTFOLIO_DATA = {
       propLabel: 'Vintage 35mm Film Camera',
       tag: 'AI / Video Tooling',
       url: 'https://www.youtube.com/watch?v=t0zHzwyXm_Q',
+      linkKind: 'YouTube Demo',
+      linkDisplay: 'youtube.com/watch?v=t0zHzwyXm_Q',
       linkLabel: 'Watch Demo on YouTube',
+      stack: ['TypeScript', 'Gemini API & Agentic Tool Calls', 'FFmpeg & 3rd-Party Media APIs'],
       summary: 'An AI-native video editing experience inspired by Cursor — bringing prompt-driven editing workflows to video timelines.',
       accent: '#ff6b6b',
       journalPages: {
@@ -92,7 +95,10 @@ export const PORTFOLIO_DATA = {
       propLabel: 'Classic Studio Laptop',
       tag: 'AI / Creator Tools',
       url: 'https://www.youtube.com/watch?v=lXXtfYojx7E&t=1s',
+      linkKind: 'YouTube Demo',
+      linkDisplay: 'youtube.com/watch?v=lXXtfYojx7E',
       linkLabel: 'Watch Demo on YouTube',
+      stack: ['TypeScript & Next.js', 'LLM Content Pipelines', 'YouTube / X / Reddit / LinkedIn APIs'],
       summary: 'Chameleon-branded automated AI pipelines built to supercharge creative production workflows.',
       accent: '#2ec4b6',
       journalPages: {
@@ -108,7 +114,10 @@ export const PORTFOLIO_DATA = {
       propLabel: 'CNC Hardware Cipher Drive',
       tag: 'C++ / Systems',
       url: 'https://github.com/JMcKesey/multithreaded-encryptor',
+      linkKind: 'GitHub Repo',
+      linkDisplay: 'github.com/JMcKesey/multithreaded-encryptor',
       linkLabel: 'View Source on GitHub',
+      stack: ['C++17', 'Multithreading & Concurrency Primitives', 'RSA Encryption'],
       summary: 'High-throughput concurrent file encryption utility engineered in C++ with parallel worker threads.',
       accent: '#6495ed',
       journalPages: {
@@ -124,7 +133,10 @@ export const PORTFOLIO_DATA = {
       propLabel: 'Bench Quant Oscilloscope',
       tag: 'Python / Quant Finance',
       url: 'https://github.com/JMcKesey/black-scholes-visualizer',
+      linkKind: 'GitHub Repo',
+      linkDisplay: 'github.com/JMcKesey/black-scholes-visualizer',
       linkLabel: 'View Source on GitHub',
+      stack: ['Python', 'NumPy & SciPy', 'Black-Scholes Options Pricing Model'],
       summary: 'Interactive Python visualizer for Black-Scholes options pricing surfaces, volatility sensitivity, and Greeks.',
       accent: '#f4c95d',
       journalPages: {

@@ -1,37 +1,37 @@
 import * as THREE from 'three';
 
-const RULE_START_Y = 160;
-const RULE_STEP_Y = 44;
+const RULE_START_Y = 186;
+const RULE_STEP_Y = 55;
 const RULE_COUNT = 19;
 
 /**
- * Draws authentic warm cream college-ruled lined notebook paper (no images, no grid clutter)
- * with delicate slate-blue horizontal rules, a soft crimson vertical margin rule,
+ * Draws authentic high-DPI warm cream college-ruled lined notebook paper
+ * with delicate slate-blue horizontal rules, soft crimson vertical margin rule,
  * subtle paper fiber grain, and a realistic bound center-gutter crease shadow.
  */
 function drawLinedNotebookPaper(ctx, w, h, side /* 'left' | 'right' */) {
   // Warm cream archival notebook paper base
   const bg = ctx.createLinearGradient(0, 0, w, h);
-  bg.addColorStop(0, '#f2e8d4');
-  bg.addColorStop(0.55, '#ebdec4');
-  bg.addColorStop(1, '#e1d1b3');
+  bg.addColorStop(0, '#f4ebd8');
+  bg.addColorStop(0.55, '#ede1c8');
+  bg.addColorStop(1, '#e3d3b6');
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, w, h);
 
   // Subtle organic paper fiber grain speckles
-  ctx.fillStyle = 'rgba(110, 86, 56, 0.038)';
-  for (let i = 0; i < 720; i++) {
+  ctx.fillStyle = 'rgba(110, 86, 56, 0.036)';
+  for (let i = 0; i < 950; i++) {
     const px = ((i * 197.3) % 1) * w;
     const py = ((i * 353.7) % 1) * h;
-    const r = 0.8 + (i % 3) * 0.7;
+    const r = 0.9 + (i % 3) * 0.7;
     ctx.fillRect(px, py, r, r);
   }
 
   // Classic horizontal college-ruled lines across the full page width
-  const lineLeft = side === 'left' ? 42 : 34;
-  const lineRight = side === 'left' ? w - 34 : w - 42;
-  ctx.strokeStyle = 'rgba(88, 118, 152, 0.30)';
-  ctx.lineWidth = 1.35;
+  const lineLeft = side === 'left' ? 48 : 38;
+  const lineRight = side === 'left' ? w - 38 : w - 48;
+  ctx.strokeStyle = 'rgba(84, 114, 150, 0.30)';
+  ctx.lineWidth = 1.6;
   ctx.beginPath();
   for (let r = 0; r < RULE_COUNT; r++) {
     const ry = RULE_START_Y + r * RULE_STEP_Y;
@@ -41,55 +41,66 @@ function drawLinedNotebookPaper(ctx, w, h, side /* 'left' | 'right' */) {
   ctx.stroke();
 
   // Faint crimson vertical left margin rule
-  const marginX = side === 'left' ? 116 : 124;
-  ctx.strokeStyle = 'rgba(176, 82, 78, 0.28)';
-  ctx.lineWidth = 1.6;
+  const marginX = side === 'left' ? 132 : 142;
+  ctx.strokeStyle = 'rgba(176, 82, 78, 0.30)';
+  ctx.lineWidth = 1.8;
   ctx.beginPath();
-  ctx.moveTo(marginX, 34);
-  ctx.lineTo(marginX, h - 34);
+  ctx.moveTo(marginX, 40);
+  ctx.lineTo(marginX, h - 40);
   ctx.stroke();
 
   // Realistic soft spine-gutter crease shadow along the bound inner edge
-  const gutterW = 92;
+  const gutterW = 104;
   const g =
     side === 'left'
       ? ctx.createLinearGradient(w - gutterW, 0, w, 0)
       : ctx.createLinearGradient(0, 0, gutterW, 0);
   if (side === 'left') {
     g.addColorStop(0, 'rgba(34, 22, 12, 0)');
-    g.addColorStop(0.65, 'rgba(34, 22, 12, 0.12)');
-    g.addColorStop(1, 'rgba(24, 15, 8, 0.42)');
+    g.addColorStop(0.65, 'rgba(34, 22, 12, 0.11)');
+    g.addColorStop(1, 'rgba(24, 15, 8, 0.40)');
     ctx.fillStyle = g;
     ctx.fillRect(w - gutterW, 0, gutterW, h);
   } else {
-    g.addColorStop(0, 'rgba(24, 15, 8, 0.42)');
-    g.addColorStop(0.35, 'rgba(34, 22, 12, 0.12)');
+    g.addColorStop(0, 'rgba(24, 15, 8, 0.40)');
+    g.addColorStop(0.35, 'rgba(34, 22, 12, 0.11)');
     g.addColorStop(1, 'rgba(34, 22, 12, 0)');
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, gutterW, h);
   }
 
   // Soft outer deckled-edge warmth
-  const edgeGrad = ctx.createRadialGradient(w * 0.5, h * 0.5, w * 0.34, w * 0.5, h * 0.5, w * 0.78);
+  const edgeGrad = ctx.createRadialGradient(w * 0.5, h * 0.5, w * 0.36, w * 0.5, h * 0.5, w * 0.78);
   edgeGrad.addColorStop(0, 'rgba(0,0,0,0)');
-  edgeGrad.addColorStop(1, 'rgba(92, 64, 34, 0.13)');
+  edgeGrad.addColorStop(1, 'rgba(92, 64, 34, 0.12)');
   ctx.fillStyle = edgeGrad;
   ctx.fillRect(0, 0, w, h);
 }
 
 /**
- * Draws text in a realistic #2 HB graphite pencil style with soft lead grain & slight stroke texture.
+ * Draws crisp, effortlessly readable #2 HB graphite pencil handwriting with subtle lead grain.
  */
-function drawPencilText(ctx, text, x, y, size = 34, { align = 'left', alpha = 0.86 } = {}) {
+function drawPencilText(ctx, text, x, y, size = 42, { align = 'left', alpha = 0.94, color = null } = {}) {
   ctx.save();
   ctx.textAlign = align;
   ctx.font = `400 ${size}px "Shadows Into Light", "Caveat", "Bradley Hand", cursive`;
-  // Main graphite lead stroke
-  ctx.fillStyle = `rgba(58, 54, 49, ${alpha})`;
+  ctx.fillStyle = color || `rgba(42, 38, 34, ${alpha})`;
   ctx.fillText(text, x, y);
-  // Subtle dry-graphite tooth offset for authentic pencil feel
-  ctx.fillStyle = `rgba(88, 82, 74, ${alpha * 0.28})`;
-  ctx.fillText(text, x + 0.8, y + 0.5);
+  // Subtle dry-graphite tooth micro-offset for authentic hand-written pencil weight
+  ctx.fillStyle = color ? `rgba(42, 38, 34, ${alpha * 0.22})` : `rgba(68, 63, 56, ${alpha * 0.36})`;
+  ctx.fillText(text, x + 0.9, y + 0.55);
+  ctx.restore();
+}
+
+function drawPencilUnderline(ctx, x, y, width, color = 'rgba(48, 44, 39, 0.58)') {
+  ctx.save();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 2.4;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(x - 2, y);
+  ctx.quadraticCurveTo(x + width * 0.5, y + 3.5, x + width, y - 0.5);
+  ctx.stroke();
   ctx.restore();
 }
 
@@ -123,14 +134,13 @@ function wrapParagraphs(ctx, rawText, maxWidth) {
 }
 
 /**
- * Renders a clean 2-page lined notebook spread for a project — zero diagrams, zero AI-generated text.
- * Writes the project's title in graphite pencil at the top of the left page and renders whatever
- * personal notes Jonathan adds in `project.journalPages.left` / `project.journalPages.right`
- * directly onto the college-ruled lines in pencil handwriting!
+ * Renders a high-res (1024x1320) 2-page lined notebook spread in #2 graphite pencil:
+ *  - Left page: Project title + Jonathan's personal penciled write-up on college-ruled lines
+ *  - Right page: Penciled Stack list + clickable GitHub / YouTube Demo link in the exact same pencil handwriting!
  */
 export function createJournalSpreadTextures(project, idx, total, maxAnisotropy = 8) {
-  const w = 840;
-  const h = 1080;
+  const w = 1024;
+  const h = 1320;
 
   const leftCv = document.createElement('canvas');
   leftCv.width = w;
@@ -151,39 +161,30 @@ export function createJournalSpreadTextures(project, idx, total, maxAnisotropy =
   rightTex.anisotropy = maxAnisotropy;
 
   function render() {
-    // ---- LEFT LINED PAGE ----
+    // ---- LEFT LINED PAGE: TITLE + JONATHAN'S PERSONAL WRITE-UP ----
     drawLinedNotebookPaper(lctx, w, h, 'left');
 
-    const leftTextX = 136;
-    const leftMaxW = w - leftTextX - 96;
+    const leftTextX = 158;
+    const leftMaxW = w - leftTextX - 110;
 
-    // Penciled project title resting cleanly on Line 1 with a light hand-sketched graphite underline
-    const titleY = RULE_START_Y - 8;
-    drawPencilText(lctx, project.displayTitle, leftTextX, titleY, 46, { alpha: 0.9 });
-
-    // Light hand-drawn pencil underline beneath the title
+    // Penciled project title on Line 1
+    drawPencilText(lctx, project.displayTitle, leftTextX, RULE_START_Y - 10, 56, { alpha: 0.96 });
     lctx.save();
-    lctx.font = '400 46px "Shadows Into Light", "Caveat", cursive';
-    const titleW = Math.min(leftMaxW, lctx.measureText(project.displayTitle).width + 14);
-    lctx.strokeStyle = 'rgba(62, 58, 52, 0.52)';
-    lctx.lineWidth = 2.2;
-    lctx.lineCap = 'round';
-    lctx.beginPath();
-    lctx.moveTo(leftTextX - 2, RULE_START_Y + 4);
-    lctx.quadraticCurveTo(leftTextX + titleW * 0.5, RULE_START_Y + 7, leftTextX + titleW, RULE_START_Y + 3);
-    lctx.stroke();
+    lctx.font = '400 56px "Shadows Into Light", "Caveat", cursive';
+    const titleW = Math.min(leftMaxW, lctx.measureText(project.displayTitle).width + 16);
     lctx.restore();
+    drawPencilUnderline(lctx, leftTextX, RULE_START_Y + 5, titleW);
 
-    // Render Jonathan's own left-page penciled notes starting on Line 3 (with automatic spillover to right page if needed!)
+    // Personal penciled notes starting on Line 3
     const leftRaw = project.journalPages?.left || '';
-    const leftCapacity = RULE_COUNT - 2; // rows 2 .. RULE_COUNT-1
+    const leftCapacity = RULE_COUNT - 2;
     let overflowLines = [];
     if (leftRaw.trim()) {
-      lctx.font = '400 33px "Shadows Into Light", "Caveat", cursive';
+      lctx.font = '400 41px "Shadows Into Light", "Caveat", cursive';
       const lines = wrapParagraphs(lctx, leftRaw, leftMaxW);
       lines.slice(0, leftCapacity).forEach((line, i) => {
         const row = 2 + i;
-        if (line) drawPencilText(lctx, line, leftTextX, RULE_START_Y + row * RULE_STEP_Y - 8, 33);
+        if (line) drawPencilText(lctx, line, leftTextX, RULE_START_Y + row * RULE_STEP_Y - 10, 41);
       });
       if (lines.length > leftCapacity) {
         overflowLines = lines.slice(leftCapacity);
@@ -191,34 +192,116 @@ export function createJournalSpreadTextures(project, idx, total, maxAnisotropy =
     }
 
     // Subtle penciled page number & prev-page cue at bottom
-    drawPencilText(lctx, '← prev', 52, h - 36, 26, { alpha: 0.55 });
-    drawPencilText(lctx, `${idx * 2 + 1}`, w - 82, h - 36, 26, { align: 'right', alpha: 0.5 });
+    drawPencilText(lctx, '← prev page', 58, h - 42, 32, { alpha: 0.6 });
+    drawPencilText(lctx, `${idx * 2 + 1}`, w - 96, h - 42, 32, { align: 'right', alpha: 0.55 });
 
-    // ---- RIGHT LINED PAGE ----
+    // ---- RIGHT LINED PAGE: STACK + CLICKABLE GITHUB / YOUTUBE LINKS (SAME PENCIL FONT!) ----
     drawLinedNotebookPaper(rctx, w, h, 'right');
 
-    const rightTextX = 144;
-    const rightMaxW = w - rightTextX - 72;
+    const rightTextX = 166;
+    const rightMaxW = w - rightTextX - 78;
 
-    // Subtle penciled spread index at top-right margin
-    drawPencilText(rctx, `0${idx + 1} / 0${total}`, w - 68, 108, 28, { align: 'right', alpha: 0.52 });
+    // Spread counter penciled neatly in upper-right margin
+    drawPencilText(rctx, `0${idx + 1} / 0${total}`, w - 74, 122, 34, { align: 'right', alpha: 0.58 });
 
-    // Render any overflow from left page followed by explicit right-page notes
-    const rightRaw = project.journalPages?.right || '';
-    const rightLines = [...overflowLines];
-    if (rightRaw.trim()) {
-      if (rightLines.length > 0) rightLines.push('');
-      rctx.font = '400 33px "Shadows Into Light", "Caveat", cursive';
-      rightLines.push(...wrapParagraphs(rctx, rightRaw, rightMaxW));
+    let row = 0;
+
+    // If any left-page text spilled over, continue it naturally first
+    if (overflowLines.length > 0) {
+      overflowLines.forEach((line) => {
+        if (row >= RULE_COUNT) return;
+        if (line) drawPencilText(rctx, line, rightTextX, RULE_START_Y + row * RULE_STEP_Y - 10, 41);
+        row++;
+      });
+      row += 1;
     }
-    rightLines.forEach((line, i) => {
-      if (i >= RULE_COUNT) return;
-      if (line) drawPencilText(rctx, line, rightTextX, RULE_START_Y + i * RULE_STEP_Y - 8, 33);
+
+    // 1. STACK SECTION (penciled on lined rows)
+    const stackHeadingY = RULE_START_Y + row * RULE_STEP_Y - 10;
+    drawPencilText(rctx, 'Stack', rightTextX, stackHeadingY, 50, { alpha: 0.96 });
+    rctx.save();
+    rctx.font = '400 50px "Shadows Into Light", "Caveat", cursive';
+    const stackHW = rctx.measureText('Stack').width + 14;
+    rctx.restore();
+    drawPencilUnderline(rctx, rightTextX, stackHeadingY + 14, stackHW);
+    row += 2;
+
+    const stackItems = project.stack || [project.tag];
+    rctx.font = '400 40px "Shadows Into Light", "Caveat", cursive';
+    for (const item of stackItems) {
+      const wrapped = wrapParagraphs(rctx, `- ${item}`, rightMaxW);
+      for (const wl of wrapped) {
+        if (row >= 8) break;
+        drawPencilText(rctx, wl, rightTextX + 8, RULE_START_Y + row * RULE_STEP_Y - 10, 40);
+        row++;
+      }
+    }
+
+    // 2. CLICKABLE LINK SECTION (pinned cleanly at rows 9..13 so the 3D clickable hitbox aligns 100% accurately!)
+    const linkStartRow = Math.max(row + 2, 9);
+    const linksHeadingY = RULE_START_Y + linkStartRow * RULE_STEP_Y - 10;
+    const linkSectionTitle = project.linkKind === 'YouTube Demo' ? 'Demo Link' : 'GitHub';
+    drawPencilText(rctx, linkSectionTitle, rightTextX, linksHeadingY, 50, { alpha: 0.96 });
+    rctx.save();
+    rctx.font = '400 50px "Shadows Into Light", "Caveat", cursive';
+    const linkHW = rctx.measureText(linkSectionTitle).width + 14;
+    rctx.restore();
+    drawPencilUnderline(rctx, rightTextX, linksHeadingY + 14, linkHW);
+
+    // Hand-drawn pencil highlight box around the clickable URL (rows 11..13)
+    const urlRow = linkStartRow + 2;
+    const urlText = `${project.linkDisplay || project.url.replace(/^https?:\/\/(www\.)?/, '')} ↗`;
+    const urlFontSize = urlText.length > 36 ? 34 : 38;
+    rctx.save();
+    rctx.font = `400 ${urlFontSize}px "Shadows Into Light", "Caveat", cursive`;
+    const urlLines = wrapParagraphs(rctx, urlText, rightMaxW - 24);
+    rctx.restore();
+
+    // Subtle hand-sketched graphite callout border around the link
+    const boxTop = RULE_START_Y + (urlRow - 1) * RULE_STEP_Y + 6;
+    const boxH = Math.max(1, urlLines.length) * RULE_STEP_Y + 26;
+    rctx.save();
+    rctx.strokeStyle = 'rgba(54, 72, 108, 0.36)';
+    rctx.fillStyle = 'rgba(72, 102, 148, 0.055)';
+    rctx.lineWidth = 2.0;
+    rctx.fillRect(rightTextX - 10, boxTop, rightMaxW + 10, boxH);
+    rctx.strokeRect(rightTextX - 10, boxTop, rightMaxW + 10, boxH);
+    rctx.restore();
+
+    urlLines.forEach((ul, i) => {
+      const uy = RULE_START_Y + (urlRow + i) * RULE_STEP_Y - 10;
+      drawPencilText(rctx, ul, rightTextX + 6, uy, urlFontSize, { color: 'rgba(34, 58, 98, 0.95)' });
+      rctx.save();
+      rctx.font = `400 ${urlFontSize}px "Shadows Into Light", "Caveat", cursive`;
+      const lw = Math.min(rightMaxW - 12, rctx.measureText(ul).width);
+      rctx.restore();
+      drawPencilUnderline(rctx, rightTextX + 6, uy + 10, lw, 'rgba(34, 58, 98, 0.55)');
     });
 
+    // Small penciled "(click to open)" margin cue right under the link box
+    const cueRow = urlRow + urlLines.length;
+    if (cueRow < RULE_COUNT) {
+      drawPencilText(rctx, '(click link to open)', rightTextX + 6, RULE_START_Y + cueRow * RULE_STEP_Y - 10, 32, {
+        alpha: 0.62,
+      });
+    }
+
+    // Any extra custom right-page notes below if Jonathan adds them later
+    const rightRaw = project.journalPages?.right || '';
+    if (rightRaw.trim()) {
+      let extraRow = cueRow + 2;
+      rctx.font = '400 38px "Shadows Into Light", "Caveat", cursive';
+      const extraLines = wrapParagraphs(rctx, rightRaw, rightMaxW);
+      for (const el of extraLines) {
+        if (extraRow >= RULE_COUNT) break;
+        if (el) drawPencilText(rctx, el, rightTextX, RULE_START_Y + extraRow * RULE_STEP_Y - 10, 38);
+        extraRow++;
+      }
+    }
+
     // Subtle penciled page number & next-page cue at bottom
-    drawPencilText(rctx, `${idx * 2 + 2}`, 96, h - 36, 26, { alpha: 0.5 });
-    drawPencilText(rctx, 'next →', w - 54, h - 36, 26, { align: 'right', alpha: 0.55 });
+    drawPencilText(rctx, `${idx * 2 + 2}`, 110, h - 42, 32, { alpha: 0.55 });
+    drawPencilText(rctx, 'next page →', w - 58, h - 42, 32, { align: 'right', alpha: 0.6 });
 
     leftTex.needsUpdate = true;
     rightTex.needsUpdate = true;
@@ -227,8 +310,8 @@ export function createJournalSpreadTextures(project, idx, total, maxAnisotropy =
   render();
   if (typeof document !== 'undefined' && document.fonts) {
     Promise.all([
-      document.fonts.load('400 46px "Shadows Into Light"'),
-      document.fonts.load('400 34px "Shadows Into Light"'),
+      document.fonts.load('400 56px "Shadows Into Light"'),
+      document.fonts.load('400 41px "Shadows Into Light"'),
       document.fonts.ready,
     ])
       .then(() => render())

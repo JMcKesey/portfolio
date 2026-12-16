@@ -35,6 +35,10 @@ const panelTitle = document.getElementById('panel-title');
 const panelBody = document.getElementById('panel-body');
 const btnClosePanel = document.getElementById('btn-close-panel');
 const btnBack = document.getElementById('btn-back');
+const journalBottomNav = document.getElementById('journal-bottom-nav');
+const btnJournalPrevPill = document.getElementById('btn-journal-prev-pill');
+const btnJournalNextPill = document.getElementById('btn-journal-next-pill');
+const journalPageIndicator = document.getElementById('journal-page-indicator');
 const overviewHint = document.getElementById('overview-hint');
 
 // =========================================================================
@@ -581,6 +585,12 @@ function renderProjectsPanel() {
   });
 }
 
+function updateJournalBottomNav() {
+  if (journalPageIndicator) {
+    journalPageIndicator.textContent = `${selectedDeviceIndex + 1} / ${PORTFOLIO_DATA.projects.length}`;
+  }
+}
+
 function flipJournalTo(nextIndex) {
   const count = PORTFOLIO_DATA.projects.length;
   const wrapped = ((nextIndex % count) + count) % count;
@@ -590,7 +600,7 @@ function flipJournalTo(nextIndex) {
     const turned = cabin.turnJournalTo(wrapped);
     if (turned) audio.playPageFlip(dir);
   }
-  if (activeStation === 'projects') renderProjectsPanel();
+  updateJournalBottomNav();
 }
 
 function renderLinksPanel() {
@@ -937,6 +947,8 @@ function setStation(stationId, { silent = false } = {}) {
     finishBoardDrag();
   }
 
+  if (journalBottomNav) journalBottomNav.hidden = stationId !== 'projects';
+
   if (stationId === 'overview') {
     inspectorPanel.classList.remove('is-open');
     inspectorPanel.setAttribute('aria-hidden', 'true');
@@ -946,6 +958,23 @@ function setStation(stationId, { silent = false } = {}) {
     cabin.setSelectedMapNode(null);
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     if (!silent) audio.playBackClick();
+    return;
+  }
+
+  if (stationId === 'projects') {
+    // Full-screen picked-up journal view — no right-hand sidebar!
+    inspectorPanel.classList.remove('is-open');
+    inspectorPanel.setAttribute('aria-hidden', 'true');
+    overviewHint.hidden = true;
+    btnBack.hidden = false;
+    tooltipEl.classList.remove('is-visible');
+    currentHoverMeta = null;
+    cabin.setHoveredId(null);
+    canvas.style.cursor = 'default';
+    cabin.setSelectedMapNode(null);
+    cabin.setSelectedDevice(selectedDeviceIndex);
+    updateJournalBottomNav();
+    if (!silent) audio.playFocusChime('projects');
     return;
   }
 
@@ -1219,6 +1248,8 @@ navPills.forEach((pill) => {
 });
 btnBack.addEventListener('click', () => setStation('overview'));
 btnClosePanel.addEventListener('click', () => setStation('overview'));
+btnJournalPrevPill?.addEventListener('click', () => flipJournalTo(selectedDeviceIndex - 1));
+btnJournalNextPill?.addEventListener('click', () => flipJournalTo(selectedDeviceIndex + 1));
 btnLantern.addEventListener('click', toggleLamps);
 btnSound.addEventListener('click', toggleSound);
 
@@ -1434,6 +1465,16 @@ canvas.addEventListener('pointerup', (e) => {
     cabin.swirlWhisky();
     audio.playGlassClink();
     showToast('Single-malt on the rocks');
+  } else if (meta.actionType === 'journal-link') {
+    if (activeStation !== 'projects') {
+      setStation('projects');
+    } else {
+      const proj = PORTFOLIO_DATA.projects[selectedDeviceIndex] || PORTFOLIO_DATA.projects[0];
+      if (proj?.url) {
+        audio.playDeviceSelect();
+        window.open(proj.url, '_blank', 'noopener,noreferrer');
+      }
+    }
   } else if (meta.actionType === 'journal-prev') {
     if (activeStation !== 'projects') {
       setStation('projects');
@@ -1539,6 +1580,10 @@ function animate() {
     desiredPos.y += pointerSmooth.y * 0.09;
     desiredTarget.z += pointerSmooth.x * 0.18;
     desiredTarget.y += pointerSmooth.y * 0.12;
+  } else if (activeStation === 'projects') {
+    // Super subtle parallax so the picked-up journal text stays crisp and easy to read
+    desiredPos.x += pointerSmooth.x * 0.014;
+    desiredPos.y += pointerSmooth.y * 0.01;
   } else if (activeStation === 'work' && cabin?.isBoardDragging()) {
     // Keep camera rock-steady while dragging and repinning papers on the corkboard
   } else {
@@ -1570,9 +1615,16 @@ function animate() {
         (hitMeta.id === 'cabin-tv' && activeStation === 'tv') ||
         (hitMeta.id === 'wall-photo' && activeStation === 'photo') ||
         (hitMeta.id === 'cabin-bookshelf' && activeStation === 'bookshelf') ||
-        (hitMeta.id === 'work-board' && activeStation === 'work'))
+        (hitMeta.id === 'work-board' && activeStation === 'work') ||
+        (hitMeta.id === 'journal-blotter' && activeStation === 'projects'))
     ) {
       hitMeta = null;
+    }
+    if (hitMeta && hitMeta.actionType === 'journal-link') {
+      const proj = PORTFOLIO_DATA.projects[selectedDeviceIndex] || PORTFOLIO_DATA.projects[0];
+      if (proj) {
+        hitMeta = { ...hitMeta, label: `OPEN ${(proj.linkKind || 'PROJECT LINK').toUpperCase()} ↗` };
+      }
     }
     if (hitMeta && hitMeta.actionType === 'pick-book') {
       const heldBook = cabin.getInspectedBook();
