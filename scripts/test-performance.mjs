@@ -3,9 +3,20 @@
 import assert from 'node:assert/strict';
 import { readdir } from 'node:fs/promises';
 import { chromium } from 'playwright-core';
+import { ShaderLib } from 'three';
 import { preview } from 'vite';
+import { optimizeCabinLighting } from '../src/lighting.js';
 
-const models = (await readdir('dist/assets')).filter(file => file.endsWith('.glb'));
+// A Three upgrade can change the shader chunks without breaking compilation.
+optimizeCabinLighting();
+for (const shader of [ShaderLib.standard, ShaderLib.physical]) {
+  assert.equal(shader.fragmentShader.match(/if \(directLight\.visible && \(/g)?.length, 3,
+    'Check the point, spot and directional light guards against this version of Three');
+}
+
+const files = await readdir('dist/assets');
+assert.ok(!files.some(file => /^cabin-.*\.webp$/.test(file)), 'Cabin loading image shipped');
+const models = files.filter(file => file.endsWith('.glb'));
 assert.ok(models.length > 0, 'Run npm run build before the smoke test');
 const server = await preview({ preview: { host: '127.0.0.1', open: false, port: 0 } });
 let browser;
@@ -15,7 +26,7 @@ try {
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   page.on('console', msg => {
-    if (/Failed to (attach|load model)|Could not start|WebGLProgram|WebGL: INVALID|Using original HDR/.test(msg.text())) {
+    if (/Failed to (attach|load model)|Could not start|WebGLProgram|Texture marked for update|WebGL: INVALID|Using original HDR/.test(msg.text())) {
       errors.push(msg.text());
     }
   });
@@ -24,31 +35,60 @@ try {
   const assets = Promise.withResolvers();
   let received = 0;
   page.on('response', response => {
-    if (response.url().endsWith('.glb') && response.ok()) received++;
+    if (/\.(glb|bin)$/.test(response.url()) && response.ok()) received++;
   });
   await page.route('**/*', async route => {
     const path = route.request().url();
     if (!path.startsWith(url)) return route.abort();
     if (/\/main-.*\.js$/.test(path)) await scene.promise;
-    if (/\.(glb|bin)$/.test(path)) await assets.promise;
+    if (/\.(glb|bin)$|\/fireplace-[^/]+\.webp$/.test(path)) await assets.promise;
     return route.continue();
   });
 
   await page.addInitScript(() => {
+    // Estimate immutable texture storage, including cubemaps and mip chains.
+    // This is a regression budget, not a measurement of driver memory.
+    const gl = WebGL2RenderingContext.prototype;
+    const bound = new Map();
+    const allocations = new Map();
+    const { bindTexture, deleteTexture, texStorage2D } = gl;
+    gl.bindTexture = function (target, texture) {
+      bound.set(target, texture);
+      return bindTexture.apply(this, arguments);
+    };
+    gl.deleteTexture = function (texture) {
+      allocations.delete(texture);
+      return deleteTexture.apply(this, arguments);
+    };
+    gl.texStorage2D = function (target, levels, format, width, height) {
+      const pixelSize = format === this.RGBA16F ? 8 : 4;
+      const faces = target === this.TEXTURE_CUBE_MAP ? 6 : 1;
+      allocations.set(bound.get(target), width * height * faces * pixelSize * (levels > 1 ? 4 / 3 : 1));
+      return texStorage2D.apply(this, arguments);
+    };
+    window.textureMB = () => Math.round([...allocations.values()].reduce((sum, n) => sum + n, 0) / 1e6);
+
     // Count draws between animation frames without shipping instrumented code.
     let calls = 0;
+    let triangles = 0;
     window.samples = [];
     for (const name of ['drawArrays', 'drawElements', 'drawArraysInstanced', 'drawElementsInstanced']) {
       const proto = WebGL2RenderingContext.prototype;
       const original = proto[name];
       proto[name] = function (...args) {
-        if (this.canvas.id === 'scene-canvas') calls++;
+        if (this.canvas.id === 'scene-canvas') {
+          calls++;
+          if (args[0] === this.TRIANGLES) {
+            const count = name.startsWith('drawArrays') ? args[2] : args[1];
+            triangles += count / 3 * (name.endsWith('Instanced') ? args.at(-1) : 1);
+          }
+        }
         return original.apply(this, args);
       };
     }
     function measure(time) {
-      if (calls) window.samples.push({ time, calls });
-      calls = 0;
+      if (calls) window.samples.push({ time, calls, triangles });
+      calls = triangles = 0;
       requestAnimationFrame(measure);
     }
     requestAnimationFrame(measure);
@@ -66,62 +106,88 @@ try {
   });
 
   await page.goto(url, { waitUntil: 'domcontentloaded' });
+  await page.locator('#scene-canvas').waitFor({ state: 'visible' });
+  assert.equal(await page.locator('.cabin-preview, #loader-veil').count(), 0);
   const station = id => page.locator(`[data-station="${id}"]`);
   await station('work').click();
-  await page.locator('#station-preview a').first().waitFor();
+  await page.locator('#station-links a').first().waitFor();
   assert.equal(await page.evaluate(() => window.samples.length), 0);
   scene.resolve();
-  const live = page.locator('body:not(.preview)');
+  const live = page.locator('#scene-canvas:not([inert])');
   await live.waitFor();
   assert.equal(received, 0);
   await page.locator('[data-station="work"].is-active').waitFor();
   await page.keyboard.press('Escape');
   assets.resolve();
   await page.waitForFunction(n => performance.getEntriesByType('resource')
-    .filter(r => r.name.endsWith('.glb')).length >= n, models.length);
+    .filter(r => /\.(glb|bin)$/.test(r.name)).length >= n, models.length);
   await page.waitForFunction(() => window.playing === true);
   assert.equal(received, models.length);
   // Allow the last uploads, shadow refresh and the interaction rate boost to finish.
   await page.waitForTimeout(2500);
   await page.evaluate(() => { window.samples.length = 0; });
   await page.waitForFunction(() => window.samples.length >= 25);
-  const { draws, fps, bytes } = await page.evaluate(() => {
-    const counts = window.samples.map(s => s.calls).sort((a, b) => a - b);
+  const { draws, triangles, fps, bytes } = await page.evaluate(() => {
+    const median = window.samples.slice().sort((a, b) => a.calls - b.calls)[Math.floor(window.samples.length / 2)];
     const duration = window.samples.at(-1).time - window.samples[0].time;
     return {
-      draws: counts[Math.floor(counts.length / 2)],
-      fps: Math.round((counts.length - 1) * 1000 / duration),
+      draws: median.calls,
+      triangles: median.triangles,
+      fps: Math.round((window.samples.length - 1) * 1000 / duration),
       bytes: performance.getEntriesByType('resource').reduce((sum, r) => sum + r.encodedBodySize, 0),
     };
   });
-  console.log({ models: received, draws, fps, bytes });
-  assert.ok(draws > 100 && draws < 600, 'Unexpected overview draw count');
+  const textureMB = await page.evaluate(() => window.textureMB());
+  console.log({ models: received, draws, triangles, fps, bytes, textureMB });
+  assert.ok(textureMB > 50 && textureMB < 155, 'Overview texture budget exceeded');
+  assert.ok(triangles > 140_000 && triangles < 200_000, 'Unexpected overview triangle count');
+  assert.ok(draws > 100 && draws < 315, 'Unexpected overview draw count');
   assert.ok(fps <= 26, 'Idle frame cap exceeded');
-  assert.ok(bytes < 13_000_000, 'Scene resource budget exceeded');
+  assert.ok(bytes < 4_800_000, 'Scene resource budget exceeded');
+
+  const coversLoaded = n => performance.getEntriesByType('resource')
+    .filter(r => r.name.includes('/assets/books/')).length === n;
+  assert.ok(await page.evaluate(coversLoaded, 0), 'Full book covers loaded before approaching the shelf');
+  await page.mouse.click(102, 397);
+  await page.waitForFunction(coversLoaded, 12);
 
   for (const id of ['about', 'work', 'projects', 'links']) {
     await station(id).click();
     await page.locator(`[data-station="${id}"].is-active`).waitFor();
     await page.waitForTimeout(800);
+    if (id === 'work') {
+      await page.mouse.click(639, 402);
+      await page.waitForFunction(() => document.querySelector('#hover-tooltip').textContent.includes('PIN BACK'));
+    }
     if (id === 'projects') {
       await page.keyboard.press('ArrowRight');
       await page.waitForTimeout(900);
     }
   }
   assert.equal(await page.evaluate(() => window.playing), false);
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => window.playing === true);
+  // Detail maps stay alive for the return animation. After it settles the
+  // journal, artwork and book textures should no longer occupy GPU memory.
+  await page.waitForFunction(budget => window.textureMB() <= budget, textureMB + 3);
+  console.log('Texture MB after returning to the overview', await page.evaluate(() => window.textureMB()));
+
+  await station('work').click();
+  await page.locator('[data-station="work"].is-active').waitFor();
+  await page.waitForTimeout(700);
   await page.evaluate(() => {
     const gl = document.querySelector('#scene-canvas').getContext('webgl2');
     window.loss = gl.getExtension('WEBGL_lose_context');
     window.loss.loseContext();
   });
-  await page.locator('body.preview #station-preview a').first().waitFor();
+  await page.locator('#scene-canvas[inert] ~ #station-links a').first().waitFor();
   await station('about').click();
   await page.evaluate(() => window.loss.restoreContext());
   await live.waitFor();
   await page.locator('[data-station="about"].is-active').waitFor();
   await page.keyboard.press('Escape');
   await page.waitForFunction(() => window.playing === true);
-  await page.waitForTimeout(600);
+  await page.waitForTimeout(2100);
   assert.deepEqual(errors, []);
   console.log('Progressive navigation, idle rendering, TV visibility and WebGL recovery passed.');
 } finally {

@@ -1,10 +1,9 @@
 import { PORTFOLIO_DATA as data } from './portfolio-data.js';
 
 // The HTML and these links work independently of WebGL and the model downloads.
-const panel = document.querySelector('#station-preview');
+const panel = document.querySelector('#station-links');
 const stations = Array.from(document.querySelectorAll('.nav-pill'));
 const canvas = document.querySelector('#scene-canvas');
-let preview = true;
 let pendingStation;
 let selected = null;
 
@@ -41,7 +40,7 @@ function showStation(button) {
 }
 
 document.querySelector('.hud-top').addEventListener('click', (event) => {
-  if (!preview) return;
+  if (!canvas.inert) return;
   const button = event.target.closest('button');
   if (!button) return;
   event.stopPropagation();
@@ -49,7 +48,7 @@ document.querySelector('.hud-top').addEventListener('click', (event) => {
 }, { capture: true });
 
 window.addEventListener('keydown', (event) => {
-  if (!preview || event.ctrlKey || event.metaKey || event.altKey) return;
+  if (!canvas.inert || event.ctrlKey || event.metaKey || event.altKey) return;
   event.stopImmediatePropagation();
   if (event.key === 'Escape') showStation(null);
   if (!event.repeat && /^[1-4]$/.test(event.key)) showStation(stations[Number(event.key) - 1]);
@@ -59,24 +58,22 @@ window.addEventListener('keydown', (event) => {
 // after Three has submitted a new frame, preserving any choice made meanwhile.
 canvas.addEventListener('webglcontextlost', event => {
   event.preventDefault();
-  if (preview) return;
-  preview = true;
-  document.body.classList.add('preview');
+  if (canvas.inert) return;
+  canvas.inert = true;
   const active = stations.find(pill => pill.classList.contains('is-active'));
   if (active) showStation(active);
   pendingStation = undefined;
 });
 
-function revealCabin(setStation) {
-  preview = false;
+function enableSceneControls(setStation) {
+  canvas.inert = false;
   panel.hidden = true;
   panel.replaceChildren();
-  document.body.classList.remove('preview');
   if (pendingStation) setStation(pendingStation, { silent: true });
   selected = null;
   pendingStation = undefined;
 }
 
 import('./main.js')
-  .then(({ startCabin }) => startCabin(revealCabin))
+  .then(({ startCabin }) => startCabin(enableSceneControls))
   .catch(error => console.warn('Could not start the 3D cabin', error));

@@ -42,7 +42,7 @@ export default defineConfig({
           html,
           tags: [...modules].map(name => ({
             tag: 'link', injectTo: 'head',
-            attrs: { rel: 'modulepreload', fetchpriority: 'low', href: '/' + name },
+            attrs: { rel: 'modulepreload', fetchpriority: 'high', href: '/' + name },
           })),
         };
       },

@@ -47,7 +47,7 @@ function wrapParagraphs(ctx, rawText, maxWidth) {
  * Draws the vintage glossy-matte scenic Front Photo side of the mantel postcard
  * using our real alpine twilight forest photo with warm Kodachrome grading & cream borders.
  */
-function createPostcardFrontTexture(photoUrl, maxAniso) {
+function createPostcardFrontTexture(photoUrl, maxAniso, queuePaint) {
   const w = 1080;
   const h = 720;
   const cv = document.createElement('canvas');
@@ -154,7 +154,7 @@ function createPostcardFrontTexture(photoUrl, maxAniso) {
     tex.needsUpdate = true;
   }
 
-  render();
+  queuePaint(render, [tex], ['about', 'clock']);
 
   const img = new Image();
   img.crossOrigin = 'anonymous';
@@ -211,7 +211,7 @@ function drawMapleLeaf(ctx, cx, cy, r) {
  * Draws the classic divided-back vintage postcard (matte cardstock, perforated CANADA stamp,
  * ONTARIO postmark cancellation, handwritten personal bio on left, factual details on right).
  */
-function createPostcardBackTexture(portfolioData, maxAniso) {
+function createPostcardBackTexture(portfolioData, maxAniso, queuePaint) {
   const w = 1080;
   const h = 720;
   const cv = document.createElement('canvas');
@@ -411,7 +411,7 @@ function createPostcardBackTexture(portfolioData, maxAniso) {
     tex.needsUpdate = true;
   }
 
-  render();
+  queuePaint(render, [tex], ['about']);
   if (typeof document !== 'undefined' && document.fonts) {
     Promise.all([
       document.fonts.load('400 40px "Shadows Into Light"'),
@@ -433,6 +433,7 @@ function createPostcardBackTexture(portfolioData, maxAniso) {
  *    clicking the held postcard smoothly flips 180° between Front Photo <-> Back Bio!
  */
 export function buildAboutPostcard({
+  queuePaint,
   hearthGroup,
   portfolioData,
   maxAnisotropy,
@@ -464,7 +465,7 @@ export function buildAboutPostcard({
   cardHolder.add(cardCore);
 
   // Front Photo face (+Z)
-  const frontTex = createPostcardFrontTexture(forestUrl, maxAnisotropy);
+  const frontTex = createPostcardFrontTexture(forestUrl, maxAnisotropy, queuePaint);
   const frontMat = new THREE.MeshStandardMaterial({
     map: frontTex,
     roughness: 0.92,
@@ -478,7 +479,7 @@ export function buildAboutPostcard({
   cardHolder.add(frontPlane);
 
   // Back Bio face (-Z, rotated Math.PI around Y so UVs read naturally un-mirrored!)
-  const backTex = createPostcardBackTexture(portfolioData, maxAnisotropy);
+  const backTex = createPostcardBackTexture(portfolioData, maxAnisotropy, queuePaint);
   const backMat = new THREE.MeshStandardMaterial({
     map: backTex,
     roughness: 1.0,

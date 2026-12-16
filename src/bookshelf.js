@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import atlasUrl from '../generated/preview/covers.webp';
+import { covers } from '../generated/scene-layout.json';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 
@@ -326,11 +328,10 @@ function createSpineTexture(book, maxAniso) {
  *  - Spine faces +Z (outward into the cabin)
  *  - Real front cover faces +X (rotates -PI/2 around Y when picked up to face camera straight-on!)
  */
-function buildCuratedBookMesh(book, texLoader, maxAniso, sharedMats) {
+function buildCuratedBookMesh(book, frontTex, maxAniso, sharedMats) {
   const g = new THREE.Group();
   const { height: H, depth: D, thickness: T } = book;
 
-  const frontTex = texLoader.load(book.coverUrl);
   frontTex.colorSpace = THREE.SRGBColorSpace;
   frontTex.anisotropy = maxAniso;
 
@@ -390,31 +391,30 @@ function buildCuratedBookMesh(book, texLoader, maxAniso, sharedMats) {
 
   // 2. Woven cloth headband & tailband tucked at top/bottom of spine edge
   const endbandMat = new THREE.MeshStandardMaterial({ color: book.accent, roughness: 0.85 });
-  for (const ey of [overhangY + 0.002, H - overhangY - 0.002]) {
-    const eb = new THREE.Mesh(new THREE.CylinderGeometry(0.0022, 0.0022, pageW * 0.92, 8), endbandMat);
-    eb.rotation.z = Math.PI / 2;
-    eb.position.set(0, ey, D * 0.5 - 0.0055);
-    g.add(eb);
-  }
+  const bands = [overhangY + 0.002, H - overhangY - 0.002].map(y =>
+    new THREE.CylinderGeometry(0.0022, 0.0022, pageW * 0.92, 8)
+      .rotateZ(Math.PI / 2).translate(0, y, D * 0.5 - 0.0055));
+  const endbands = new THREE.Mesh(mergeGeometries(bands), endbandMat);
+  g.add(endbands);
 
-  // Draw the artwork and all five matching edges in two batches per board.
-  for (const [sign, artwork] of [[1, frontMat], [-1, backBoardMat]]) {
-    const geometry = new THREE.BoxGeometry(boardT, H, D - 0.004);
-    const indices = geometry.index.array;
-    if (sign < 0) {
-      // Put the -X face first while retaining the original UVs and winding.
-      const plusX = indices.slice(0, 6);
-      indices.copyWithin(0, 6, 12);
-      indices.set(plusX, 6);
-    }
-    geometry.clearGroups();
-    geometry.addGroup(0, 6, 0);
-    geometry.addGroup(6, 30, 1);
-    const board = new THREE.Mesh(geometry, [artwork, boardEdgeMat]);
-    board.position.set(sign * (T - boardT) / 2, H / 2, -0.002);
-    board.castShadow = board.receiveShadow = true;
-    g.add(board);
-  }
+  // The outer +X and -X faces each carry their own art. Draw all ten
+  // remaining faces together, keeping their original winding and UVs.
+  const boards = [1, -1].map(sign =>
+    new THREE.BoxGeometry(boardT, H, D - 0.004)
+      .translate(sign * (T - boardT) / 2, H / 2, -0.002));
+  const binding = mergeGeometries(boards);
+  const indices = binding.index.array;
+  // BoxGeometry starts with +X then -X. Swap the first board's -X
+  // with the second board's -X so the two artwork faces come first.
+  const inside = indices.slice(6, 12);
+  indices.copyWithin(6, 42, 48);
+  indices.set(inside, 42);
+  binding.addGroup(0, 6, 0);
+  binding.addGroup(6, 6, 1);
+  binding.addGroup(12, 60, 2);
+  const board = new THREE.Mesh(binding, [frontMat, backBoardMat, boardEdgeMat]);
+  board.castShadow = board.receiveShadow = true;
+  g.add(board);
 
   // 5. Realistic Curved Cylindrical Spine Arc (+Z outward, smoothly wraps around both cover boards!)
   const spineArcGeo = new THREE.CylinderGeometry(
@@ -436,11 +436,85 @@ function buildCuratedBookMesh(book, texLoader, maxAniso, sharedMats) {
   g.add(spineMesh);
 
   // Solid spine backing cap so zero light leaks through top/bottom of the curved spine
-  const spineCap = new THREE.Mesh(new RoundedBoxGeometry(T, H, 0.005, 2, 0.0015), boardEdgeMat);
+  const spineCap = new THREE.Mesh(new RoundedBoxGeometry(T, H, 0.005, 1, 0.0015), boardEdgeMat);
   spineCap.position.set(0, H * 0.5, D * 0.5 - 0.0055);
   g.add(spineCap);
 
-  return g;
+  return { mesh: g, pages, board, bands: endbands, spine: spineMesh, cap: spineCap };
+}
+
+// The books only move in the library view. Use the same geometry in the
+// overview, grouped by finish instead of drawing seven surfaces per title.
+// A second UV set keeps the paper and leather normal maps at their own scale.
+function batchShelf(books, coversAtlas, maxAniso) {
+  const group = new THREE.Group();
+  const canvas = document.createElement('canvas');
+  canvas.width = 64 * books.size;
+  canvas.height = 308;
+  const ctx = canvas.getContext('2d');
+  const spines = new THREE.CanvasTexture(canvas);
+  for (const atlas of [spines, coversAtlas]) {
+    atlas.colorSpace = THREE.SRGBColorSpace;
+    atlas.anisotropy = maxAniso;
+    atlas.channel = 1;
+  }
+
+  const batches = new Map();
+  function append(key, mesh, material, range, atlas, column) {
+    const id = key + '/' + material.roughness;
+    if (!batches.has(id)) {
+      const shared = material.clone();
+      if (atlas) shared.map = atlas;
+      if (!shared.map) {
+        shared.color.set(0xffffff);
+        shared.vertexColors = true;
+      }
+      batches.set(id, { shared, parts: [], mesh });
+    }
+    const part = mesh.geometry.clone();
+    if (range) part.setIndex(new THREE.BufferAttribute(part.index.array.slice(range.start, range.start + range.count), 1));
+    mesh.updateMatrix();
+    part.applyMatrix4(mesh.matrix).applyMatrix4(mesh.parent.matrix);
+    if (atlas) {
+      const uv = part.attributes.uv.clone();
+      const count = atlas === spines ? books.size : covers.length;
+      for (let i = 0; i < uv.count; ++i) uv.setX(i, (column + uv.getX(i)) / count);
+      part.setAttribute('uv1', uv);
+    }
+    if (!material.map) {
+      const colors = new Float32Array(part.attributes.position.count * 3);
+      for (let i = 0; i < colors.length; i += 3) material.color.toArray(colors, i);
+      part.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    }
+    batches.get(id).parts.push(part);
+  }
+
+  let column = 0;
+  for (const { mesh, pages, bands, board, spine, cap, frontTex } of books.values()) {
+    // These matrices must be local to the shelf, independent of its room pose.
+    mesh.updateMatrix();
+    const [front, back, edge] = board.material;
+    const [a, b, c] = board.geometry.groups;
+    ctx.drawImage(spine.material.map.image, column * 64, 0, 64, canvas.height);
+    append('spine', spine, spine.material, null, spines, column++);
+    append('front', board, front, a, coversAtlas, Math.round(frontTex.offset.x * covers.length));
+    append('back', board, back, b);
+    append('edge', board, edge, c);
+    append('pages', pages, pages.material);
+    append('bands', bands, bands.material);
+    append('cap', cap, cap.material);
+    mesh.visible = false;
+  }
+
+  for (const { shared, parts, mesh } of batches.values()) {
+    const batch = new THREE.Mesh(mergeGeometries(parts), shared);
+    batch.castShadow = mesh.castShadow;
+    batch.receiveShadow = mesh.receiveShadow;
+    // The individual book meshes remain the raycast targets in both views.
+    batch.raycast = () => {};
+    group.add(batch);
+  }
+  return group;
 }
 
 /**
@@ -539,6 +613,7 @@ export function populateCuratedBookshelf({
   shelfModel,
   encyclopediaModel,
   texLoader,
+  detail,
   maxAnisotropy,
   tagInteractive,
   interactiveTargets,
@@ -588,7 +663,11 @@ export function populateCuratedBookshelf({
 
   const interactiveBooks = new Map();
   const stationary = new THREE.Group();
-
+  const atlas = texLoader.load(atlasUrl, () => {
+    for (const { frontTex } of interactiveBooks.values()) {
+      if (frontTex.source === atlas.source) frontTex.needsUpdate = true;
+    }
+  });
   // Helper to place a horizontal stack of genuine Poly Haven scanned leather books cleanly on any shelf!
   function placePolyHavenStack(shelfY, centerX, count, seed) {
     if (!phFactory) return;
@@ -624,7 +703,14 @@ export function populateCuratedBookshelf({
 
     for (let i = 0; i < rowBooks.length; i++) {
       const spec = rowBooks[i];
-      const mesh = buildCuratedBookMesh(spec, texLoader, maxAnisotropy, sharedMats);
+      const frontTex = new THREE.Texture();
+      frontTex.source = atlas.source;
+      const tile = covers.indexOf(spec.coverUrl.split('/').pop());
+      frontTex.repeat.x = 1 / covers.length;
+      frontTex.offset.x = tile / covers.length;
+      detail(frontTex, 'bookshelf', spec.coverUrl, { width: frontTex.repeat.x, left: frontTex.offset.x });
+      const parts = buildCuratedBookMesh(spec, frontTex, maxAnisotropy, sharedMats);
+      const { mesh } = parts;
       const bx = cursorX + spec.thickness * 0.5;
       const by = SHELF_Y[shelfNum];
       const bz = SHELF_FRONT_Z - spec.depth * 0.5 - ((i % 3) * 0.006);
@@ -634,7 +720,8 @@ export function populateCuratedBookshelf({
 
       const entry = {
         spec,
-        mesh,
+        frontTex,
+        ...parts,
         restPos: new THREE.Vector3(bx, by, bz),
         restQuat: new THREE.Quaternion(),
         hoverLerp: 0,
@@ -736,6 +823,9 @@ export function populateCuratedBookshelf({
     booksRoot.add(mesh);
   }
 
+  const resting = batchShelf(interactiveBooks, atlas, maxAnisotropy);
+  booksRoot.add(resting);
+
   // ---- INTERACTIVE BOOK PICK-UP & FRONT COVER INSPECTION CONTROLLER ----
   let inspectedBookId = null;
   const tmpCamWorldPos = new THREE.Vector3();
@@ -766,7 +856,15 @@ export function populateCuratedBookshelf({
   }
 
   let settling = false;
-  function update(dt, camera, hoveredId, pointerSmooth) {
+  function update(dt, camera, hoveredId, pointerSmooth, browsing) {
+    const moving = browsing || settling || !!inspectedBookId;
+    if (resting.visible === moving) {
+      resting.visible = !moving;
+      for (const { mesh, spine } of interactiveBooks.values()) {
+        mesh.visible = moving;
+        if (!moving) spine.material.map.dispose();
+      }
+    }
     if (!settling && !inspectedBookId && !hoveredId) return;
     settling = false;
     const safeDt = Math.min(dt, 0.05);

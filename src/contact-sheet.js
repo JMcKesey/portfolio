@@ -10,7 +10,7 @@ function hash2(x, y) {
  * listing all 5 live frequencies (Email, GitHub, LinkedIn, X, OTU Ring) so visitors know where to tune
  * without any sidebar UI.
  */
-function createFrequencySheetTexture(stations, maxAniso) {
+function createFrequencySheetTexture(stations, maxAniso, queuePaint) {
   const w = 640;
   const h = 512;
   const cv = document.createElement('canvas');
@@ -110,7 +110,7 @@ function createFrequencySheetTexture(stations, maxAniso) {
     tex.needsUpdate = true;
   }
 
-  render();
+  queuePaint(render, [tex], ['links']);
   if (typeof document !== 'undefined' && document.fonts) {
     Promise.all([document.fonts.load('700 44px "Caveat"'), document.fonts.ready])
       .then(() => render())
@@ -125,6 +125,7 @@ function createFrequencySheetTexture(stations, maxAniso) {
  * the Poly Haven shortwave transceiver, with 5 individually clickable 3D frequency rows!
  */
 export function buildRadioFrequencySheet({
+  queuePaint,
   consoleGroup,
   consoleTopY,
   portfolioData,
@@ -170,7 +171,7 @@ export function buildRadioFrequencySheet({
   }
   geo.computeVertexNormals();
 
-  const sheetTex = createFrequencySheetTexture(stations, maxAnisotropy);
+  const sheetTex = createFrequencySheetTexture(stations, maxAnisotropy, queuePaint);
   const sheetMesh = new THREE.Mesh(
     geo,
     new THREE.MeshStandardMaterial({
@@ -185,7 +186,7 @@ export function buildRadioFrequencySheet({
   sheetHolder.add(sheetMesh);
 
   // 5 individually clickable invisible row hitboxes aligned directly to the handwritten frequency lines!
-  const hitMat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false });
+  const hitMat = new THREE.MeshBasicMaterial({ visible: false });
   const rowStepZ = (66 / 512) * sheetH;
   const rowStartZ = (138 / 512 - 0.5) * sheetH;
 

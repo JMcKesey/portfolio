@@ -1,9 +1,34 @@
 import * as THREE from 'three';
-import { tables, previews } from '../generated/scene-layout.json';
+import { tables, previews, detailStations } from '../generated/scene-layout.json';
 
+const packed = import.meta.glob('../generated/packed/*.bin', {
+  eager: true, query: '?url', import: 'default',
+});
+const detailAssets = import.meta.glob('../generated/detail/*.webp', {
+  eager: true, query: '?url&no-inline', import: 'default',
+});
 const assets = import.meta.glob('../generated/*.{glb,webp}', {
   eager: true, query: '?url', import: 'default',
 });
+
+// Decompress while the transfer is in progress. Keep the ordinary GLB for
+// browsers without native streams and hosts that rewrite the gzip response.
+async function fetchModel(url, compressed) {
+  if (compressed && typeof DecompressionStream === 'function') {
+    try {
+      const response = await fetch(compressed);
+      if (response.ok) {
+        const raw = response.body.pipeThrough(new DecompressionStream('gzip'));
+        return await new Response(raw).arrayBuffer();
+      }
+    } catch {
+      // Fall through to the uncompressed variant.
+    }
+  }
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  return response.arrayBuffer();
+}
 
 // The only images needed to start are tiny, embedded in the JS bundle.
 export async function createSceneStream() {
@@ -17,10 +42,8 @@ export async function createSceneStream() {
   function model(name) {
     if (!models.has(name)) {
       const url = assets[`../generated/${name}.glb`];
-      const bytes = fetch(url).then(response => {
-        if (!response.ok) throw new Error(`HTTP ${response.status}`);
-        return response.arrayBuffer();
-      });
+      const compressed = packed[`../generated/packed/${name}.bin`];
+      const bytes = fetchModel(url, compressed);
       models.set(name, Promise.all([loader, bytes]).then(([{ parseModel }, buffer]) => parseModel(buffer)).catch(error => {
         console.warn(`Failed to load model ${name}`, error);
         return null;
@@ -42,7 +65,10 @@ export async function createSceneStream() {
 
   function mount(name, attach, companion) {
     Promise.all([model(name), companion && model(companion)]).then(([mesh, extra]) => {
-      if (mesh) pending.push({ name, attach: () => attach(mesh, extra) });
+      if (mesh) pending.push({ name, attach() {
+        attach(mesh, extra);
+        if (detailStations[name]) trackModel(name, mesh);
+      } });
     });
   }
 
@@ -51,7 +77,7 @@ export async function createSceneStream() {
     // Downloads often complete together. Spread the texture uploads over
     // several frames and avoid attaching every cached model to the first render.
     for (let i = 0; i < 3 && upgrades.length; i++) upgrades.shift()();
-    if (!pending.length) return false;
+    if (!pending.length) return;
     let remaining = 2;
     const deadline = performance.now() + 3;
     do {
@@ -62,7 +88,6 @@ export async function createSceneStream() {
         console.error(`Failed to attach cabin model ${name}`, error);
       }
     } while (--remaining && pending.length && performance.now() < deadline);
-    return true;
   }
 
   function pixel(color) {
@@ -76,33 +101,112 @@ export async function createSceneStream() {
 
   const defaults = { nor: pixel('#8080ff'), arm: pixel('#ffdd00') };
   const imageLoader = new THREE.ImageLoader();
-  // Repeated wood and stone materials differ only in UV transform. Share
-  // Three's Source so they also share the GPU allocation after upgrading.
+  // Keep the overview source so that leaving a station can release its
+  // large GPU allocation. Every UV transform of a map shares one source.
+  const levels = [];
+  let station = 'overview';
+  let approach = null;
+
+  function apply(level, source) {
+    for (const view of level.views) {
+      view.dispose();
+      view.source = source;
+      if (level.tile) {
+        view.repeat.x = source === level.base ? level.tile.width : 1;
+        view.offset.x = source === level.base ? level.tile.left : 0;
+      }
+      if (view.image) view.needsUpdate = true;
+    }
+  }
+
+  function select(level) {
+    const close = level.stations.includes(station) || level.stations.includes(approach);
+    if (!close) {
+      if (level.request && !level.timer) {
+        // Keep both sides of a camera transition sharp. A fast return
+        // cancels eviction without another decode or upload.
+        level.timer = setTimeout(() => {
+          level.timer = null;
+          level.request = null;
+          if (level.full) {
+            level.full = false;
+            upgrades.push(() => { if (!level.full) apply(level, level.base); });
+          }
+        }, 1400);
+      }
+      return;
+    }
+    clearTimeout(level.timer);
+    level.timer = null;
+    if (level.request) return;
+    const token = level.request = {};
+    imageLoader.load(level.url, image => {
+      upgrades.push(() => {
+        if (level.request !== token) return;
+        level.full = true;
+        apply(level, new THREE.TextureSource(image));
+      });
+    }, undefined, () => {
+      if (level.request === token) level.request = null;
+    });
+  }
+
+  function track(views, stations, url, tile) {
+    const level = { views, stations, url, base: views[0].source, tile };
+    if (url) {
+      levels.push(level);
+      select(level);
+    }
+    return level;
+  }
+
+  function focus(active, nearby) {
+    if (station === active && approach === nearby) return;
+    station = active;
+    approach = nearby;
+    for (const level of levels) select(level);
+  }
+
+  function trackModel(name, root) {
+    const textures = new Set();
+    root.traverse(object => {
+      if (!object.isMesh || !object.visible) return;
+      for (const value of Object.values(object.material)) {
+        if (value?.isTexture) textures.add(value);
+      }
+    });
+    for (const map of textures) {
+      track([map], detailStations[name], detailAssets[`../generated/detail/${map.name}.webp`]);
+    }
+  }
+
   const maps = new Map();
   function texture(name, channel) {
     const file = channel ? `${name}-${channel}` : name;
     if (!maps.has(file)) {
-      const views = [];
-      maps.set(file, views);
+      const view = new THREE.Texture(defaults[channel] || images[name]);
+      view.needsUpdate = true;
+      const level = track([view], detailStations[name], detailAssets[`../generated/detail/${file}.webp`]);
+      maps.set(file, level);
       imageLoader.load(assets[`../generated/${file}.webp`], image => {
         upgrades.push(() => {
-          const source = new THREE.TextureSource(image);
-          for (const view of views) {
-            view.dispose();
-            view.source = source;
-            view.needsUpdate = true;
-          }
+          level.base = new THREE.TextureSource(image);
+          if (!level.full) apply(level, level.base);
         });
       });
+      return view;
     }
-    const views = maps.get(file);
-    const texture = views.length ? views[0].clone() : new THREE.Texture(defaults[channel] || images[name]);
-    texture.needsUpdate = true;
-    views.push(texture);
-    return texture;
+    const { views } = maps.get(file);
+    const view = views[0].clone();
+    views.push(view);
+    return view;
   }
 
-  return { mount, flush, texture };
+  function detail(view, stationId, url, tile) {
+    track([view], [stationId], url, tile);
+  }
+
+  return { mount, flush, texture, detail, focus };
 }
 
 // A table must support the journal, radio or lantern even on a failed download.

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { optimizeCabinLighting, watchShadowCasters } from './lighting.js';
 import { loadEnvironment } from './environment.js';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
@@ -46,6 +47,7 @@ const hudAudioCorner = document.getElementById('hud-audio-corner');
 // =========================================================================
 // RENDERER, HDRI ENVIRONMENT & CINEMATIC POST-PROCESSING
 // =========================================================================
+optimizeCabinLighting();
 const renderer = new THREE.WebGLRenderer({
   canvas,
   antialias: false,
@@ -67,6 +69,7 @@ renderer.setPixelRatio(initialPR);
 renderer.setSize(window.innerWidth, window.innerHeight, false);
 
 const scene = new THREE.Scene();
+watchShadowCasters(scene);
 const cssScene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 45);
 const maxAniso = Math.min(renderer.capabilities.getMaxAnisotropy(), 4);
@@ -2247,24 +2250,38 @@ const desiredTarget = new THREE.Vector3();
 
 // Keep the fire and snow moving at rest. Raise the frame budget during interaction.
 let lastInput = -Infinity;
-let lastPropInput = -Infinity;
 let lastFrame = -Infinity;
-let lastShadow = -Infinity;
-let shadowsSettled = false;
 for (const event of ['pointermove', 'pointerdown', 'pointerup', 'keydown', 'wheel']) {
-  window.addEventListener(event, (e) => {
-    lastInput = performance.now();
-    if (event === 'pointerdown' || event === 'pointerup' || e.buttons || event === 'keydown') {
-      lastPropInput = lastInput;
-    }
-  }, { passive: true });
+  window.addEventListener(event, () => { lastInput = performance.now(); }, { passive: true });
 }
 
 let contextLost = false;
-let revealAfterRender;
+let onFirstFrame;
 canvas.addEventListener('webglcontextlost', () => {
   contextLost = true;
   crtTv.setVisibility(0);
+  // Detach Three's disposal callbacks while they still belong to the lost
+  // context. A later detail eviction must only release handles from the
+  // restored context. The CPU sources remain ready for the next upload.
+  const textures = new Set([scene.environment]);
+  scene.traverse(object => {
+    if (object.shadow) object.shadow.dispose();
+    if (!object.material) return;
+    const materials = Array.isArray(object.material) ? object.material : [object.material];
+    for (const material of materials) {
+      for (const value of Object.values(material)) if (value?.isTexture) textures.add(value);
+      for (const uniform of Object.values(material.uniforms || {})) {
+        if (uniform.value?.isTexture) textures.add(uniform.value);
+      }
+    }
+  });
+  for (const texture of textures) texture?.dispose();
+  cabin?.releasePageTextures();
+  composer.readBuffer.dispose();
+  bloomPass.renderTargetBright.dispose();
+  for (const target of [...bloomPass.renderTargetsHorizontal, ...bloomPass.renderTargetsVertical]) {
+    target.dispose();
+  }
 });
 canvas.addEventListener('webglcontextrestored', () => {
   contextLost = false;
@@ -2282,16 +2299,7 @@ function animate(now) {
   if (delta < interval - 0.5) return;
   lastFrame = now - (delta > 2 * interval ? 0 : Math.max(0, delta - interval));
 
-  if (cabin.attachReadyModels()) shadowsSettled = false;
-
-  // Four shadow lights cost 14 scene passes. Refresh during prop motion and
-  // once more after settling, then reuse the maps while the camera moves.
-  const moving = now - lastPropInput < 2000 || cabin.hasMovingLogs();
-  if ((moving || !shadowsSettled) && now - lastShadow >= 150) {
-    renderer.shadowMap.needsUpdate = true;
-    lastShadow = now;
-    shadowsSettled = !moving;
-  }
+  cabin.attachReadyModels();
   const deltaSeconds = Math.max(0, now - (previousTime ?? now)) / 1000;
   const dt = Math.min(deltaSeconds, 0.05);
   previousTime = now;
@@ -2472,7 +2480,7 @@ function animate(now) {
     const targetExp = count === 2 ? 1.24 : count === 1 ? 1.38 : 1.54;
     renderer.toneMappingExposure += (targetExp - renderer.toneMappingExposure) * Math.min(1, dt * 1.1);
     cabin.update(dt, elapsed);
-    cabin.updateBookshelf(dt, camera, pointerSmooth, activeStation);
+    cabin.updateDetails(dt, camera, pointerSmooth, activeStation);
     cabin.updateDetectiveBoard(dt, camera, pointerSmooth);
     cabin.updateAboutPostcard(dt, camera, pointerSmooth);
     cabin.updateContactSheet(dt, camera, pointerSmooth);
@@ -2486,15 +2494,38 @@ function animate(now) {
   finishPass.uniforms.uTime.value = elapsed;
   composer.render();
   cssRenderer.render(cssScene, camera);
-  if (revealAfterRender) {
-    revealAfterRender(setStation);
-    revealAfterRender = null;
+  if (onFirstFrame) {
+    onFirstFrame(setStation);
+    onFirstFrame = null;
   }
 }
 
+// Compile the shelf's book finishes in the background so the network
+// response doesn't also block a frame waiting for all their shaders.
+function prepareShelf(root) {
+  const previous = renderer.getRenderTarget();
+  renderer.setRenderTarget(composer.readBuffer);
+  const compiled = renderer.compileAsync(root, camera, scene);
+  renderer.setRenderTarget(previous);
+  root.visible = false;
+  compiled.finally(() => { root.visible = true; });
+}
+
 export async function startCabin(onReady) {
-  canvas.addEventListener('webglcontextrestored', () => { revealAfterRender = onReady; });
-  cabin = await buildCabinScene(scene, crtTv, maxAniso, initialTape.id);
+  canvas.addEventListener('webglcontextrestored', () => { onFirstFrame = onReady; });
+  // Precompile the lens and bloom passes while the room is built.
+  // Three's scene compiler only sees the regular color-pass materials.
+  const quad = new THREE.BufferGeometry();
+  const passes = new THREE.Scene();
+  passes.add(new THREE.Mesh(quad, [
+    bloomPass.materialHighPassFilter, ...bloomPass.separableBlurMaterials,
+    bloomPass.compositeMaterial, bloomPass.blendMaterial,
+  ]));
+  renderer.setRenderTarget(composer.readBuffer);
+  renderer.compile(passes, camera);
+  renderer.setRenderTarget(null);
+  renderer.compile(new THREE.Mesh(quad, finishPass.material), camera, new THREE.Scene());
+  cabin = await buildCabinScene(scene, crtTv, maxAniso, initialTape.id, prepareShelf);
   camGoalPos.copy(cabin.cameraPresets.overview.pos);
   camGoalTarget.copy(cabin.cameraPresets.overview.target);
   camCurrentPos.copy(camGoalPos);
@@ -2506,7 +2537,7 @@ export async function startCabin(onReady) {
   renderer.setRenderTarget(composer.readBuffer);
   const ready = renderer.compileAsync(scene, camera);
   renderer.setRenderTarget(null);
-  await ready;
-  revealAfterRender = onReady;
+  await Promise.all([ready, cabin.paintTextures(renderer)]);
+  onFirstFrame = onReady;
   animate(performance.now());
 }

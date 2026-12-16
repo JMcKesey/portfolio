@@ -271,7 +271,7 @@ function createDossierBackTexture(spec, workEntry, maxAniso) {
  * Creates a realistic crumpled-paper dossier texture + matching crumple bumpMap
  * with the real company SVG logo printed directly onto the paper (multiply ink filter + crease lighting!).
  */
-function createDossierPaperPBR(spec, maxAniso) {
+function createDossierPaperPBR(spec, maxAniso, queuePaint) {
   const w = 640;
   const h = 560;
   const cCol = document.createElement('canvas');
@@ -304,7 +304,7 @@ function createDossierPaperPBR(spec, maxAniso) {
     ctx.fillRect(0, 0, w, h);
 
     // Fine organic paper fiber speckles
-    for (let i = 0; i < 3800; i++) {
+    for (let i = 0; i < (cCol.width < w ? 400 : 3800); i++) {
       const px = hash2(i + spec.seed * 31, 1.9) * w;
       const py = hash2(i + spec.seed * 17, 7.3) * h;
       const dark = i % 3 !== 0;
@@ -417,7 +417,7 @@ function createDossierPaperPBR(spec, maxAniso) {
     bumpMap.needsUpdate = true;
   }
 
-  render();
+  queuePaint(render, [map, bumpMap], ['work']);
 
   const img = new Image();
   img.crossOrigin = 'anonymous';
@@ -562,6 +562,7 @@ function createRealisticPushpinGeometry() {
  *  - Handwritten sticky notes: "where it all started" beside 42 Macros & "where we're at now" beside Notion
  */
 export function buildDetectiveWorkBoard({
+  queuePaint,
   workGroup,
   boardW,
   boardH,
@@ -709,7 +710,7 @@ export function buildDetectiveWorkBoard({
     const paperHolder = new THREE.Group();
     cardGroup.add(paperHolder);
 
-    const paperPBR = createDossierPaperPBR(spec, maxAnisotropy);
+    const paperPBR = createDossierPaperPBR(spec, maxAnisotropy, queuePaint);
     const paperGeo = createCrumpledPaperGeometry(spec.w, spec.h, spec.seed);
     const paperMat = new THREE.MeshStandardMaterial({
       map: paperPBR.map,
@@ -778,6 +779,11 @@ export function buildDetectiveWorkBoard({
         if (backMat.map === paperPBR.map) {
           backMat.map = createDossierBackTexture(spec, workById.get(spec.id), maxAnisotropy);
         }
+      },
+      releaseBack() {
+        if (backMat.map === paperPBR.map) return;
+        backMat.map.dispose();
+        backMat.map = paperPBR.map;
       },
       shadowPlane,
       shadowMat,
@@ -1123,6 +1129,7 @@ export function buildDetectiveWorkBoard({
             item.inspectLerp = 0;
             item.pinPull = 0;
             item.phase = 'pinned';
+            item.releaseBack();
           }
         }
 

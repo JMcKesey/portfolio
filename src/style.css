@@ -1,13 +1,7 @@
 @import "@fontsource/shadows-into-light/latin-400.css";
 @import "@fontsource/caveat/latin-700.css";
 @import "@fontsource/caveat/latin-600.css";
-@import "@fontsource/cormorant-garamond/latin-700.css";
-@import "@fontsource/great-vibes/latin-400.css";
-@import "@fontsource/caveat-brush/latin-400.css";
-@import "@fontsource/gloria-hallelujah/latin-400.css";
-@import "@fontsource/permanent-marker/latin-400.css";
-@import "@fontsource/rock-salt/latin-400.css";
-@import "@fontsource/sedgwick-ave/latin-400.css";
+@import "../generated/display-fonts.css";
 @import "@fontsource/share-tech-mono/latin-400.css";
 
 @font-face {
@@ -858,31 +852,12 @@ kbd {
   }
 }
 
-.cabin-preview {
-  position: fixed;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  background-image: url('./cabin.webp'), url('../generated/preview/cabin.webp?inline');
-  background-size: cover;
-  background-position: center;
-  background-repeat: no-repeat;
-  z-index: 2;
-  pointer-events: none;
-  opacity: 0;
-  transition: opacity 240ms ease;
+/* Keep the canvas visible and the navigation usable before the first frame. */
+#scene-canvas[inert] ~ :is(.hud-audio-corner, .hud-bottom, .inspector-panel, .css3d-layer, .hover-tooltip, .cabin-toast) {
+  visibility: hidden;
 }
 
-.preview .cabin-preview { opacity: 1; }
-.preview #scene-canvas { pointer-events: none; }
-.preview .hud-audio-corner,
-.preview .hud-bottom,
-.preview .inspector-panel,
-.preview .css3d-layer,
-.preview .hover-tooltip,
-.preview .cabin-toast { visibility: hidden; }
-
-#station-preview {
+#station-links {
   position: fixed;
   z-index: 4;
   inset: 110px 16px auto;
@@ -898,19 +873,15 @@ kbd {
   user-select: text;
 }
 
-#station-preview a {
+#station-links a {
   display: block;
   padding: 8px 0;
   color: var(--amber-bright);
 }
 
-#station-preview small {
+#station-links small {
   display: block;
   color: var(--text-soft);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .cabin-preview { transition: none; }
 }
 
 /* =========================================================================

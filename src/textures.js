@@ -480,7 +480,7 @@ export function createLinenCurtainPBR(anisotropy = 8) {
  * V-carved directly into warm oiled cabin timber with real Poly Haven wood grain, recessed
  * groove shadows, warm bevel catchlights, and live bump/roughness depth.
  */
-export function createMantelPlaqueTexture(anisotropy = 8) {
+export function createMantelPlaqueTexture(anisotropy = 8, queuePaint = draw => draw()) {
   const w = 1600;
   const h = 520;
   const cColor = document.createElement('canvas');
@@ -745,8 +745,7 @@ export function createMantelPlaqueTexture(anisotropy = 8) {
     roughnessMap.needsUpdate = true;
   }
 
-  // Initial synchronous draw (immediate fallback cursive & walnut grain)
-  renderPlaque();
+  queuePaint(renderPlaque, [map, bumpMap, roughnessMap], ['about', 'clock'], 0.375);
 
   // Upgrade seamlessly once the wood texture loads
   const img = new Image();
@@ -775,7 +774,7 @@ export function createMantelPlaqueTexture(anisotropy = 8) {
  * Photorealistic Natural Granular Corkboard Surface (Diffuse + Bump PBR)
  * Warm, pin-pricked organic cork sheet for the right-wall detective career board.
  */
-export function createCorkboardMapTexture(anisotropy = 8) {
+export function createCorkboardMapTexture(anisotropy = 8, queuePaint = draw => draw()) {
   const w = 1024;
   const h = 768;
   const c = document.createElement('canvas');
@@ -788,6 +787,13 @@ export function createCorkboardMapTexture(anisotropy = 8) {
   cBump.height = h;
   const bctx = cBump.getContext('2d');
 
+  const map = finalizeClampTexture(c, { isColor: true, anisotropy });
+  const bumpMap = finalizeClampTexture(cBump, { isColor: false, anisotropy });
+  queuePaint(() => paintCork(ctx, bctx, w, h), [map, bumpMap], ['work'], 0.5);
+  return { map, bumpMap };
+}
+
+function paintCork(ctx, bctx, w, h) {
   // Rich warm natural cork base
   const bg = ctx.createLinearGradient(0, 0, w, h);
   bg.addColorStop(0, '#7c5737');
@@ -809,7 +815,8 @@ export function createCorkboardMapTexture(anisotropy = 8) {
     '#4c301a',
     '#a67f56',
   ];
-  for (let i = 0; i < 16500; i++) {
+  const grains = ctx.canvas.width < w ? 5600 : 16500;
+  for (let i = 0; i < grains; i++) {
     const px = hash2(i, 1.37) * w;
     const py = hash2(i, 7.91) * h;
     const sz = i < 4500 ? 5 + hash2(i, 3.3) * 7 : i < 11000 ? 2.5 + hash2(i, 5.1) * 4 : 1.5 + hash2(i, 9.7) * 2;
@@ -861,11 +868,6 @@ export function createCorkboardMapTexture(anisotropy = 8) {
   ctx.textBaseline = 'middle';
   ctx.fillText('WORK // TIMELINE', 0, 1);
   ctx.restore();
-
-  return {
-    map: finalizeClampTexture(c, { isColor: true, anisotropy }),
-    bumpMap: finalizeClampTexture(cBump, { isColor: false, anisotropy }),
-  };
 }
 
 /**

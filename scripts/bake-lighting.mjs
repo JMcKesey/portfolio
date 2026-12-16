@@ -1,7 +1,7 @@
 // Run locally after changing the HDR or upgrading Three. Deploy the baked map,
 // so clients don't each run the same GGX convolution on their GPU.
-import { readFile, writeFile } from 'node:fs/promises';
-import { gzipSync } from 'node:zlib';
+import { readFile } from 'node:fs/promises';
+import sharp from 'sharp';
 import { chromium } from 'playwright-core';
 import { build } from 'vite';
 
@@ -25,7 +25,9 @@ try {
     source.needsUpdate = true;
     const env = new PMREMGenerator(renderer).fromEquirectangular(source);
     const gl = renderer.getContext();
-    const output = [];
+    // One RGB strip, including all six faces and mip levels and 128 padding pixels.
+    const output = new Uint8Array(256 * 2048 * 3);
+    let offset = 0;
     for (const [lod, { width: size }] of env.texture.mipmaps.entries()) {
       for (const face of [1, 0, 2, 3, 4, 5]) {
         renderer.setRenderTarget(env, face, lod);
@@ -33,22 +35,23 @@ try {
         gl.readPixels(0, 0, size, size, gl.RGBA, gl.FLOAT, pixels);
         if (gl.getError() !== gl.NO_ERROR) throw new Error('Cannot read HDR cube');
         // WebGL render targets and imported cube maps have opposite X conventions.
-        // Store the three half-float channels as deltas to improve compression.
-        for (let c = 0; c < 3; c++) {
-          let previous = 0;
-          for (let i = 0; i < size * size; i++) {
-            const half = THREE.DataUtils.toHalfFloat(pixels[(i ^ (size - 1)) * 4 + c]);
-            const value = Math.round(half / 16); // retain exponent and 6 fraction bits
-            output.push(value - previous);
-            previous = value;
+        // Log encoding preserves highlights up to 1023 and resolves near-black values
+        // to 0.000054. Lossless WebP then compresses neighboring RGB samples together.
+        for (let i = 0; i < size * size; i++) {
+          const pixel = (i ^ (size - 1)) * 4;
+          for (let c = 0; c < 3; c++) {
+            const intensity = Math.min(1023, Math.max(0, pixels[pixel + c]));
+            output[offset++] = Math.round(Math.log2(1 + intensity * 1024) * 255 / 20);
           }
         }
       }
     }
-    return new Uint8Array(new Uint16Array(output).buffer).toBase64();
+    if (offset !== (256 * 2048 - 128) * 3) throw new Error('Unexpected PMREM size');
+    return output.toBase64();
   }, { width, height, raw: Buffer.from(data.buffer).toString('base64') });
-  const bytes = Buffer.from(baked, 'base64');
-  await writeFile('src/fireplace.bin', gzipSync(bytes, { level: 9 }));
+  await sharp(Buffer.from(baked, 'base64'), { raw: { width: 256, height: 2048, channels: 3 } })
+    .webp({ lossless: true, effort: 6 })
+    .toFile('src/fireplace.webp');
 } finally {
   await browser.close();
 }

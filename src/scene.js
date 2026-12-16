@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { batchFixedMeshes } from './batch.js';
+import photoPreviewUrl from '../generated/preview/photo.webp';
 import wallPhotoUrl from './wall-photo.webp';
 import { createSceneStream, tablePlaceholder } from './scene-stream.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
@@ -714,7 +716,7 @@ function createAntiqueClockDialTexture(anisotropy = 8) {
   return t;
 }
 
-export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, initialTapeId = 'dirty-bird') {
+export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, initialTapeId = 'dirty-bird', prepareShelf) {
   scene.background = new THREE.Color('#080c15');
   scene.fog = new THREE.FogExp2('#0b0908', 0.026);
 
@@ -962,9 +964,62 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, initialTa
   const matBrushedAlum = new THREE.MeshStandardMaterial({ color: '#a0a6ae', roughness: 0.28, metalness: 0.86 });
   const matAnodizedSlate = new THREE.MeshStandardMaterial({ color: '#23262d', roughness: 0.36, metalness: 0.62 });
 
+  // Select the final material variants now. Paint their canvases while the
+  // renderer is compiling those shaders, before submitting the first frame.
+  const painters = [];
+  function queuePaint(draw, textures, stations, scale = 0.25) {
+    const sizes = textures.map(tex => [tex.image.width, tex.image.height]);
+    const job = { stations, draw, textures, full: false };
+    job.resize = full => {
+      const ratio = full ? 1 : scale;
+      textures.forEach((tex, i) => {
+        const cv = tex.image;
+        const [w, h] = sizes[i];
+        tex.dispose();
+        cv.width = w * ratio;
+        cv.height = h * ratio;
+        cv.getContext('2d').scale(ratio, ratio);
+        tex.needsUpdate = true;
+      });
+      job.full = full;
+    };
+    job.resize(false);
+    job.initialVersion = textures[0].version;
+    painters.push(job);
+  }
+  async function paintTextures(renderer) {
+    sliceStart = performance.now();
+    for (const { draw, textures, initialVersion } of painters) {
+      // An image or font callback may already have painted this canvas.
+      if (textures[0].version === initialVersion) draw();
+      for (const texture of textures) renderer.initTexture(texture);
+      await yieldIfBusy();
+    }
+  }
+
+  // A card may have several synchronized maps. Resize them together,
+  // upgrading one card per frame as the camera moves in.
+  let lastStation;
+  let releaseAt;
+  let upgrade = [];
+  let release = [];
+  function updatePaint(station) {
+    if (lastStation !== station) {
+      lastStation = station;
+      releaseAt = performance.now() + 1250;
+      upgrade = painters.filter(job => !job.full && job.stations.includes(station));
+      release = painters.filter(job => job.full && !job.stations.includes(station));
+    }
+    const expanding = upgrade.length > 0;
+    if (!expanding && (!release.length || performance.now() < releaseAt)) return;
+    const job = expanding ? upgrade.shift() : release.shift();
+    job.resize(expanding);
+    job.draw();
+  }
+
   const linenPBR = createLinenCurtainPBR(maxAnisotropy);
-  const plaquePBR = createMantelPlaqueTexture(maxAnisotropy);
-  const corkPBR = createCorkboardMapTexture(maxAnisotropy);
+  const plaquePBR = createMantelPlaqueTexture(maxAnisotropy, queuePaint);
+  const corkPBR = createCorkboardMapTexture(maxAnisotropy, queuePaint);
   const glowTex = createSoftGlowTexture();
   const clockDialTex = createAntiqueClockDialTexture(maxAnisotropy);
 
@@ -1168,6 +1223,7 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, initialTa
   // =========================================================================
   // 4. BIG PANORAMIC SNOWY BOREAL FOREST WINDOW (REAL PHOTO + BLIZZARD + VISITOR)
   // =========================================================================
+  batchFixedMeshes(archGroup);
   const windowGroup = new THREE.Group();
   windowGroup.position.set(2.45, 2.22, -3.98);
   scene.add(windowGroup);
@@ -1183,7 +1239,7 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, initialTa
   windowGroup.add(sill);
 
   // Recessed beveled timber apron molding tucked directly beneath the windowsill lip
-  const sillApron = new THREE.Mesh(new RoundedBoxGeometry(winW + 0.2, 0.068, 0.12, 3, 0.01), matWalnut);
+  const sillApron = new THREE.Mesh(new RoundedBoxGeometry(winW + 0.2, 0.068, 0.12, 2, 0.01), matWalnut);
   sillApron.position.set(0, -winH / 2 - 0.112, 0.03);
   sillApron.castShadow = true;
   sillApron.receiveShadow = true;
@@ -1206,12 +1262,12 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, initialTa
   topCasing.receiveShadow = true;
   windowGroup.add(topCasing);
 
-  const headerCrown = new THREE.Mesh(new RoundedBoxGeometry(winW + 0.38, 0.036, 0.32, 3, 0.008), matWalnut);
+  const headerCrown = new THREE.Mesh(new RoundedBoxGeometry(winW + 0.38, 0.036, 0.32, 2, 0.008), matWalnut);
   headerCrown.position.set(0, winH / 2 + 0.112, 0.045);
   windowGroup.add(headerCrown);
 
   for (const sx of [-winW / 2 - 0.055, winW / 2 + 0.055]) {
-    const jamb = new THREE.Mesh(new RoundedBoxGeometry(0.11, winH + 0.12, 0.28, 3, 0.014), matWalnut);
+    const jamb = new THREE.Mesh(new RoundedBoxGeometry(0.11, winH + 0.12, 0.28, 2, 0.014), matWalnut);
     jamb.position.set(sx, 0, 0.03);
     jamb.castShadow = true;
     jamb.receiveShadow = true;
@@ -1220,11 +1276,11 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, initialTa
 
   // Architectural Paned Mullions (3 columns x 2 rows)
   for (const vx of [-winW / 6, winW / 6]) {
-    const vm = new THREE.Mesh(new RoundedBoxGeometry(0.05, winH, 0.08, 3, 0.01), matDarkTimber);
+    const vm = new THREE.Mesh(new RoundedBoxGeometry(0.05, winH, 0.08, 2, 0.01), matDarkTimber);
     vm.position.x = vx;
     windowGroup.add(vm);
   }
-  const hm = new THREE.Mesh(new RoundedBoxGeometry(winW, 0.05, 0.08, 3, 0.01), matDarkTimber);
+  const hm = new THREE.Mesh(new RoundedBoxGeometry(winW, 0.05, 0.08, 2, 0.01), matDarkTimber);
   hm.position.y = 0.28;
   windowGroup.add(hm);
 
@@ -1256,7 +1312,7 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, initialTa
   windowGroup.add(rod);
 
   for (const fx of [-rodLen / 2, rodLen / 2]) {
-    const fin = new THREE.Mesh(new THREE.SphereGeometry(0.04, 20, 16), matBrass);
+    const fin = new THREE.Mesh(new THREE.SphereGeometry(0.04, 14, 10), matBrass);
     fin.position.set(fx, rodY, rodZ);
     windowGroup.add(fin);
   }
@@ -1290,7 +1346,7 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, initialTa
     const panelH = yTop - yBot;
 
     const segX = 48;
-    const segY = 64;
+    const segY = 24;
     const geo = new THREE.PlaneGeometry(panelW, panelH, segX, segY);
     const pos = geo.attributes.position;
     const pleatCount = 5;
@@ -1357,7 +1413,7 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, initialTa
     g.add(cloth);
 
     // Brass curtain rings looping around the rod at each pleat crest
-    const ringGeo = new THREE.TorusGeometry(0.026, 0.0045, 10, 20);
+    const ringGeo = new THREE.TorusGeometry(0.026, 0.0045, 6, 14);
     for (let r = 0; r <= pleatCount; r++) {
       const uRing = r / pleatCount;
       const rx = THREE.MathUtils.lerp(innerX, outerX, uRing);
@@ -1366,11 +1422,13 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, initialTa
       ring.position.set(rx, rodY, rodZ);
       g.add(ring);
     }
+    batchFixedMeshes(g);
     return g;
   };
   windowGroup.add(buildCurtain(-1), buildCurtain(1));
 
   // Real Snowy Boreal Forest Photo Backdrop Plane outside window
+  batchFixedMeshes(windowGroup);
   const forestShaderMat = createForestWindowShader(forestTex);
   const forestPlane = new THREE.Mesh(new THREE.PlaneGeometry(5.6, 3.85), forestShaderMat);
   forestPlane.position.set(2.45, 2.2, -5.65);
@@ -1411,13 +1469,13 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, initialTa
   scene.add(hearthGroup);
 
   // Two-tier Beveled Dark Slate Hearthstone Slab (Poly Haven slate_floor_02)
-  const hearthPlinth = new THREE.Mesh(new RoundedBoxGeometry(2.62, 0.11, 1.14, 4, 0.02), matStoneLintel);
+  const hearthPlinth = new THREE.Mesh(new RoundedBoxGeometry(2.62, 0.11, 1.14, 3, 0.02), matStoneLintel);
   hearthPlinth.position.set(0, 0.055, 0.18);
   hearthPlinth.castShadow = true;
   hearthPlinth.receiveShadow = true;
   hearthGroup.add(hearthPlinth);
 
-  const hearthSlab = new THREE.Mesh(new RoundedBoxGeometry(2.74, 0.065, 1.22, 4, 0.015), matSlateHearth);
+  const hearthSlab = new THREE.Mesh(new RoundedBoxGeometry(2.74, 0.065, 1.22, 2, 0.015), matSlateHearth);
   hearthSlab.position.set(0, 0.142, 0.2);
   hearthSlab.castShadow = true;
   hearthSlab.receiveShadow = true;
@@ -1425,7 +1483,7 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, initialTa
 
   // Dressed Alpine Stone Surround Pillars (seamless Poly Haven stone_brick_wall_001 PBR)
   for (const sx of [-0.94, 0.94]) {
-    const pillar = new THREE.Mesh(new RoundedBoxGeometry(0.58, 1.54, 0.98, 5, 0.03), matStonePillar);
+    const pillar = new THREE.Mesh(new RoundedBoxGeometry(0.58, 1.54, 0.98, 3, 0.03), matStonePillar);
     pillar.position.set(sx, 0.94, -0.05);
     pillar.castShadow = true;
     pillar.receiveShadow = true;
@@ -1433,13 +1491,13 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, initialTa
   }
 
   // Heavy Dressed Stone Lintel & Tapered Upper Chimney Breast
-  const lintel = new THREE.Mesh(new RoundedBoxGeometry(2.48, 0.36, 0.98, 5, 0.03), matStoneLintel);
+  const lintel = new THREE.Mesh(new RoundedBoxGeometry(2.48, 0.36, 0.98, 3, 0.03), matStoneLintel);
   lintel.position.set(0, 1.56, -0.05);
   lintel.castShadow = true;
   lintel.receiveShadow = true;
   hearthGroup.add(lintel);
 
-  const upperChimney = new THREE.Mesh(new RoundedBoxGeometry(2.08, 2.6, 0.82, 5, 0.035), matStoneChimney);
+  const upperChimney = new THREE.Mesh(new RoundedBoxGeometry(2.08, 2.6, 0.82, 3, 0.035), matStoneChimney);
   upperChimney.position.set(0, 3.08, -0.12);
   upperChimney.castShadow = true;
   upperChimney.receiveShadow = true;
@@ -1464,7 +1522,7 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, initialTa
   hearthGroup.add(fireboxRoof);
 
   // Cast-iron decorative arched fireback plate catching flickering firelight
-  const firebackPlate = new THREE.Mesh(new RoundedBoxGeometry(0.84, 0.78, 0.035, 3, 0.01), matCastIron);
+  const firebackPlate = new THREE.Mesh(new RoundedBoxGeometry(0.84, 0.78, 0.035, 2, 0.01), matCastIron);
   firebackPlate.position.set(0, 0.64, -0.36);
   hearthGroup.add(firebackPlate);
 
@@ -1477,7 +1535,7 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, initialTa
   hearthGroup.add(mantelBeam);
 
   // Recessed shadow-gap timber bed molding beneath the heavy beam
-  const mantelUnderTrim = new THREE.Mesh(new RoundedBoxGeometry(2.52, 0.052, 0.2, 3, 0.01), matWalnut);
+  const mantelUnderTrim = new THREE.Mesh(new RoundedBoxGeometry(2.52, 0.052, 0.2, 2, 0.01), matWalnut);
   mantelUnderTrim.position.set(0, 1.735, 0.4);
   mantelUnderTrim.castShadow = true;
   mantelUnderTrim.receiveShadow = true;
@@ -1493,16 +1551,16 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, initialTa
     hearthGroup.add(corbel);
 
     // Hand-forged wrought-iron structural strap wrapping the timber mantel above each corbel
-    const strapFront = new THREE.Mesh(new RoundedBoxGeometry(0.052, 0.156, 0.012, 2, 0.003), matCastIron);
+    const strapFront = new THREE.Mesh(new RoundedBoxGeometry(0.052, 0.156, 0.012, 1, 0.003), matCastIron);
     strapFront.position.set(cx, 1.828, 0.563);
     strapFront.castShadow = true;
     hearthGroup.add(strapFront);
 
-    const strapTop = new THREE.Mesh(new RoundedBoxGeometry(0.052, 0.009, 0.446, 2, 0.002), matCastIron);
+    const strapTop = new THREE.Mesh(new RoundedBoxGeometry(0.052, 0.009, 0.446, 1, 0.002), matCastIron);
     strapTop.position.set(cx, 1.901, 0.342);
     hearthGroup.add(strapTop);
 
-    const strapBot = new THREE.Mesh(new RoundedBoxGeometry(0.052, 0.01, 0.15, 2, 0.002), matCastIron);
+    const strapBot = new THREE.Mesh(new RoundedBoxGeometry(0.052, 0.01, 0.15, 1, 0.002), matCastIron);
     strapBot.position.set(cx, 1.754, 0.492);
     hearthGroup.add(strapBot);
 
@@ -1520,12 +1578,12 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, initialTa
   plaqueGroup.position.set(0, 2.34, 0.33);
   hearthGroup.add(plaqueGroup);
   // Beveled dark-walnut backing board
-  const plaqueBack = new THREE.Mesh(new RoundedBoxGeometry(1.36, 0.45, 0.052, 4, 0.016), matWalnut);
+  const plaqueBack = new THREE.Mesh(new RoundedBoxGeometry(1.36, 0.45, 0.052, 2, 0.016), matWalnut);
   plaqueBack.castShadow = true;
   plaqueBack.receiveShadow = true;
   plaqueGroup.add(plaqueBack);
   // Stepped inner carved timber slab
-  const plaqueInset = new THREE.Mesh(new RoundedBoxGeometry(1.29, 0.395, 0.06, 3, 0.01), matHewnTimberHoriz);
+  const plaqueInset = new THREE.Mesh(new RoundedBoxGeometry(1.29, 0.395, 0.06, 2, 0.01), matHewnTimberHoriz);
   plaqueInset.castShadow = true;
   plaqueInset.receiveShadow = true;
   plaqueGroup.add(plaqueInset);
@@ -1647,8 +1705,8 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, initialTa
     soil.position.y = 0.155;
     potGroup.add(soil);
 
-    // children[1] (calathea_orbifolia_01_b) is centered at local origin [0, 0, 0]; orient narrow axis along Z & slight forward lean clear of chimney stone!
-    const plantChild = (model.children[1] || model.children[0]).clone();
+    // The asset build keeps only the plant that sits on the mantel.
+    const plantChild = model.children[0].clone();
     plantChild.position.set(0, 0, 0);
     const plantContainer = new THREE.Group();
     plantContainer.add(plantChild);
@@ -1665,6 +1723,7 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, initialTa
 
   // Propped-Up Vintage Ontario Postcard resting on the mantel shelf (Front Photo + Back Bio!)
   const aboutPostcardCtrl = buildAboutPostcard({
+    queuePaint,
     hearthGroup,
     portfolioData: PORTFOLIO_DATA,
     maxAnisotropy,
@@ -1691,6 +1750,7 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, initialTa
   });
   const charRockMat = new THREE.MeshStandardMaterial({ color: '#1a1513', roughness: 0.96 });
   stream.mount('rock_07', rock => {
+    const coals = new THREE.Group();
     for (let c = 0; c < 14; c++) {
       const angle = (c / 14) * Math.PI * 2 + (c % 3) * 0.35;
       const rad = 0.05 + ((c * 0.193) % 1) * 0.32;
@@ -1702,8 +1762,20 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, initialTa
         maxDim: 0.12 + (c % 3) * 0.035,
         position: [Math.cos(angle) * rad * 1.15, 0.025, Math.sin(angle) * rad * 0.62 - 0.04],
         rotationY: c * 1.3,
-        parent: fireInteractiveGroup,
+        parent: coals,
       });
+    }
+    // All fourteen scans share the same geometry. Preserve each original
+    // transform, but submit only one instance group per surface.
+    coals.updateMatrixWorld(true);
+    for (const mat of [coalBedMat, charRockMat]) {
+      const rocks = [];
+      coals.traverse(o => { if (o.material === mat) rocks.push(o); });
+      if (!rocks.length) continue;
+      const bed = new THREE.InstancedMesh(rocks[0].geometry, mat, rocks.length);
+      rocks.forEach((rock, i) => bed.setMatrixAt(i, rock.matrixWorld));
+      bed.castShadow = bed.receiveShadow = true;
+      fireInteractiveGroup.add(bed);
     }
   });
 
@@ -1714,13 +1786,14 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, initialTa
     const post = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.022, 0.34, 20), matCastIron);
     post.position.y = 0.17;
     andiron.add(post);
-    const finial = new THREE.Mesh(new THREE.SphereGeometry(0.032, 20, 16), matAgedBrass);
+    const finial = new THREE.Mesh(new THREE.SphereGeometry(0.032, 12, 10), matAgedBrass);
     finial.position.y = 0.36;
     andiron.add(finial);
     const bar = new THREE.Mesh(new RoundedBoxGeometry(0.026, 0.026, 0.44, 2, 0.004), matCastIron);
     bar.position.set(0, 0.09, -0.2);
     andiron.add(bar);
     enableShadows(andiron, true, true);
+    batchFixedMeshes(andiron);
     fireInteractiveGroup.add(andiron);
   }
   for (let gx = -0.32; gx <= 0.32; gx += 0.16) {
@@ -1857,7 +1930,10 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, initialTa
     toolsStand.add(handle);
   }
   enableShadows(toolsStand, true, true);
+  batchFixedMeshes(toolsStand);
   hearthGroup.add(toolsStand);
+  batchFixedMeshes(hearthGroup);
+  batchFixedMeshes(fireInteractiveGroup);
 
   // Layered Volumetric-Feel Domain-Warped Flame Tongues wrapping naturally around the real Poly Haven logs
   const flameMats = [];
@@ -1939,7 +2015,7 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, initialTa
 
   const boardW = 2.12;
   const boardH = 1.56;
-  const frameBack = new THREE.Mesh(new RoundedBoxGeometry(boardW + 0.14, boardH + 0.14, 0.06, 4, 0.015), matWalnut);
+  const frameBack = new THREE.Mesh(new RoundedBoxGeometry(boardW + 0.14, boardH + 0.14, 0.06, 2, 0.015), matWalnut);
   frameBack.castShadow = true;
   frameBack.receiveShadow = true;
   workGroup.add(frameBack);
@@ -1961,7 +2037,7 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, initialTa
   // Brass Gallery Picture Light
   const picLamp = new THREE.Group();
   picLamp.position.set(0, boardH / 2 + 0.18, 0.06);
-  picLamp.add(new THREE.Mesh(new RoundedBoxGeometry(0.24, 0.06, 0.04, 3, 0.01), matBrass));
+  picLamp.add(new THREE.Mesh(new RoundedBoxGeometry(0.24, 0.06, 0.04, 2, 0.01), matBrass));
   const pArm = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.01, 0.24, 16), matBrass);
   pArm.rotation.x = Math.PI / 2;
   pArm.position.set(0, 0, 0.12);
@@ -1974,6 +2050,7 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, initialTa
 
   // Grounded Detective Corkboard: crumpled paper dossiers with printed company logos, static pushpins, draped red yarn & story sticky notes
   const detectiveBoardCtrl = buildDetectiveWorkBoard({
+    queuePaint,
     workGroup,
     boardW,
     boardH,
@@ -1995,7 +2072,13 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, initialTa
   photoWallGroup.rotation.y = Math.PI / 2;
   scene.add(photoWallGroup);
 
-  const digicamPhotoTex = texLoader.load(wallPhotoUrl);
+  const digicamPhotoTex = new THREE.Texture();
+  const photoSource = digicamPhotoTex.source;
+  new THREE.ImageLoader().load(photoPreviewUrl, image => {
+    photoSource.data = image;
+    if (digicamPhotoTex.source === photoSource) digicamPhotoTex.needsUpdate = true;
+  });
+  stream.detail(digicamPhotoTex, 'photo', wallPhotoUrl);
   digicamPhotoTex.colorSpace = THREE.SRGBColorSpace;
   digicamPhotoTex.anisotropy = maxAnisotropy;
 
@@ -2053,7 +2136,7 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, initialTa
     // Matching Brass Gallery Picture Lamp above the carved frame
     const leftPicLamp = new THREE.Group();
     leftPicLamp.position.set(0, fSize.y * 0.5 + 0.14, 0.05);
-    leftPicLamp.add(new THREE.Mesh(new RoundedBoxGeometry(0.22, 0.055, 0.036, 3, 0.008), matBrass));
+    leftPicLamp.add(new THREE.Mesh(new RoundedBoxGeometry(0.22, 0.055, 0.036, 2, 0.008), matBrass));
     const lpArm = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.011, 0.24, 14), matBrass);
     lpArm.rotation.x = Math.PI / 2;
     lpArm.position.set(0, 0, 0.12);
@@ -2278,7 +2361,7 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, initialTa
 
     bodyMesh.geometry = buildSubset(bodyTris);
     const parent = bodyMesh.parent;
-    const hitMat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false });
+    const hitMat = new THREE.MeshBasicMaterial({ visible: false });
     const keySpecs = [
       { key: 'pause', id: 'cas-btn-pause', label: 'CASSETTE · PAUSE (❚❚)', actionType: 'cassette-btn', btn: 'pause' },
       { key: 'next', id: 'cas-btn-next', label: 'CASSETTE · NEXT TRACK (►►)', actionType: 'cassette-btn', btn: 'next' },
@@ -2419,11 +2502,13 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, initialTa
   }
 
   // Paint custom per-tape retro label tint + crooked torn painter's-tape Sharpie label directly onto the real Poly Haven 1K tape UV!
+  const tapeDetails = [];
+  let fullLabels = 0;
   function createPolyHavenTapeDiffTex(spec, seed, markerStyle) {
     const cv = document.createElement('canvas');
-    cv.width = 1024;
-    cv.height = 1024;
+    cv.width = cv.height = 256;
     const ctx = cv.getContext('2d');
+    ctx.scale(0.25, 0.25);
     const tex = new THREE.CanvasTexture(cv);
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.flipY = false; // GLTF UVs use flipY = false!
@@ -2503,9 +2588,15 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, initialTa
     }
 
     render();
-    if (typeof document !== 'undefined' && document.fonts) {
-      document.fonts.ready.then(() => render()).catch(() => {});
-    }
+    // The overview projects each label into a few pixels. Restore the full
+    // canvas during the dolly in, one upload per frame to avoid a burst.
+    tapeDetails.push(size => {
+      tex.dispose();
+      cv.width = cv.height = size;
+      ctx.scale(size / 1024, size / 1024);
+      render();
+    });
+    if (document.fonts?.status === 'loading') document.fonts.ready.then(render);
     return tex;
   }
 
@@ -2534,7 +2625,7 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, initialTa
         roughness: 0.42,
         metalness: 0.08,
       });
-      const body = new THREE.Mesh(new RoundedBoxGeometry(tapeW, tapeH, tapeD, 3, 0.003), shellMat);
+      const body = new THREE.Mesh(new RoundedBoxGeometry(tapeW, tapeH, tapeD, 1, 0.003), shellMat);
       body.castShadow = true;
       body.receiveShadow = true;
       g.add(body);
@@ -2683,7 +2774,7 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, initialTa
   const blotterW = 1.08;
   const blotterD = 0.6;
   const blotterH = 0.008;
-  const blotter = new THREE.Mesh(new RoundedBoxGeometry(blotterW, blotterH, blotterD, 3, 0.0025), matLeatherBlotter);
+  const blotter = new THREE.Mesh(new RoundedBoxGeometry(blotterW, blotterH, blotterD, 1, 0.0025), matLeatherBlotter);
   blotter.position.set(0.02, blotterH * 0.5, 0);
   blotter.receiveShadow = true;
   blotter.castShadow = true;
@@ -2692,11 +2783,13 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, initialTa
   // Subtle brass desk blotter corner accents
   for (const sx of [-1, 1]) {
     for (const sz of [-1, 1]) {
-      const clip = new THREE.Mesh(new RoundedBoxGeometry(0.046, 0.004, 0.046, 2, 0.001), matAgedBrass);
+      const clip = new THREE.Mesh(new RoundedBoxGeometry(0.046, 0.004, 0.046, 1, 0.001), matAgedBrass);
       clip.position.set(0.02 + sx * (blotterW * 0.5 - 0.026), blotterH + 0.0012, sz * (blotterD * 0.5 - 0.026));
       journalGroup.add(clip);
     }
   }
+
+  batchFixedMeshes(journalGroup);
 
   // Leather-Bound Field Journal — STARTS CLOSED (showing gold-foil leather front cover) and swings 180° OPEN!
   const bookRoot = new THREE.Group();
@@ -2744,7 +2837,7 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, initialTa
 
   // RIGHT (Stationary Bottom) Leather Board + Brass Corner Protectors + Spine Bridge
   const rightBoard = new THREE.Mesh(
-    new RoundedBoxGeometry(pageW + 0.026, coverH, pageH + 0.026, 3, 0.003),
+    new RoundedBoxGeometry(pageW + 0.026, coverH, pageH + 0.026, 1, 0.003),
     matLeatherCover
   );
   rightBoard.position.set(pageW * 0.5 + 0.015, coverH * 0.5, 0);
@@ -2753,13 +2846,13 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, initialTa
   bookRoot.add(rightBoard);
 
   for (const sz of [-1, 1]) {
-    const guard = new THREE.Mesh(new RoundedBoxGeometry(0.024, coverH + 0.003, 0.024, 2, 0.001), matAgedBrass);
+    const guard = new THREE.Mesh(new RoundedBoxGeometry(0.024, coverH + 0.003, 0.024, 1, 0.001), matAgedBrass);
     guard.position.set(pageW + 0.018, coverH * 0.5 + 0.0005, sz * (pageH * 0.5 + 0.003));
     bookRoot.add(guard);
   }
 
   const spineBridge = new THREE.Mesh(
-    new RoundedBoxGeometry(0.048, coverH * 1.4, pageH + 0.028, 3, 0.006),
+    new RoundedBoxGeometry(0.048, coverH * 1.4, pageH + 0.028, 2, 0.006),
     matLeatherCover
   );
   spineBridge.position.set(0, coverH + stackH * 0.45, 0);
@@ -2839,7 +2932,7 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, initialTa
 
   // Left leather cover board (when closed at -PI, sits cleanly ON TOP of the right page block!)
   const leftBoard = new THREE.Mesh(
-    new RoundedBoxGeometry(pageW + 0.026, coverH, pageH + 0.026, 3, 0.003),
+    new RoundedBoxGeometry(pageW + 0.026, coverH, pageH + 0.026, 1, 0.003),
     matLeatherCover
   );
   leftBoard.position.set(-(pageW * 0.5 + 0.015), -openHingeY + coverH * 0.5, 0);
@@ -2857,7 +2950,7 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, initialTa
   bookOpenPivot.add(frontCoverPlate);
 
   for (const sz of [-1, 1]) {
-    const guard = new THREE.Mesh(new RoundedBoxGeometry(0.024, coverH + 0.003, 0.024, 2, 0.001), matAgedBrass);
+    const guard = new THREE.Mesh(new RoundedBoxGeometry(0.024, coverH + 0.003, 0.024, 1, 0.001), matAgedBrass);
     guard.position.set(-(pageW + 0.018), -openHingeY + coverH * 0.5 + 0.0005, sz * (pageH * 0.5 + 0.003));
     bookOpenPivot.add(guard);
   }
@@ -2986,6 +3079,14 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, initialTa
     turnBackGeo.computeBoundingSphere();
   }
 
+  function releasePageTextures() {
+    for (const pair of journalSpreads) {
+      if (!pair) continue;
+      pair.leftTex.dispose();
+      pair.rightTex.dispose();
+    }
+  }
+
   function setJournalOpen(isOpen) {
     journalOpenGoal = isOpen ? 1 : 0;
     // The cover hides both pages until the journal starts to open. Reuse its
@@ -3073,10 +3174,11 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, initialTa
   penNib.rotation.x = Math.PI / 2;
   penNib.position.z = 0.084;
   penGroup.add(penNib);
-  const penClip = new THREE.Mesh(new RoundedBoxGeometry(0.0024, 0.003, 0.052, 2, 0.0006), matBrass);
+  const penClip = new THREE.Mesh(new RoundedBoxGeometry(0.0024, 0.003, 0.052, 1, 0.0006), matBrass);
   penClip.position.set(0, 0.006, -0.036);
   penGroup.add(penClip);
   enableShadows(penGroup, true, true);
+  batchFixedMeshes(penGroup);
   journalGroup.add(penGroup);
 
   // Register interactive targets: closed cover opens Projects; left/right pages flip spreads once open!
@@ -3088,7 +3190,7 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, initialTa
   // Invisible clickable 3D hitbox right over the inline GitHub / Demo Link on the right page (rows 9..12)
   const journalLinkHit = new THREE.Mesh(
     new THREE.PlaneGeometry(pageW * 0.86, pageH * 0.22),
-    new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })
+    new THREE.MeshBasicMaterial({ visible: false })
   );
   journalLinkHit.rotation.x = -Math.PI / 2;
   journalLinkHit.position.set(pageW * 0.52, bookArchY(0.52) + 0.0045, pageH * 0.08);
@@ -3428,6 +3530,7 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, initialTa
     radioFaceLight.position.set(-0.02, radRes.scaledSize.y * 0.42, radRes.scaledSize.z * 0.42);
     radRes.wrapper.add(radioFaceLight);
 
+    batchFixedMeshes(radRes.model, [radioDialMesh, morseKeyMesh]);
     registerInteractive('radio', radRes.wrapper, 'SHORTWAVE TRANSCEIVER · CONTACT & TUNER', 'station', {
       station: 'links',
     });
@@ -3453,6 +3556,7 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, initialTa
 
   // Taped handwritten Sharpie frequency cheat-sheet sitting right beside the shortwave radio (lifts to left side in 4 Contact!)
   const radioSheetCtrl = buildRadioFrequencySheet({
+    queuePaint,
     consoleGroup,
     consoleTopY,
     portfolioData: PORTFOLIO_DATA,
@@ -3593,7 +3697,7 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, initialTa
     // Replace main mesh geometry with body-only triangles (excluding the extracted controls)
     tvMesh.geometry = buildSubsetGeo(buckets.body);
     const parent = tvMesh.parent || tvRoot;
-    const hitMat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false });
+    const hitMat = new THREE.MeshBasicMaterial({ visible: false });
 
     const mountControl = (triList, pivotPos, hitRadius, hitDepth, meta) => {
       const pivot = new THREE.Group();
@@ -3817,10 +3921,12 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, initialTa
       shelfModel: shRes.model,
       encyclopediaModel,
       texLoader,
+      detail: stream.detail,
       maxAnisotropy,
       tagInteractive,
       interactiveTargets,
     });
+    prepareShelf(shRes.model);
   }, 'book_encyclopedia_set_01');
   shelfAnchor.updateMatrixWorld(true);
 
@@ -4384,6 +4490,11 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, initialTa
     // (CRT TV YouTube stream + backing updated from main animation loop)
 
     // 7b. Smoothly lift & tilt the cassette player toward the viewer when picked up (while keeping the tape stack on the left!)
+    if (cassettePickedGoal || hoveredId === 'cassette-deck' || hoveredId?.startsWith('tape-')) {
+      if (fullLabels < tapeDetails.length) tapeDetails[fullLabels++](1024);
+    } else if (!cassettePickedCurr && fullLabels) {
+      tapeDetails[--fullLabels](256);
+    }
     cassettePickedCurr += (cassettePickedGoal - cassettePickedCurr) * Math.min(1, safeDt * 6.4);
     if (Math.abs(cassettePickedGoal - cassettePickedCurr) < 0.001) cassettePickedCurr = cassettePickedGoal;
     const casEase = cassettePickedCurr * cassettePickedCurr * (3 - 2 * cassettePickedCurr);
@@ -4482,6 +4593,13 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, initialTa
     // 7c-1. Leather Engineering Journal Pick-Up, Tilt & Cover Open Hinge Animation
     journalOpenCurr += (journalOpenGoal - journalOpenCurr) * Math.min(1, safeDt * 5.8);
     if (Math.abs(journalOpenGoal - journalOpenCurr) < 0.001) journalOpenCurr = journalOpenGoal;
+    // The closed cover hides the pages. Release both their canvas backing
+    // stores and GPU mip chains once the hinge finishes, even mid-page-turn.
+    if (journalOpenCurr === 0 && !journalOpenGoal && leftPageMat.map !== frontCoverTex) {
+      leftPageMat.map = rightPageMat.map = turnFrontMat.map = turnBackMat.map = frontCoverTex;
+      releasePageTextures();
+      journalSpreads.fill(null);
+    }
     bookOpenPivot.rotation.z = -Math.PI * (1 - journalOpenCurr);
     // Smoothly lift the journal up off the blotter and tilt it squarely toward the viewer for crisp reading!
     const liftEase = journalOpenCurr * journalOpenCurr * (3 - 2 * journalOpenCurr);
@@ -4617,10 +4735,14 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, initialTa
     }
   }
 
-  function updateBookshelf(dt, cam, pointerSmooth, activeStationId) {
+  function updateDetails(dt, cam, pointerSmooth, activeStationId) {
+    const nearby = hoveredId === 'wall-photo' ? 'photo'
+      : hoveredId === 'cabin-bookshelf' ? 'bookshelf' : null;
+    stream.focus(activeStationId, nearby);
+    updatePaint(activeStationId);
     if (!bookshelfCtrl) return;
     const bookHover = activeStationId === 'bookshelf' ? hoveredId : null;
-    bookshelfCtrl.update(dt, cam, bookHover, pointerSmooth);
+    bookshelfCtrl.update(dt, cam, bookHover, pointerSmooth, activeStationId === 'bookshelf');
   }
 
   function updateDetectiveBoard(dt, cam, pointerSmooth) {
@@ -4655,10 +4777,11 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, initialTa
     interactiveTargets,
     updateReadingLights,
     attachReadyModels: stream.flush,
-    hasMovingLogs: () => tossedLogs.length > 0,
+    releasePageTextures,
+    paintTextures,
     cameraPresets,
     update,
-    updateBookshelf,
+    updateDetails,
     updateDetectiveBoard,
     updateAboutPostcard,
     updateContactSheet,
