@@ -510,7 +510,12 @@ function renderWorkPanel() {
     })
     .join('');
 
-  panelBody.innerHTML = `<div class="info-stack">${cards}</div>`;
+  panelBody.innerHTML = `
+    <p class="lead-copy">
+      Drag any pinned paper or sticky note on the board to pull the pin and rearrange the timeline.
+    </p>
+    <div class="info-stack">${cards}</div>
+  `;
 
   panelBody.querySelectorAll('[data-work-id]').forEach((card) => {
     const wid = card.getAttribute('data-work-id');
@@ -928,6 +933,9 @@ function setStation(stationId, { silent = false } = {}) {
   if (stationId !== 'bookshelf' && cabin.getInspectedBook()) {
     cabin.pickBook(null);
   }
+  if (stationId !== 'work' && pendingBoardDrag) {
+    finishBoardDrag();
+  }
 
   if (stationId === 'overview') {
     inspectorPanel.classList.remove('is-open');
@@ -1276,6 +1284,21 @@ window.addEventListener('keydown', (e) => {
 // =========================================================================
 const raycaster = new THREE.Raycaster();
 let currentHoverMeta = null;
+let pendingBoardDrag = null;
+const dragPlaneHit = new THREE.Vector3();
+
+function finishBoardDrag() {
+  if (!pendingBoardDrag) return false;
+  const wasDragging = pendingBoardDrag.active;
+  pendingBoardDrag = null;
+  if (wasDragging && cabin) {
+    cabin.boardEndDrag({
+      onPinPush: () => audio.playPinPush(),
+    });
+    canvas.style.cursor = 'grab';
+  }
+  return wasDragging;
+}
 
 function findInteractiveMeta(obj) {
   let cur = obj;
@@ -1292,22 +1315,75 @@ canvas.addEventListener('pointermove', (e) => {
   pointerClientY = e.clientY;
   pointerNdc.x = (e.clientX / window.innerWidth) * 2 - 1;
   pointerNdc.y = -(e.clientY / window.innerHeight) * 2 + 1;
+
+  if (pendingBoardDrag && cabin && activeStation === 'work') {
+    const moved = Math.hypot(e.clientX - pendingBoardDrag.startX, e.clientY - pendingBoardDrag.startY);
+    if (!pendingBoardDrag.active && moved > 5) {
+      pendingBoardDrag.active = true;
+      raycaster.setFromCamera(pointerNdc, camera);
+      const plane = cabin.getBoardDragPlane();
+      if (raycaster.ray.intersectPlane(plane, dragPlaneHit)) {
+        cabin.boardBeginDrag(pendingBoardDrag.itemId, dragPlaneHit);
+        audio.playPinPull();
+        tooltipEl.classList.remove('is-visible');
+        currentHoverMeta = null;
+        canvas.style.cursor = 'grabbing';
+      }
+    }
+    if (pendingBoardDrag.active) {
+      raycaster.setFromCamera(pointerNdc, camera);
+      const plane = cabin.getBoardDragPlane();
+      if (raycaster.ray.intersectPlane(plane, dragPlaneHit)) {
+        cabin.boardDragTo(dragPlaneHit);
+      }
+    }
+  }
 });
 
 canvas.addEventListener('pointerleave', () => {
   pointerOnCanvas = false;
-  currentHoverMeta = null;
-  if (cabin) cabin.setHoveredId(null);
-  tooltipEl.classList.remove('is-visible');
-  canvas.style.cursor = 'default';
+  if (!pendingBoardDrag?.active) {
+    currentHoverMeta = null;
+    if (cabin) cabin.setHoveredId(null);
+    tooltipEl.classList.remove('is-visible');
+    canvas.style.cursor = 'default';
+  }
 });
 
 canvas.addEventListener('pointerdown', (e) => {
   pointerDownPos = { x: e.clientX, y: e.clientY };
+  if (!cabin || activeStation !== 'work' || e.button !== 0) return;
+  pointerNdc.x = (e.clientX / window.innerWidth) * 2 - 1;
+  pointerNdc.y = -(e.clientY / window.innerHeight) * 2 + 1;
+  raycaster.setFromCamera(pointerNdc, camera);
+  const hits = raycaster.intersectObjects(cabin.interactiveTargets, true);
+  if (!hits.length) return;
+  const meta = findInteractiveMeta(hits[0].object);
+  if (meta && (meta.actionType === 'work-pin' || meta.actionType === 'work-sticky')) {
+    const itemId = meta.actionType === 'work-pin' ? meta.workId : meta.stickyId;
+    pendingBoardDrag = { itemId, startX: e.clientX, startY: e.clientY, active: false };
+    try {
+      canvas.setPointerCapture(e.pointerId);
+    } catch {}
+  }
+});
+
+window.addEventListener('pointerup', () => {
+  if (pendingBoardDrag?.active) {
+    finishBoardDrag();
+  }
+});
+
+window.addEventListener('blur', () => {
+  if (pendingBoardDrag) finishBoardDrag();
 });
 
 canvas.addEventListener('pointerup', (e) => {
   if (!cabin) return;
+  if (pendingBoardDrag) {
+    const wasDrag = finishBoardDrag();
+    if (wasDrag) return;
+  }
   if (Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y) > 8) return;
 
   pointerNdc.x = (e.clientX / window.innerWidth) * 2 - 1;
@@ -1458,6 +1534,8 @@ function animate() {
     desiredPos.y += pointerSmooth.y * 0.09;
     desiredTarget.z += pointerSmooth.x * 0.18;
     desiredTarget.y += pointerSmooth.y * 0.12;
+  } else if (activeStation === 'work' && cabin?.isBoardDragging()) {
+    // Keep camera rock-steady while dragging and repinning papers on the corkboard
   } else {
     desiredPos.x += pointerSmooth.x * 0.035;
     desiredPos.y += pointerSmooth.y * 0.02;
@@ -1469,7 +1547,7 @@ function animate() {
   camera.position.copy(camCurrentPos);
   camera.lookAt(camCurrentTarget);
 
-  if (cabin && pointerOnCanvas) {
+  if (cabin && pointerOnCanvas && !cabin.isBoardDragging()) {
     raycaster.setFromCamera(pointerNdc, camera);
     const hits = raycaster.intersectObjects(cabin.interactiveTargets, true);
     let hitMeta = hits.length ? findInteractiveMeta(hits[0].object) : null;
@@ -1497,6 +1575,9 @@ function animate() {
         hitMeta = { ...hitMeta, label: `${heldBook.shortTitle.toUpperCase()} · PUT BACK ON SHELF` };
       }
     }
+    if (hitMeta && activeStation === 'work' && hitMeta.actionType === 'work-pin') {
+      hitMeta = { ...hitMeta, label: `${hitMeta.label.split('·')[0].trim()} · DRAG TO REPIN` };
+    }
 
     if (hitMeta?.id !== currentHoverMeta?.id) {
       currentHoverMeta = hitMeta;
@@ -1505,7 +1586,10 @@ function animate() {
         audio.playHoverTick();
         tooltipEl.textContent = hitMeta.label;
         tooltipEl.classList.add('is-visible');
-        canvas.style.cursor = 'pointer';
+        const isDraggable =
+          activeStation === 'work' &&
+          (hitMeta.actionType === 'work-pin' || hitMeta.actionType === 'work-sticky');
+        canvas.style.cursor = isDraggable ? 'grab' : 'pointer';
       } else {
         tooltipEl.classList.remove('is-visible');
         canvas.style.cursor = 'default';

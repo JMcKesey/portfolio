@@ -4205,8 +4205,8 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
     }
     dAttr.needsUpdate = true;
 
-    // 5. Detective Corkboard (static grounded pushpins & crumpled papers — zero pulsing animation)
-    detectiveBoardCtrl.update(safeDt, selectedMapNodeId, hoveredId);
+    // 5. Detective Corkboard (interactive pin pull-out, paper drag, live catenary yarn & repin physics!)
+    detectiveBoardCtrl.update(safeDt);
 
     // 6. Workbench Project Devices (subtle tactile lift on focus)
     let activeDev = null;
@@ -4482,6 +4482,11 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
       whiskySwirlVel = 7.5;
     },
     setSelectedMapNode,
+    getBoardDragPlane: () => detectiveBoardCtrl.getBoardPlane(),
+    boardBeginDrag: (id, worldPt) => detectiveBoardCtrl.beginDrag(id, worldPt),
+    boardDragTo: (worldPt) => detectiveBoardCtrl.dragTo(worldPt),
+    boardEndDrag: (cbs) => detectiveBoardCtrl.endDrag(cbs),
+    isBoardDragging: () => detectiveBoardCtrl.isDragging(),
     setRadioFrequency,
     setMorseKeyPressed,
     selectTape,

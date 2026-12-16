@@ -1377,4 +1377,73 @@ export class CabinAudio {
       }
     }
   }
+
+  // Tactile corkboard thumbtack pull-out pop + soft paper lift rustle
+  playPinPull() {
+    if (!this._ready()) return;
+    const now = this.ctx.currentTime;
+    // Quick cork-pop upward pitch blip
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(210, now);
+    osc.frequency.exponentialRampToValueAtTime(520, now + 0.042);
+    g.gain.setValueAtTime(0.14, now);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.055);
+    osc.connect(g);
+    g.connect(this.masterGain);
+    osc.start(now);
+    osc.stop(now + 0.06);
+
+    // Subtle paper peel rustle
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.whiteBuffer;
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(1600, now + 0.02);
+    bp.frequency.exponentialRampToValueAtTime(2600, now + 0.11);
+    bp.Q.value = 1.6;
+    const ng = this.ctx.createGain();
+    ng.gain.setValueAtTime(0.001, now + 0.02);
+    ng.gain.linearRampToValueAtTime(0.055, now + 0.045);
+    ng.gain.exponentialRampToValueAtTime(0.0001, now + 0.13);
+    src.connect(bp);
+    bp.connect(ng);
+    ng.connect(this.masterGain);
+    src.start(now + 0.02);
+    src.stop(now + 0.14);
+  }
+
+  // Satisfying firm thumbtack push-in thud into natural cork
+  playPinPush() {
+    if (!this._ready()) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(340, now);
+    osc.frequency.exponentialRampToValueAtTime(92, now + 0.055);
+    g.gain.setValueAtTime(0.22, now);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.068);
+    osc.connect(g);
+    g.connect(this.masterGain);
+    osc.start(now);
+    osc.stop(now + 0.075);
+
+    // Crisp dry cork crunch burst
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.whiteBuffer;
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.value = 1250;
+    bp.Q.value = 1.4;
+    const ng = this.ctx.createGain();
+    ng.gain.setValueAtTime(0.11, now);
+    ng.gain.exponentialRampToValueAtTime(0.0001, now + 0.036);
+    src.connect(bp);
+    bp.connect(ng);
+    ng.connect(this.masterGain);
+    src.start(now);
+    src.stop(now + 0.042);
+  }
 }

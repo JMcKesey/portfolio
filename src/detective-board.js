@@ -498,15 +498,11 @@ export function buildDetectiveWorkBoard({
   sctx.fillStyle = sg;
   sctx.fillRect(0, 0, 128, 128);
   const shadowTex = new THREE.CanvasTexture(shadowCv);
-  const cardShadowMat = new THREE.MeshBasicMaterial({
-    map: shadowTex,
-    transparent: true,
-    depthWrite: false,
-  });
 
-  const boardCards = new Map();
-  const yarnAnchorPts = [];
+  const dragItems = new Map();
+  const storyOrderIds = [];
   const boardFrontZ = 0.033;
+  let zStackCounter = 0;
 
   for (const spec of storyCards) {
     const cardGroup = new THREE.Group();
@@ -515,7 +511,13 @@ export function buildDetectiveWorkBoard({
     workGroup.add(cardGroup);
 
     // Subtle drop shadow right on the corkboard behind the paper
-    const shadowPlane = new THREE.Mesh(new THREE.PlaneGeometry(spec.w * 1.12, spec.h * 1.12), cardShadowMat);
+    const shadowMat = new THREE.MeshBasicMaterial({
+      map: shadowTex,
+      transparent: true,
+      opacity: 0.9,
+      depthWrite: false,
+    });
+    const shadowPlane = new THREE.Mesh(new THREE.PlaneGeometry(spec.w * 1.12, spec.h * 1.12), shadowMat);
     shadowPlane.position.set(0.008, -0.012, 0.0006);
     cardGroup.add(shadowPlane);
 
@@ -538,11 +540,12 @@ export function buildDetectiveWorkBoard({
 
     // Realistic static 3D pushpin pressed straight through top-center of the paper into the cork!
     const pinLocalY = spec.h * 0.4;
+    const basePinRotX = 0.06 + (spec.order % 2 === 0 ? 0.04 : -0.02);
+    const basePinRotY = (spec.order - 3) * 0.04;
     const pinGroup = new THREE.Group();
     pinGroup.position.set(0, pinLocalY, 0.004);
-    // Slight natural hand-pushed tilt
-    pinGroup.rotation.x = 0.06 + (spec.order % 2 === 0 ? 0.04 : -0.02);
-    pinGroup.rotation.y = (spec.order - 3) * 0.04;
+    pinGroup.rotation.x = basePinRotX;
+    pinGroup.rotation.y = basePinRotY;
 
     const needle = new THREE.Mesh(needleGeo, matBrushedAlum);
     needle.position.z = -0.004;
@@ -558,21 +561,36 @@ export function buildDetectiveWorkBoard({
     pinGroup.add(pinHead);
     cardGroup.add(pinGroup);
 
-    // Compute exact pin-waist anchor point in workGroup coordinates for the red detective yarn!
-    cardGroup.updateMatrixWorld(true);
-    const localWaist = new THREE.Vector3(0, pinLocalY, 0.017);
-    const rotCos = Math.cos(spec.rotZ);
-    const rotSin = Math.sin(spec.rotZ);
-    const wx = spec.x + localWaist.x * rotCos - localWaist.y * rotSin;
-    const wy = spec.y + localWaist.x * rotSin + localWaist.y * rotCos;
-    yarnAnchorPts.push(new THREE.Vector3(wx, wy, boardFrontZ + 0.017));
-
-    boardCards.set(spec.id, {
+    const item = {
+      id: spec.id,
+      hasPin: true,
       cardGroup,
       paperMesh,
-      baseZ: boardFrontZ,
-      liftLerp: 0,
-    });
+      shadowPlane,
+      shadowMat,
+      pinGroup,
+      pinLocalY,
+      basePinRotX,
+      basePinRotY,
+      w: spec.w,
+      h: spec.h,
+      x: spec.x,
+      y: spec.y,
+      targetX: spec.x,
+      targetY: spec.y,
+      velX: 0,
+      velY: 0,
+      baseRotZ: spec.rotZ,
+      restZ: boardFrontZ + zStackCounter * 0.0005,
+      phase: 'pinned', // 'pinned' | 'pulling' | 'dragging' | 'placing' | 'pushing'
+      pinPull: 0,      // 0 = firmly pushed into cork, 1 = pulled out between fingers
+      paperLift: 0,    // 0 = resting flat on cork, 1 = lifted off board while moving
+      onPinPushCb: null,
+    };
+    zStackCounter++;
+    cardGroup.position.z = item.restZ;
+    dragItems.set(spec.id, item);
+    storyOrderIds.push(spec.id);
 
     registerInteractive(`pin-${spec.id}`, cardGroup, spec.label, 'work-pin', { workId: spec.id });
   }
@@ -583,32 +601,63 @@ export function buildDetectiveWorkBoard({
     roughness: 0.94,
     metalness: 0.0,
   });
-  for (let i = 0; i < yarnAnchorPts.length - 1; i++) {
-    const a = yarnAnchorPts[i];
-    const b = yarnAnchorPts[i + 1];
-    const dist = a.distanceTo(b);
-    const mid = a.clone().lerp(b, 0.5);
-    // Natural gravity catenary sag proportional to span length!
-    mid.y -= 0.042 + dist * 0.075;
-    mid.z += 0.012;
-    const curve = new THREE.CatmullRomCurve3([a, mid, b]);
-    const strand = new THREE.Mesh(new THREE.TubeGeometry(curve, 24, 0.0042, 8, false), yarnMat);
+  const knotGeo = new THREE.TorusGeometry(0.0085, 0.0032, 8, 16);
+  const yarnStrands = [];
+  const yarnKnots = [];
+
+  for (let i = 0; i < storyOrderIds.length - 1; i++) {
+    const strand = new THREE.Mesh(new THREE.BufferGeometry(), yarnMat);
     strand.castShadow = true;
     workGroup.add(strand);
+    yarnStrands.push(strand);
   }
-
-  // Small brass/red knot loop around each pin waist so the yarn looks physically wrapped around the pin
-  const knotGeo = new THREE.TorusGeometry(0.0085, 0.0032, 8, 16);
-  for (const pt of yarnAnchorPts) {
+  for (let i = 0; i < storyOrderIds.length; i++) {
     const knot = new THREE.Mesh(knotGeo, yarnMat);
-    knot.position.copy(pt);
-    knot.position.z -= 0.001;
     workGroup.add(knot);
+    yarnKnots.push(knot);
   }
 
-  // ---- HANDWRITTEN STORY STICKY NOTES BESIDE START & CURRENT PINS ----
+  function getPinWaistBoardPos(item) {
+    const rotZ = item.cardGroup.rotation.z;
+    const cos = Math.cos(rotZ);
+    const sin = Math.sin(rotZ);
+    const lx = 0;
+    const ly = item.pinLocalY;
+    const wx = item.cardGroup.position.x + lx * cos - ly * sin;
+    const wy = item.cardGroup.position.y + lx * sin + ly * cos;
+    // Pin waist sits at local z = +0.013 inside pinGroup
+    const wz = item.cardGroup.position.z + item.pinGroup.position.z + 0.013;
+    return new THREE.Vector3(wx, wy, wz);
+  }
+
+  function rebuildYarnGeometry() {
+    const pts = storyOrderIds.map((id) => getPinWaistBoardPos(dragItems.get(id)));
+    for (let i = 0; i < pts.length; i++) {
+      yarnKnots[i].position.copy(pts[i]);
+      yarnKnots[i].position.z -= 0.001;
+    }
+    for (let i = 0; i < pts.length - 1; i++) {
+      const a = pts[i];
+      const b = pts[i + 1];
+      const dist = a.distanceTo(b);
+      const mid = a.clone().lerp(b, 0.5);
+      // Natural catenary sag proportional to span (tightens slightly when pulled taut across board!)
+      const sag = Math.max(0.025, 0.04 + dist * 0.072);
+      mid.y -= sag;
+      mid.z = Math.max(a.z, b.z) + 0.011;
+      const curve = new THREE.CatmullRomCurve3([a, mid, b]);
+      const nextGeo = new THREE.TubeGeometry(curve, 20, 0.0042, 7, false);
+      if (yarnStrands[i].geometry) yarnStrands[i].geometry.dispose();
+      yarnStrands[i].geometry = nextGeo;
+    }
+  }
+  rebuildYarnGeometry();
+
+  // ---- HANDWRITTEN STORY STICKY NOTES BESIDE START & CURRENT PINS (ALSO DRAGGABLE!) ----
   const notes = [
     {
+      id: 'sticky-start',
+      label: 'STICKY NOTE · DRAG TO MOVE',
       lines: ['where it all', 'started'],
       arrow: 'up',
       x: -0.68,
@@ -619,6 +668,8 @@ export function buildDetectiveWorkBoard({
       seed: 11.3,
     },
     {
+      id: 'sticky-now',
+      label: 'STICKY NOTE · DRAG TO MOVE',
       lines: ["where we're", 'at now'],
       arrow: 'up',
       x: 0.7,
@@ -632,10 +683,18 @@ export function buildDetectiveWorkBoard({
 
   for (const n of notes) {
     const ng = new THREE.Group();
-    ng.position.set(n.x, n.y, boardFrontZ + 0.004);
+    const restZ = boardFrontZ + 0.003 + zStackCounter * 0.0005;
+    zStackCounter++;
+    ng.position.set(n.x, n.y, restZ);
     ng.rotation.z = n.rotZ;
 
-    const nShadow = new THREE.Mesh(new THREE.PlaneGeometry(n.w * 1.1, n.h * 1.14), cardShadowMat);
+    const nShadowMat = new THREE.MeshBasicMaterial({
+      map: shadowTex,
+      transparent: true,
+      opacity: 0.85,
+      depthWrite: false,
+    });
+    const nShadow = new THREE.Mesh(new THREE.PlaneGeometry(n.w * 1.1, n.h * 1.14), nShadowMat);
     nShadow.position.set(0.005, -0.008, -0.001);
     ng.add(nShadow);
 
@@ -654,10 +713,212 @@ export function buildDetectiveWorkBoard({
     nMesh.receiveShadow = true;
     ng.add(nMesh);
     workGroup.add(ng);
+
+    dragItems.set(n.id, {
+      id: n.id,
+      hasPin: false,
+      cardGroup: ng,
+      paperMesh: nMesh,
+      shadowPlane: nShadow,
+      shadowMat: nShadowMat,
+      pinGroup: null,
+      pinLocalY: 0,
+      basePinRotX: 0,
+      basePinRotY: 0,
+      w: n.w,
+      h: n.h,
+      x: n.x,
+      y: n.y,
+      targetX: n.x,
+      targetY: n.y,
+      velX: 0,
+      velY: 0,
+      baseRotZ: n.rotZ,
+      restZ,
+      phase: 'pinned',
+      pinPull: 0,
+      paperLift: 0,
+      onPinPushCb: null,
+    });
+
+    registerInteractive(n.id, ng, n.label, 'work-sticky', { stickyId: n.id });
+  }
+
+  // ---- INTERACTIVE PIN PULL-OUT -> MOVE PAPER -> PIN BACK IN CONTROLLER ----
+  let activeDragId = null;
+  let dragOffX = 0;
+  let dragOffY = 0;
+  const boardPlane = new THREE.Plane();
+  const tmpPlanePt = new THREE.Vector3();
+  const tmpNormal = new THREE.Vector3();
+  const tmpInvMat = new THREE.Matrix4();
+  const tmpLocalPt = new THREE.Vector3();
+
+  function getBoardPlane() {
+    workGroup.updateMatrixWorld(true);
+    tmpPlanePt.set(0, 0, boardFrontZ).applyMatrix4(workGroup.matrixWorld);
+    tmpNormal.set(0, 0, 1).transformDirection(workGroup.matrixWorld).normalize();
+    boardPlane.setFromNormalAndCoplanarPoint(tmpNormal, tmpPlanePt);
+    return boardPlane;
+  }
+
+  function worldToBoardLocal(worldPt) {
+    workGroup.updateMatrixWorld(true);
+    tmpInvMat.copy(workGroup.matrixWorld).invert();
+    return tmpLocalPt.copy(worldPt).applyMatrix4(tmpInvMat);
+  }
+
+  function clampBoardPos(item, lx, ly) {
+    const padX = item.w * 0.5 + 0.04;
+    const padY = item.h * 0.5 + 0.04;
+    return {
+      x: THREE.MathUtils.clamp(lx, -boardW * 0.5 + padX, boardW * 0.5 - padX),
+      y: THREE.MathUtils.clamp(ly, -boardH * 0.5 + padY, boardH * 0.5 - padY),
+    };
+  }
+
+  function beginDrag(id, worldPt) {
+    const item = dragItems.get(id);
+    if (!item) return false;
+    activeDragId = id;
+    const local = worldToBoardLocal(worldPt);
+    dragOffX = item.x - local.x;
+    dragOffY = item.y - local.y;
+    // Bring repinned item cleanly to top of paper stacking order
+    zStackCounter++;
+    item.restZ = boardFrontZ + Math.min(0.012, zStackCounter * 0.00045);
+    item.phase = item.hasPin ? 'pulling' : 'dragging';
+    item.onPinPushCb = null;
+    return true;
+  }
+
+  function dragTo(worldPt) {
+    if (!activeDragId) return;
+    const item = dragItems.get(activeDragId);
+    if (!item) return;
+    const local = worldToBoardLocal(worldPt);
+    const clamped = clampBoardPos(item, local.x + dragOffX, local.y + dragOffY);
+    item.targetX = clamped.x;
+    item.targetY = clamped.y;
+  }
+
+  function endDrag({ onPinPush } = {}) {
+    if (!activeDragId) return;
+    const item = dragItems.get(activeDragId);
+    if (item) {
+      item.phase = 'placing';
+      item.onPinPushCb = onPinPush || null;
+    }
+    activeDragId = null;
+  }
+
+  function update(dt) {
+    const safeDt = Math.min(dt, 0.05);
+    let yarnNeedsUpdate = false;
+
+    for (const item of dragItems.values()) {
+      if (item.phase === 'pinned') continue;
+
+      const prevX = item.x;
+      const prevY = item.y;
+
+      if (item.phase === 'pulling') {
+        // 1. Pull thumbtack straight out of the cork first!
+        item.pinPull += (1 - item.pinPull) * Math.min(1, safeDt * 18);
+        if (item.pinPull > 0.35) {
+          item.paperLift += (1 - item.paperLift) * Math.min(1, safeDt * 14);
+        }
+        if (item.pinPull > 0.92) {
+          item.pinPull = 1;
+          item.phase = 'dragging';
+        }
+        // Still follow cursor smoothly while pulling out so drag feels zero-latency!
+        item.x += (item.targetX - item.x) * Math.min(1, safeDt * 16);
+        item.y += (item.targetY - item.y) * Math.min(1, safeDt * 16);
+      } else if (item.phase === 'dragging') {
+        item.pinPull += (1 - item.pinPull) * Math.min(1, safeDt * 16);
+        item.paperLift += (1 - item.paperLift) * Math.min(1, safeDt * 16);
+        item.x += (item.targetX - item.x) * Math.min(1, safeDt * 22);
+        item.y += (item.targetY - item.y) * Math.min(1, safeDt * 22);
+      } else if (item.phase === 'placing') {
+        // 2. Glide paper cleanly back onto the corkboard at its new spot
+        item.x += (item.targetX - item.x) * Math.min(1, safeDt * 18);
+        item.y += (item.targetY - item.y) * Math.min(1, safeDt * 18);
+        item.paperLift += (0 - item.paperLift) * Math.min(1, safeDt * 16);
+        if (item.paperLift < 0.22) {
+          if (item.hasPin) {
+            item.phase = 'pushing';
+          } else {
+            item.paperLift = 0;
+            item.x = item.targetX;
+            item.y = item.targetY;
+            item.phase = 'pinned';
+            if (item.onPinPushCb) {
+              item.onPinPushCb();
+              item.onPinPushCb = null;
+            }
+          }
+        }
+      } else if (item.phase === 'pushing') {
+        // 3. Drive the crimson thumbtack firmly straight back into the paper & corkboard!
+        item.x += (item.targetX - item.x) * Math.min(1, safeDt * 20);
+        item.y += (item.targetY - item.y) * Math.min(1, safeDt * 20);
+        item.paperLift += (0 - item.paperLift) * Math.min(1, safeDt * 20);
+        item.pinPull += (0 - item.pinPull) * Math.min(1, safeDt * 20);
+        if (item.pinPull < 0.14 && item.onPinPushCb) {
+          item.onPinPushCb();
+          item.onPinPushCb = null;
+        }
+        if (item.pinPull < 0.008 && item.paperLift < 0.008) {
+          item.pinPull = 0;
+          item.paperLift = 0;
+          item.x = item.targetX;
+          item.y = item.targetY;
+          item.phase = 'pinned';
+        }
+      }
+
+      // Compute smooth inertial drag sway
+      const instVelX = safeDt > 0.001 ? (item.x - prevX) / safeDt : 0;
+      const instVelY = safeDt > 0.001 ? (item.y - prevY) / safeDt : 0;
+      item.velX += (instVelX - item.velX) * Math.min(1, safeDt * 14);
+      item.velY += (instVelY - item.velY) * Math.min(1, safeDt * 14);
+
+      const liftZ = item.paperLift * 0.032;
+      item.cardGroup.position.set(item.x, item.y, item.restZ + liftZ);
+      item.cardGroup.rotation.z = item.baseRotZ - THREE.MathUtils.clamp(item.velX * 0.065, -0.15, 0.15) * item.paperLift;
+      item.cardGroup.rotation.x = THREE.MathUtils.clamp(item.velY * 0.04, -0.09, 0.09) * item.paperLift - item.paperLift * 0.04;
+
+      // Cast softer, offset shadow down onto the corkboard surface while lifted!
+      item.shadowPlane.position.set(
+        0.008 + item.paperLift * 0.022,
+        -0.012 - item.paperLift * 0.026,
+        0.0006 - liftZ
+      );
+      item.shadowPlane.scale.setScalar(1 + item.paperLift * 0.12);
+      item.shadowMat.opacity = 0.9 - item.paperLift * 0.36;
+
+      // Animate thumbtack pulling OUT along +Z & tilting between fingers, then plunging cleanly back IN!
+      if (item.pinGroup) {
+        item.pinGroup.position.z = 0.004 + item.pinPull * 0.058;
+        item.pinGroup.rotation.x = item.basePinRotX - item.pinPull * 0.36;
+        item.pinGroup.rotation.y = item.basePinRotY + item.pinPull * 0.16;
+      }
+
+      if (item.hasPin) yarnNeedsUpdate = true;
+    }
+
+    if (yarnNeedsUpdate) {
+      rebuildYarnGeometry();
+    }
   }
 
   return {
-    // Pins and papers stay physically grounded on the corkboard (no artificial pulsing or floating animations!)
-    update() {},
+    getBoardPlane,
+    beginDrag,
+    dragTo,
+    endDrag,
+    isDragging: () => activeDragId !== null,
+    update,
   };
 }
