@@ -306,14 +306,14 @@ export class CabinAudio {
   _applyRadioBedLevels() {
     if (!this.ctx || !this.radioMasterGain) return;
     const now = this.ctx.currentTime;
-    const targetMaster = this.radioFocused ? 0.52 : 0.0001;
+    const targetMaster = this.radioFocused ? 0.95 : 0.0001;
     this.radioMasterGain.gain.setTargetAtTime(targetMaster, now, 0.14);
 
-    // Between stations: strong real shortwave static & atmospheric scan hiss.
-    // Locked onto a station: static squelches cleanly to a warm analog floor!
+    // Between stations: crisp real shortwave static & atmospheric scan hiss.
+    // Locked onto a station: static squelches cleanly to an audible warm analog floor!
     const s = this.radioSignalStrength;
-    const staticLvl = Math.max(0.045, (1 - s * 0.84) * 0.34);
-    const scanLvl = Math.max(0.015, (1 - s * 0.9) * 0.16);
+    const staticLvl = Math.max(0.14, (1 - s * 0.78) * 0.68);
+    const scanLvl = Math.max(0.08, (1 - s * 0.82) * 0.42);
     if (this.radioStaticGain) {
       this.radioStaticGain.gain.setTargetAtTime(staticLvl, now, 0.09);
     }
@@ -925,8 +925,8 @@ export class CabinAudio {
 
       const sg = this.ctx.createGain();
       sg.gain.setValueAtTime(0.001, now);
-      sg.gain.linearRampToValueAtTime(0.32, now + 0.035);
-      sg.gain.setValueAtTime(0.28, now + dur * 0.72);
+      sg.gain.linearRampToValueAtTime(0.82, now + 0.035);
+      sg.gain.setValueAtTime(0.74, now + dur * 0.72);
       sg.gain.exponentialRampToValueAtTime(0.0001, now + dur + 0.04);
 
       src.connect(bp);
@@ -959,7 +959,7 @@ export class CabinAudio {
     lock.type = 'triangle';
     lock.frequency.setValueAtTime(isSecret ? 820 : 580, now + dur * 0.86);
     lg.gain.setValueAtTime(0.0001, now + dur * 0.86);
-    lg.gain.linearRampToValueAtTime(0.026, now + dur * 0.86 + 0.01);
+    lg.gain.linearRampToValueAtTime(0.065, now + dur * 0.86 + 0.01);
     lg.gain.exponentialRampToValueAtTime(0.0001, now + dur + 0.08);
     lock.connect(lg);
     lg.connect(this.masterGain);
@@ -990,7 +990,7 @@ export class CabinAudio {
       bp.Q.value = 1.2 + signalStrength * 1.8;
 
       const g = this.ctx.createGain();
-      const vol = Math.max(0.07, (1 - signalStrength * 0.55) * 0.28);
+      const vol = Math.max(0.22, (1 - signalStrength * 0.48) * 0.78);
       g.gain.setValueAtTime(0.001, now);
       g.gain.linearRampToValueAtTime(vol, now + 0.018);
       g.gain.exponentialRampToValueAtTime(0.0001, now + grainDur);
@@ -1023,7 +1023,7 @@ export class CabinAudio {
       const og = this.ctx.createGain();
       osc.type = 'sine';
       osc.frequency.setValueAtTime(460 + (1 - signalStrength) * 780, now);
-      og.gain.setValueAtTime(signalStrength * 0.025, now);
+      og.gain.setValueAtTime(signalStrength * 0.07, now);
       og.gain.exponentialRampToValueAtTime(0.0001, now + 0.085);
       osc.connect(og);
       og.connect(this.masterGain);
@@ -1041,8 +1041,8 @@ export class CabinAudio {
     osc.type = 'sine';
     osc.frequency.setValueAtTime(720, now);
     g.gain.setValueAtTime(0.0001, now);
-    g.gain.linearRampToValueAtTime(0.075, now + 0.008);
-    g.gain.setValueAtTime(0.075, now + Math.max(0.015, dur - 0.012));
+    g.gain.linearRampToValueAtTime(0.18, now + 0.008);
+    g.gain.setValueAtTime(0.18, now + Math.max(0.015, dur - 0.012));
     g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
     osc.connect(g);
     g.connect(this.masterGain);
