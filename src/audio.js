@@ -17,7 +17,7 @@ export class CabinAudio {
       fire: { gain: null, level: 0.72, on: true },
       wind: { gain: null, level: 0.48, on: true },
       snow: { gain: null, level: 0.55, on: true },
-      music: { gain: null, level: 0.65, on: true },
+      music: { gain: null, level: 0.1, on: true },
     };
     this.windFilter = null;
     this.noiseBuffer = null;

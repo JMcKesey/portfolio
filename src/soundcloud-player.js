@@ -12,7 +12,7 @@ export class SoundCloudCassettePlayer {
     this.widget = null;
     this.ready = false;
     this.shouldPlay = false;
-    this.volume = 68; // 0..100
+    this.volume = 10; // 0..100
     this.pendingUrl = null;
     this.failed = false;
 
