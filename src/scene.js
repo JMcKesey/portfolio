@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { PORTFOLIO_DATA } from './portfolio-data.js';
@@ -12,15 +13,15 @@ import { buildDetectiveWorkBoard } from './detective-board.js';
 import { buildAboutPostcard } from './about-postcard.js';
 import { buildRadioFrequencySheet } from './contact-sheet.js';
 import {
-  createWoolRugPBR,
   createLinenCurtainPBR,
   createMantelPlaqueTexture,
   createCorkboardMapTexture,
-  createMacroDeckOledTexture,
-  createEncryptorOledTexture,
-  createBlackScholesScreenTexture,
   createSoftGlowTexture,
 } from './textures.js';
+
+const assets = import.meta.glob('../generated/*.{glb,webp}', {
+  eager: true, query: '?url', import: 'default',
+});
 
 function tagInteractive(root, meta) {
   root.userData.interactive = meta;
@@ -41,7 +42,7 @@ function enableShadows(root, cast = true, receive = true) {
 }
 
 /**
- * Loads a Poly Haven scanned PBR texture set (diff.jpg, nor.jpg, arm.jpg)
+ * Loads a Poly Haven scanned PBR texture set (diff, nor, arm)
  * ARM texture packs: R = AO, G = Roughness, B = Metalness
  */
 function loadPolyHavenPBR(texLoader, basePath, { repeatX = 1, repeatY = 1, rotation = 0, color = '#ffffff', roughness = 1.0, metalness = 0.05, normalScale = 1.0, anisotropy = 8 } = {}) {
@@ -58,9 +59,9 @@ function loadPolyHavenPBR(texLoader, basePath, { repeatX = 1, repeatY = 1, rotat
     t.anisotropy = anisotropy;
     return t;
   };
-  const map = prep(`${basePath}/diff.jpg`, true);
-  const normalMap = prep(`${basePath}/nor.jpg`, false);
-  const armMap = prep(`${basePath}/arm.jpg`, false);
+  const map = prep(assets[`../generated/${basePath}-diff.webp`], true);
+  const normalMap = prep(assets[`../generated/${basePath}-nor.webp`], false);
+  const armMap = prep(assets[`../generated/${basePath}-arm.webp`], false);
   return new THREE.MeshStandardMaterial({
     color,
     map,
@@ -722,12 +723,65 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
   scene.fog = new THREE.FogExp2('#0b0908', 0.026);
 
   const texLoader = new THREE.TextureLoader();
-  const gltfLoader = new GLTFLoader();
+  const gltfLoader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+
+  // Start downloads before generating procedural materials on the main thread.
+  const modelList = [
+    'ArmChair_01',
+    'WoodenTable_01',
+    'ClassicConsole_01',
+    'CoffeeTable_01',
+    'Lantern_01',
+    'desk_lamp_arm_01',
+    'vintage_radio_transceiver',
+    'Television_01',
+    'cassette_player',
+    'wooden_bookshelf_worn',
+    'book_encyclopedia_set_01',
+    'mantel_clock_01',
+    'calathea_orbifolia_01',
+    'dead_tree_trunk',
+    'dead_tree_trunk_02',
+    'wicker_basket_01',
+    'hatchet',
+    'rock_07',
+    'fancy_picture_frame_01',
+  ];
+
+  let loadedCount = 0;
+  const totalCount = modelList.length + 1;
+  const bumpProgress = () => {
+    loadedCount++;
+    onProgress(Math.round((loadedCount / totalCount) * 100));
+  };
+
+  const loadedModels = {};
+  const modelPromises = modelList.map((name) =>
+    gltfLoader
+      .loadAsync(assets[`../generated/${name}.glb`])
+      .then((gltf) => {
+        loadedModels[name] = gltf.scene;
+        bumpProgress();
+      })
+      .catch((err) => {
+        console.warn(`Failed to load model ${name}:`, err);
+        bumpProgress();
+      })
+  );
+
+  const forestTexPromise = texLoader
+    .loadAsync('/assets/backdrop/forest_a.jpg')
+    .then((tex) => {
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.anisotropy = maxAnisotropy;
+      bumpProgress();
+      return tex;
+    });
 
   // =========================================================================
   // 1. REAL SCANNED POLY HAVEN PBR MATERIALS
   // =========================================================================
-  const matFloor = loadPolyHavenPBR(texLoader, '/assets/textures/plank_flooring_02', {
+  const matFloor = loadPolyHavenPBR(texLoader, 'plank_flooring_02', {
     repeatX: 4.5,
     repeatY: 4.2,
     color: '#9e8470',
@@ -737,7 +791,7 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
     anisotropy: maxAnisotropy,
   });
 
-  const matWall = loadPolyHavenPBR(texLoader, '/assets/textures/raw_plank_wall', {
+  const matWall = loadPolyHavenPBR(texLoader, 'raw_plank_wall', {
     repeatX: 3.4,
     repeatY: 2.0,
     color: '#6b5444',
@@ -748,7 +802,7 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
   });
 
   // Rich Poly Haven 2K dark oiled mahogany/walnut for architectural trim, casing & frames
-  const matWalnut = loadPolyHavenPBR(texLoader, '/assets/textures/dark_wood', {
+  const matWalnut = loadPolyHavenPBR(texLoader, 'dark_wood', {
     repeatX: 1.8,
     repeatY: 1.0,
     color: '#6b4c39',
@@ -759,7 +813,7 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
   });
 
   // Poly Haven 2K hand-hewn rough alpine timber (grain oriented lengthwise horizontally for mantel & windowsill slabs)
-  const matHewnTimberHoriz = loadPolyHavenPBR(texLoader, '/assets/textures/rough_wood', {
+  const matHewnTimberHoriz = loadPolyHavenPBR(texLoader, 'rough_wood', {
     repeatX: 0.75,
     repeatY: 2.3,
     rotation: Math.PI / 2,
@@ -771,7 +825,7 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
   });
 
   // Vertical-grain hand-hewn timber for sculpted corbels & side brackets
-  const matHewnTimberVert = loadPolyHavenPBR(texLoader, '/assets/textures/rough_wood', {
+  const matHewnTimberVert = loadPolyHavenPBR(texLoader, 'rough_wood', {
     repeatX: 0.65,
     repeatY: 1.6,
     rotation: 0,
@@ -783,7 +837,7 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
   });
 
   // Poly Haven 2K weathered saddle leather for the open engineering journal cover & desk blotter
-  const matLeatherCover = loadPolyHavenPBR(texLoader, '/assets/textures/brown_leather', {
+  const matLeatherCover = loadPolyHavenPBR(texLoader, 'brown_leather', {
     repeatX: 1.4,
     repeatY: 1.4,
     color: '#6b3e24',
@@ -793,7 +847,7 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
     anisotropy: maxAnisotropy,
   });
 
-  const matLeatherBlotter = loadPolyHavenPBR(texLoader, '/assets/textures/brown_leather', {
+  const matLeatherBlotter = loadPolyHavenPBR(texLoader, 'brown_leather', {
     repeatX: 2.6,
     repeatY: 1.5,
     color: '#3a2419',
@@ -886,7 +940,7 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
     return extrude;
   }
 
-  const matStoneChimney = loadPolyHavenPBR(texLoader, '/assets/textures/stone_brick_wall_001', {
+  const matStoneChimney = loadPolyHavenPBR(texLoader, 'stone_brick_wall_001', {
     repeatX: 1.5,
     repeatY: 1.9,
     color: '#9b9187',
@@ -896,7 +950,7 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
     anisotropy: maxAnisotropy,
   });
 
-  const matStonePillar = loadPolyHavenPBR(texLoader, '/assets/textures/stone_brick_wall_001', {
+  const matStonePillar = loadPolyHavenPBR(texLoader, 'stone_brick_wall_001', {
     repeatX: 0.62,
     repeatY: 1.25,
     color: '#9b9187',
@@ -906,7 +960,7 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
     anisotropy: maxAnisotropy,
   });
 
-  const matStoneLintel = loadPolyHavenPBR(texLoader, '/assets/textures/stone_brick_wall_001', {
+  const matStoneLintel = loadPolyHavenPBR(texLoader, 'stone_brick_wall_001', {
     repeatX: 1.9,
     repeatY: 0.38,
     color: '#9b9187',
@@ -916,7 +970,7 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
     anisotropy: maxAnisotropy,
   });
 
-  const matSlateHearth = loadPolyHavenPBR(texLoader, '/assets/textures/slate_floor_02', {
+  const matSlateHearth = loadPolyHavenPBR(texLoader, 'slate_floor_02', {
     repeatX: 2.2,
     repeatY: 1.0,
     color: '#5a5856',
@@ -926,7 +980,7 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
     anisotropy: maxAnisotropy,
   });
 
-  const matFirebrick = loadPolyHavenPBR(texLoader, '/assets/textures/dark_brick_wall', {
+  const matFirebrick = loadPolyHavenPBR(texLoader, 'dark_brick_wall', {
     repeatX: 1.4,
     repeatY: 1.2,
     color: '#4c3e38',
@@ -936,7 +990,7 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
     anisotropy: maxAnisotropy,
   });
 
-  const matBurnedAsh = loadPolyHavenPBR(texLoader, '/assets/textures/burned_ground_01', {
+  const matBurnedAsh = loadPolyHavenPBR(texLoader, 'burned_ground_01', {
     repeatX: 1.4,
     repeatY: 1.2,
     color: '#453935',
@@ -953,13 +1007,9 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
   const matBrushedAlum = new THREE.MeshStandardMaterial({ color: '#a0a6ae', roughness: 0.28, metalness: 0.86 });
   const matAnodizedSlate = new THREE.MeshStandardMaterial({ color: '#23262d', roughness: 0.36, metalness: 0.62 });
 
-  const rugPBR = createWoolRugPBR(maxAnisotropy);
   const linenPBR = createLinenCurtainPBR(maxAnisotropy);
   const plaquePBR = createMantelPlaqueTexture(maxAnisotropy);
   const corkPBR = createCorkboardMapTexture(maxAnisotropy);
-  const macroOledTex = createMacroDeckOledTexture(maxAnisotropy);
-  const encryptorOledTex = createEncryptorOledTexture(maxAnisotropy);
-  const blackScholesTex = createBlackScholesScreenTexture(maxAnisotropy);
   const glowTex = createSoftGlowTexture();
   const clockDialTex = createAntiqueClockDialTexture(maxAnisotropy);
 
@@ -1000,61 +1050,6 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
     });
   }
 
-  // =========================================================================
-  // 2. LOAD ALL 18 POLY HAVEN CC0 MODELS + REAL FOREST PHOTO IN PARALLEL
-  // =========================================================================
-  const modelList = [
-    'ArmChair_01',
-    'WoodenTable_01',
-    'ClassicConsole_01',
-    'CoffeeTable_01',
-    'Lantern_01',
-    'desk_lamp_arm_01',
-    'vintage_radio_transceiver',
-    'Television_01',
-    'cassette_player',
-    'wooden_bookshelf_worn',
-    'book_encyclopedia_set_01',
-    'mantel_clock_01',
-    'calathea_orbifolia_01',
-    'dead_tree_trunk',
-    'dead_tree_trunk_02',
-    'wicker_basket_01',
-    'hatchet',
-    'rock_07',
-    'fancy_picture_frame_01',
-  ];
-
-  let loadedCount = 0;
-  const totalCount = modelList.length + 1;
-  const bumpProgress = () => {
-    loadedCount++;
-    onProgress(Math.round((loadedCount / totalCount) * 100));
-  };
-
-  const loadedModels = {};
-  const modelPromises = modelList.map((name) =>
-    gltfLoader
-      .loadAsync(`/assets/models/${name}/${name}_1k.gltf`)
-      .then((gltf) => {
-        loadedModels[name] = gltf.scene;
-        bumpProgress();
-      })
-      .catch((err) => {
-        console.warn(`Failed to load model ${name}:`, err);
-        bumpProgress();
-      })
-  );
-
-  const forestTexPromise = texLoader
-    .loadAsync('/assets/backdrop/forest_a.jpg')
-    .then((tex) => {
-      tex.colorSpace = THREE.SRGBColorSpace;
-      tex.anisotropy = maxAnisotropy;
-      bumpProgress();
-      return tex;
-    });
-
   const [, forestTex] = await Promise.all([Promise.all(modelPromises), forestTexPromise]);
 
   // =========================================================================
@@ -1069,14 +1064,14 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
   archGroup.add(floorMesh);
 
   // Load real Met Museum CC0 Antique Persian Carpet + Poly Haven scanned wool carpet pile maps
-  const persianDiff = texLoader.load('/assets/textures/persian_rug/diff.jpg');
+  const persianDiff = texLoader.load(assets['../generated/persian_rug-diff.webp']);
   persianDiff.colorSpace = THREE.SRGBColorSpace;
   persianDiff.anisotropy = maxAnisotropy;
-  const persianNor = texLoader.load('/assets/textures/persian_rug/nor.jpg');
+  const persianNor = texLoader.load(assets['../generated/persian_rug-nor.webp']);
   persianNor.wrapS = persianNor.wrapT = THREE.RepeatWrapping;
   persianNor.repeat.set(5, 3);
   persianNor.anisotropy = maxAnisotropy;
-  const persianArm = texLoader.load('/assets/textures/persian_rug/arm.jpg');
+  const persianArm = texLoader.load(assets['../generated/persian_rug-arm.webp']);
   persianArm.wrapS = persianArm.wrapT = THREE.RepeatWrapping;
   persianArm.repeat.set(5, 3);
   persianArm.anisotropy = maxAnisotropy;
@@ -4010,7 +4005,7 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
   const hearthLight = new THREE.PointLight('#ff7c32', 7.4, 13.0, 1.5);
   hearthLight.position.set(-1.12, 0.68, -2.92);
   hearthLight.castShadow = true;
-  hearthLight.shadow.mapSize.set(1024, 1024);
+  hearthLight.shadow.mapSize.set(512, 512);
   hearthLight.shadow.bias = -0.0008;
   hearthLight.shadow.normalBias = 0.025;
   scene.add(hearthLight);
@@ -4022,7 +4017,7 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
   const lanternLight = new THREE.PointLight('#ffaa4c', 2.9, 8.2, 1.6);
   lanternLight.position.set(-1.38, sideTopY + 0.28, 0.32);
   lanternLight.castShadow = true;
-  lanternLight.shadow.mapSize.set(1024, 1024);
+  lanternLight.shadow.mapSize.set(512, 512);
   lanternLight.shadow.bias = -0.0008;
   lanternLight.shadow.normalBias = 0.02;
   scene.add(lanternLight);
@@ -4042,7 +4037,7 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
   deskLampLight.position.copy(bulbOriginWorld);
   deskLampLight.target.position.copy(deskTargetWorld);
   deskLampLight.castShadow = true;
-  deskLampLight.shadow.mapSize.set(1024, 1024);
+  deskLampLight.shadow.mapSize.set(512, 512);
   deskLampLight.shadow.bias = -0.0006;
   deskLampLight.shadow.normalBias = 0.02;
   scene.add(deskLampLight, deskLampLight.target);
@@ -4069,7 +4064,7 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
   moonLight.position.set(3.2, 4.1, -7.8);
   moonLight.target.position.set(1.2, 0.35, -0.5);
   moonLight.castShadow = true;
-  moonLight.shadow.mapSize.set(2048, 2048);
+  moonLight.shadow.mapSize.set(1024, 1024);
   moonLight.shadow.camera.near = 1;
   moonLight.shadow.camera.far = 16;
   moonLight.shadow.camera.left = -4.8;
@@ -4440,7 +4435,7 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
     const flicker = Math.sin(elapsed * 7.2) * 0.08 + Math.sin(elapsed * 13.8 + 1.3) * 0.05;
     const fireBoost = 1.0 + stokeEnergy * 0.65;
     hearthLight.intensity = (7.4 + flicker * 2.5) * fireBoost;
-    hearthLight.position.x = -1.12 + Math.sin(elapsed * 5.6) * 0.03;
+    // Keep the shadow origin fixed. Intensity and emissive maps provide the flicker.
     coalBedMat.emissiveIntensity = (1.15 + flicker * 0.45) * fireBoost;
     for (const fm of flameMats) {
       fm.uniforms.uTime.value = elapsed;
@@ -4810,6 +4805,7 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
 
   return {
     interactiveTargets,
+    hasMovingLogs: () => tossedLogs.length > 0,
     cameraPresets,
     update,
     updateBookshelf,

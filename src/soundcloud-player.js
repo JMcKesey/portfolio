@@ -5,7 +5,6 @@
  */
 export class SoundCloudCassettePlayer {
   constructor(initialUrl, onTrackFinish = () => {}) {
-    this.initialUrl = initialUrl;
     this.currentUrl = initialUrl;
     this.onTrackFinish = onTrackFinish;
     this.iframe = null;
@@ -15,8 +14,6 @@ export class SoundCloudCassettePlayer {
     this.volume = 5; // 0..100
     this.pendingUrl = null;
     this.failed = false;
-
-    this._bootstrap();
   }
 
   _buildEmbedSrc(trackUrl) {
@@ -49,7 +46,7 @@ export class SoundCloudCassettePlayer {
     this.iframe.frameBorder = 'no';
     this.iframe.style.cssText =
       'position:fixed;left:-9999px;bottom:0;width:300px;height:166px;opacity:0;pointer-events:none;border:0;';
-    this.iframe.src = this._buildEmbedSrc(this.initialUrl);
+    this.iframe.src = this._buildEmbedSrc(this.currentUrl);
     document.body.appendChild(this.iframe);
 
     const initWidget = () => {
@@ -101,6 +98,7 @@ export class SoundCloudCassettePlayer {
 
   play() {
     this.shouldPlay = true;
+    if (!this.iframe) this._bootstrap();
     if (this.ready && this.widget) {
       this.widget.setVolume(this.volume);
       this.widget.play();
@@ -116,6 +114,12 @@ export class SoundCloudCassettePlayer {
 
   loadTrack(trackUrl, autoPlay = true) {
     this.shouldPlay = Boolean(autoPlay);
+    // Queue the selected tape locally until playback is requested.
+    if (!this.iframe) {
+      this.currentUrl = trackUrl;
+      if (this.shouldPlay) this._bootstrap();
+      return;
+    }
     if (!this.ready || !this.widget) {
       this.pendingUrl = trackUrl;
       return;

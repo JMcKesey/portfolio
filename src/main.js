@@ -55,21 +55,27 @@ const hudAudioCorner = document.getElementById('hud-audio-corner');
 const renderer = new THREE.WebGLRenderer({
   canvas,
   antialias: false,
-  powerPreference: 'high-performance',
 });
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.type = THREE.PCFShadowMap;
+renderer.shadowMap.autoUpdate = false;
+renderer.shadowMap.needsUpdate = true;
 renderer.toneMapping = THREE.AgXToneMapping;
 renderer.toneMappingExposure = 1.24;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
-const initialPR = Math.min(window.devicePixelRatio || 1, 2);
+// Bound the cost of every HDR pass, including on Retina and external 4K displays.
+function renderScale() {
+  const pixels = window.innerWidth * window.innerHeight;
+  return Math.min(window.devicePixelRatio || 1, 1.5, Math.sqrt(1_500_000 / pixels));
+}
+const initialPR = renderScale();
 renderer.setPixelRatio(initialPR);
 renderer.setSize(window.innerWidth, window.innerHeight, false);
 
 const scene = new THREE.Scene();
 const cssScene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 45);
-const maxAniso = Math.min(renderer.capabilities.getMaxAnisotropy(), 16);
+const maxAniso = Math.min(renderer.capabilities.getMaxAnisotropy(), 4);
 
 const cssRenderer = new CSS3DRenderer();
 cssRenderer.setSize(window.innerWidth, window.innerHeight);
@@ -99,15 +105,8 @@ new RGBELoader().load(
   }
 );
 
-// 4x MSAA Half-Float RenderTarget for crisp AgX HDR post-processing
-const composerRT = new THREE.WebGLRenderTarget(
-  Math.floor(window.innerWidth * initialPR),
-  Math.floor(window.innerHeight * initialPR),
-  { type: THREE.HalfFloatType, samples: 4 }
-);
-const composer = new EffectComposer(renderer, composerRT);
-composer.setPixelRatio(initialPR);
-composer.setSize(window.innerWidth, window.innerHeight);
+// Use the composer's default half-float buffers without multisample resolves.
+const composer = new EffectComposer(renderer);
 composer.addPass(new RenderPass(scene, camera));
 
 // Half-res soft cinema bloom (creamy AgX highlight rolloff)
@@ -209,7 +208,7 @@ function handleResize() {
   const h = window.innerHeight;
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
-  const pr = Math.min(window.devicePixelRatio || 1, 2);
+  const pr = renderScale();
   renderer.setPixelRatio(pr);
   renderer.setSize(w, h, false);
   cssRenderer.setSize(w, h);
@@ -2288,8 +2287,36 @@ const clock = new THREE.Clock();
 const desiredPos = new THREE.Vector3();
 const desiredTarget = new THREE.Vector3();
 
-function animate() {
+// Keep the fire and snow moving at rest. Raise the frame budget during interaction.
+let lastInput = -Infinity;
+let lastPropInput = -Infinity;
+let lastFrame = -Infinity;
+let lastShadow = -Infinity;
+let shadowsSettled = false;
+for (const event of ['pointermove', 'pointerdown', 'pointerup', 'keydown', 'wheel']) {
+  window.addEventListener(event, (e) => {
+    lastInput = performance.now();
+    if (event !== 'pointermove' || e.buttons) lastPropInput = lastInput;
+  }, { passive: true });
+}
+
+function animate(now) {
   requestAnimationFrame(animate);
+  if (document.hidden) return;
+  const interacting = now - lastInput < 1500 || activeStation === 'tv';
+  const interval = 1000 / (interacting ? 60 : 24);
+  const delta = now - lastFrame;
+  if (delta < interval - 0.5) return;
+  lastFrame = now - (delta > 2 * interval ? 0 : Math.max(0, delta - interval));
+
+  // Four shadow lights cost 14 scene passes. Refresh during prop motion and
+  // once more after settling, then reuse the maps while the camera moves.
+  const moving = now - lastPropInput < 2000 || cabin.hasMovingLogs();
+  if ((moving && now - lastShadow >= 150) || (!moving && !shadowsSettled)) {
+    renderer.shadowMap.needsUpdate = true;
+    lastShadow = now;
+    shadowsSettled = !moving;
+  }
   const dt = Math.min(clock.getDelta(), 0.05);
   const elapsed = clock.elapsedTime;
 
@@ -2510,6 +2537,6 @@ buildCabinScene(
   loaderBarFill.style.width = '100%';
   if (loaderStatus) loaderStatus.textContent = 'Welcome in.';
   if (loaderPct) loaderPct.textContent = '100%';
-  setTimeout(() => loaderVeil.classList.add('is-hidden'), 320);
-  animate();
+  animate(performance.now());
+  loaderVeil.classList.add('is-hidden');
 });
