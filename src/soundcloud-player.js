@@ -11,7 +11,7 @@ export class SoundCloudCassettePlayer {
     this.widget = null;
     this.ready = false;
     this.shouldPlay = false;
-    this.volume = 5; // 0..100
+    this.setVolume(5);
     this.pendingUrl = null;
     this.failed = false;
   }
@@ -90,7 +90,8 @@ export class SoundCloudCassettePlayer {
   }
 
   setVolume(vol0to100) {
-    this.volume = Math.max(0, Math.min(100, Math.round(vol0to100)));
+    // Halve only the SoundCloud mix. Keep fractional levels so 5% becomes 2.5%.
+    this.volume = Math.max(0, Math.min(100, vol0to100)) * 0.5;
     if (this.ready && this.widget) {
       this.widget.setVolume(this.volume);
     }
