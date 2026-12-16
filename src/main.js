@@ -1004,7 +1004,7 @@ function setStation(stationId, { silent = false } = {}) {
   if (stationId === 'overview') {
     inspectorPanel.classList.remove('is-open');
     inspectorPanel.setAttribute('aria-hidden', 'true');
-    btnBack.hidden = true;
+    if (btnBack) btnBack.hidden = true;
     if (overviewHint) overviewHint.hidden = false;
     cabin.setSelectedDevice(-1);
     cabin.setSelectedMapNode(null);
@@ -1018,7 +1018,7 @@ function setStation(stationId, { silent = false } = {}) {
     inspectorPanel.classList.remove('is-open');
     inspectorPanel.setAttribute('aria-hidden', 'true');
     if (overviewHint) overviewHint.hidden = true;
-    btnBack.hidden = false;
+    if (btnBack) btnBack.hidden = false;
     tooltipEl.classList.remove('is-visible');
     currentHoverMeta = null;
     cabin.setHoveredId(null);
@@ -1034,7 +1034,7 @@ function setStation(stationId, { silent = false } = {}) {
     inspectorPanel.classList.remove('is-open');
     inspectorPanel.setAttribute('aria-hidden', 'true');
     if (overviewHint) overviewHint.hidden = true;
-    btnBack.hidden = false;
+    if (btnBack) btnBack.hidden = false;
     tooltipEl.classList.remove('is-visible');
     currentHoverMeta = null;
     cabin.setHoveredId(null);
@@ -1050,7 +1050,7 @@ function setStation(stationId, { silent = false } = {}) {
     inspectorPanel.classList.remove('is-open');
     inspectorPanel.setAttribute('aria-hidden', 'true');
     if (overviewHint) overviewHint.hidden = true;
-    btnBack.hidden = false;
+    if (btnBack) btnBack.hidden = false;
     tooltipEl.classList.remove('is-visible');
     currentHoverMeta = null;
     cabin.setHoveredId(null);
@@ -1066,7 +1066,7 @@ function setStation(stationId, { silent = false } = {}) {
     inspectorPanel.classList.remove('is-open');
     inspectorPanel.setAttribute('aria-hidden', 'true');
     if (overviewHint) overviewHint.hidden = true;
-    btnBack.hidden = false;
+    if (btnBack) btnBack.hidden = false;
     tooltipEl.classList.remove('is-visible');
     currentHoverMeta = null;
     cabin.setHoveredId(null);
@@ -1082,7 +1082,7 @@ function setStation(stationId, { silent = false } = {}) {
     inspectorPanel.classList.remove('is-open');
     inspectorPanel.setAttribute('aria-hidden', 'true');
     if (overviewHint) overviewHint.hidden = true;
-    btnBack.hidden = false;
+    if (btnBack) btnBack.hidden = false;
     tooltipEl.classList.remove('is-visible');
     currentHoverMeta = null;
     cabin.setHoveredId(null);
@@ -1098,7 +1098,7 @@ function setStation(stationId, { silent = false } = {}) {
     inspectorPanel.classList.remove('is-open');
     inspectorPanel.setAttribute('aria-hidden', 'true');
     if (overviewHint) overviewHint.hidden = true;
-    btnBack.hidden = false;
+    if (btnBack) btnBack.hidden = false;
     cabin.setSelectedDevice(-1);
     cabin.setSelectedMapNode(null);
     if (!silent) audio.playFocusChime('about');
@@ -1110,7 +1110,7 @@ function setStation(stationId, { silent = false } = {}) {
     inspectorPanel.classList.remove('is-open');
     inspectorPanel.setAttribute('aria-hidden', 'true');
     if (overviewHint) overviewHint.hidden = true;
-    btnBack.hidden = false;
+    if (btnBack) btnBack.hidden = false;
     tooltipEl.classList.remove('is-visible');
     currentHoverMeta = null;
     cabin.setHoveredId(null);
@@ -1126,7 +1126,7 @@ function setStation(stationId, { silent = false } = {}) {
     inspectorPanel.classList.remove('is-open');
     inspectorPanel.setAttribute('aria-hidden', 'true');
     if (overviewHint) overviewHint.hidden = true;
-    btnBack.hidden = false;
+    if (btnBack) btnBack.hidden = false;
     tooltipEl.classList.remove('is-visible');
     currentHoverMeta = null;
     cabin.setHoveredId(null);
@@ -1142,7 +1142,7 @@ function setStation(stationId, { silent = false } = {}) {
     inspectorPanel.classList.remove('is-open');
     inspectorPanel.setAttribute('aria-hidden', 'true');
     if (overviewHint) overviewHint.hidden = true;
-    btnBack.hidden = false;
+    if (btnBack) btnBack.hidden = false;
     tooltipEl.classList.remove('is-visible');
     currentHoverMeta = null;
     cabin.setHoveredId(null);
@@ -1157,7 +1157,7 @@ function setStation(stationId, { silent = false } = {}) {
     inspectorPanel.classList.remove('is-open');
     inspectorPanel.setAttribute('aria-hidden', 'true');
     if (overviewHint) overviewHint.hidden = true;
-    btnBack.hidden = false;
+    if (btnBack) btnBack.hidden = false;
     tooltipEl.classList.remove('is-visible');
     currentHoverMeta = null;
     cabin.setHoveredId(null);
@@ -1169,7 +1169,7 @@ function setStation(stationId, { silent = false } = {}) {
   }
 
   if (overviewHint) overviewHint.hidden = true;
-  btnBack.hidden = false;
+  if (btnBack) btnBack.hidden = false;
   inspectorPanel.classList.add('is-open');
   inspectorPanel.setAttribute('aria-hidden', 'false');
   tooltipEl.classList.remove('is-visible');
@@ -1406,7 +1406,7 @@ navPills.forEach((pill) => {
     setStation(activeStation === target ? 'overview' : target);
   });
 });
-btnBack.addEventListener('click', () => setStation('overview'));
+btnBack?.addEventListener('click', () => setStation('overview'));
 btnClosePanel.addEventListener('click', () => setStation('overview'));
 btnJournalPrevPill?.addEventListener('click', () => flipJournalTo(selectedDeviceIndex - 1));
 btnJournalNextPill?.addEventListener('click', () => flipJournalTo(selectedDeviceIndex + 1));
@@ -1695,29 +1695,61 @@ canvas.addEventListener('pointerup', (e) => {
   raycaster.setFromCamera(pointerNdc, camera);
   const hits = raycaster.intersectObjects(cabin.interactiveTargets, true);
   if (!hits.length) {
-    if (activeStation === 'projects' || activeStation === 'work' || activeStation === 'tv' || activeStation === 'cassette' || activeStation === 'about' || activeStation === 'links' || activeStation === 'clock') {
-      setStation('overview');
-    } else if (activeStation === 'bookshelf') {
+    if (activeStation === 'bookshelf') {
       if (cabin.getInspectedBook()) selectBookshelfBook(null);
       else setStation('overview');
+    } else if (activeStation !== 'overview') {
+      setStation('overview');
     }
     return;
   }
 
   const meta = findInteractiveMeta(hits[0].object);
   if (!meta) {
-    if (activeStation === 'projects' || activeStation === 'work' || activeStation === 'tv' || activeStation === 'cassette' || activeStation === 'about' || activeStation === 'links' || activeStation === 'clock') {
-      setStation('overview');
-    } else if (activeStation === 'bookshelf') {
+    if (activeStation === 'bookshelf') {
       if (cabin.getInspectedBook()) selectBookshelfBook(null);
       else setStation('overview');
+    } else if (activeStation !== 'overview') {
+      setStation('overview');
     }
     return;
   }
 
+  // Clicking anywhere while looking out the forest window or outside the framed photo / clock returns cleanly to the cabin!
+  if (activeStation === 'window') {
+    setStation('overview');
+    return;
+  }
+  if (activeStation === 'photo' && meta.id !== 'wall-photo') {
+    setStation('overview');
+    return;
+  }
   if (activeStation === 'clock' && meta.id !== 'mantel-clock') {
     setStation('overview');
     return;
+  }
+  if (activeStation === 'tv') {
+    const isOnTv =
+      meta.id === 'cabin-tv' ||
+      meta.actionType === 'tv-channel-knob' ||
+      meta.actionType === 'tv-volume-knob' ||
+      meta.actionType === 'tv-power-btn';
+    if (!isOnTv) {
+      setStation('overview');
+      return;
+    }
+  }
+  if (activeStation === 'links') {
+    const isOnRadio =
+      meta.id === 'radio' ||
+      meta.id === 'radio-sheet' ||
+      meta.actionType === 'radio-dial' ||
+      meta.actionType === 'radio-freq-preset' ||
+      meta.actionType === 'morse-tap';
+    if (!isOnRadio) {
+      setStation('overview');
+      return;
+    }
   }
 
   // While holding the About postcard up close, clicking the postcard flips it 180°, clicking the mantel clock zooms to it, and clicking anywhere else sets the postcard back!
