@@ -1,0 +1,30 @@
+index.html
+  s_31758dc43a4bd1::t_a558ed00e8b9f1 63-64
+src/main.js
+  s_31758dc43a4bd1::t_ce8d30c80ac557 1402,1405,1407-1409,1413-1414,1416,1512,1515-1517,1522-1525,2581-2582,2584
+  s_31758dc43a4bd1::t_d8e2ead3d728b0 629,659,931,1401,1403,1412,1423,1444,1462,1475,1494,1518-1521,2131,2234,2583
+  s_31758dc43a4bd1::t_6fa0604d33d50e 1526
+src/soundcloud-player.js
+  s_31758dc43a4bd1::t_3c865d2d6deda0 14,73,78,112-115,118,120-130,135-138,161
+src/audio.js
+  s_31758dc43a4bd1::t_d455890eb7a246 93,254,265,801,813,839-847
+  s_31758dc43a4bd1::t_a558ed00e8b9f1 237-239,243,258,814-815,835-837
+scripts/test-mobile.mjs
+  s_31758dc43a4bd1::t_cbfc727b17054a 70-73,76-77
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "e52dbedb643241f34c437ca1962e6c250ba10ae2",
+  "prompts": {},
+  "sessions": {
+    "s_31758dc43a4bd1": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27fcd-4afb-7112-b5cc-87ebb812f66c",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Jonathan Mckesey <jonathanmckesey@gmail.com>"
+    }
+  }
+}
