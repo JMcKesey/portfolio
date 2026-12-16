@@ -1,0 +1,36 @@
+.gitignore
+  s_31758dc43a4bd1::t_5b40084e6e286b 6
+index.html
+  s_31758dc43a4bd1::t_4a29970f33d836 10
+src/main.js
+  s_31758dc43a4bd1::t_4a29970f33d836 60-62,66-71,78,108-109,211,2290-2296,2300-2303,2305-2313,2315-2319,2540-2541
+  s_31758dc43a4bd1::t_1768e8b9eebb90 2297-2299,2314
+scripts/optimize-assets.mjs
+  s_31758dc43a4bd1::t_5b40084e6e286b 1-3,6-27,29-44
+  s_31758dc43a4bd1::t_21a3d6c4f4c6c9 4-5,28
+package.json
+  s_31758dc43a4bd1::t_5b40084e6e286b 8-10
+  s_31758dc43a4bd1::t_3c1e0c06af718e 16-20
+src/scene.js
+  s_31758dc43a4bd1::t_4a29970f33d836 2,22-25,45,62-64,726-779,784,794,805,816,828,840,850,943,953,963,973,983,993,1067,1070,1074,4008,4020,4040,4067,4438,4808
+package-lock.json
+  s_31758dc43a4bd1::t_a927dad8e8ac27 14-18,22-604,894-910,954-974,1236-1242,1280-1324,1374-1380,1416-1478,1512-1526
+src/soundcloud-player.js
+  s_31758dc43a4bd1::t_d353b1659dfc02 49,101,117-122
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "2330bb9a83c2c7cef598244a520a54ee28956107",
+  "prompts": {},
+  "sessions": {
+    "s_31758dc43a4bd1": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27fcd-4afb-7112-b5cc-87ebb812f66c",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Jonathan Mckesey <jonathanmckesey@gmail.com>"
+    }
+  }
+}
