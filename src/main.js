@@ -21,6 +21,7 @@ const css3dLayer = document.getElementById('css3d-layer');
 const loaderVeil = document.getElementById('loader-veil');
 const loaderBarFill = document.getElementById('loader-bar-fill');
 const loaderStatus = document.getElementById('loader-status');
+const loaderPct = document.getElementById('loader-pct');
 const btnHome = document.getElementById('btn-home');
 const navPills = Array.from(document.querySelectorAll('.nav-pill'));
 const btnLantern = document.getElementById('btn-lantern');
@@ -2478,13 +2479,23 @@ function animate() {
   cssRenderer.render(cssScene, camera);
 }
 
+function getLoaderStageText(pct) {
+  if (pct < 25) return 'Lighting the fireplace…';
+  if (pct < 50) return 'Stacking the cassettes…';
+  if (pct < 75) return 'Tuning the shortwave…';
+  if (pct < 100) return 'Warming up the cabin…';
+  return 'Welcome in.';
+}
+
 buildCabinScene(
   scene,
   crtTv,
   maxAniso,
   (pct) => {
-    loaderBarFill.style.width = `${pct}%`;
-    loaderStatus.textContent = `Loading photorealistic cabin · ${pct}%`;
+    const safePct = Math.max(0, Math.min(100, Math.round(pct)));
+    loaderBarFill.style.width = `${safePct}%`;
+    if (loaderStatus) loaderStatus.textContent = getLoaderStageText(safePct);
+    if (loaderPct) loaderPct.textContent = `${safePct}%`;
   },
   initialTape.id
 ).then((built) => {
@@ -2497,7 +2508,8 @@ buildCabinScene(
   camera.lookAt(camCurrentTarget);
 
   loaderBarFill.style.width = '100%';
-  loaderStatus.textContent = 'Ready';
-  setTimeout(() => loaderVeil.classList.add('is-hidden'), 240);
+  if (loaderStatus) loaderStatus.textContent = 'Welcome in.';
+  if (loaderPct) loaderPct.textContent = '100%';
+  setTimeout(() => loaderVeil.classList.add('is-hidden'), 320);
   animate();
 });
