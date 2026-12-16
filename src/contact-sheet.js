@@ -208,9 +208,10 @@ export function buildRadioFrequencySheet({
     station: 'links',
   });
 
-  // Smooth pick-up animation: lifts the frequency sheet into the viewer's left hand when in 4 Contact!
+  // Smooth pick-up animation: lets the camera arrive at the console first, then gently lifts the sheet into your left hand!
   let picked = false;
-  let pickLerp = 0;
+  let pickDelay = 0;
+  let pickT = 0; // linear 0..1 progress driven at controlled duration, eased with cubic-in-out
 
   const tmpInvMat = new THREE.Matrix4();
   const tmpInvQuat = new THREE.Quaternion();
@@ -225,16 +226,30 @@ export function buildRadioFrequencySheet({
   const FLAT_TO_FACING_QUAT = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI / 2);
 
   function setPicked(isPicked) {
-    picked = Boolean(isPicked);
+    const next = Boolean(isPicked);
+    if (next && !picked) {
+      // Wait briefly while the camera glides over to the radio console before lifting the paper off the desk
+      pickDelay = 0.52;
+    } else if (!next) {
+      pickDelay = 0;
+    }
+    picked = next;
   }
 
   function update(dt, camera, pointerSmooth) {
     const safeDt = Math.min(dt, 0.05);
-    const goal = picked ? 1 : 0;
-    pickLerp += (goal - pickLerp) * Math.min(1, safeDt * 6.8);
-    if (Math.abs(goal - pickLerp) < 0.001) pickLerp = goal;
+    if (picked) {
+      if (pickDelay > 0) {
+        pickDelay = Math.max(0, pickDelay - safeDt);
+      } else {
+        pickT = Math.min(1, pickT + safeDt / 0.78);
+      }
+    } else {
+      pickT = Math.max(0, pickT - safeDt / 0.48);
+    }
 
-    const ease = pickLerp * pickLerp * (3 - 2 * pickLerp);
+    // Smooth cubic ease-in-out (starts & ends at zero velocity — completely gentle and unhurried!)
+    const ease = pickT < 0.5 ? 4 * pickT * pickT * pickT : 1 - Math.pow(-2 * pickT + 2, 3) / 2;
     if (camera && ease > 0.001) {
       anchorGroup.updateWorldMatrix(true, false);
       tmpInvMat.copy(anchorGroup.matrixWorld).invert();
@@ -245,7 +260,7 @@ export function buildRadioFrequencySheet({
       tmpTargetWorldPos.copy(tmpCamLocalPos).applyMatrix4(camera.matrixWorld);
       tmpTargetLocalPos.copy(tmpTargetWorldPos).applyMatrix4(tmpInvMat);
 
-      const liftArc = Math.sin(ease * Math.PI) * 0.05;
+      const liftArc = Math.sin(ease * Math.PI) * 0.065;
       sheetHolder.position.lerpVectors(tmpZeroVec, tmpTargetLocalPos, ease);
       sheetHolder.position.y += liftArc;
 
@@ -271,7 +286,11 @@ export function buildRadioFrequencySheet({
     sheetGroup: anchorGroup,
     stations,
     setPicked,
-    getPickAmount: () => pickLerp,
+    getPickAmount: () => easeFromT(pickT),
     update,
   };
+}
+
+function easeFromT(t) {
+  return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
 }
