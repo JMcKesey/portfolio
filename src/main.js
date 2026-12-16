@@ -1398,12 +1398,23 @@ function setStation(stationId, { silent = false } = {}) {
   }
 }
 
+// Autoplay can leave resume() pending until the first user gesture.
+function soundIsPlaying() {
+  return audio.enabled && audio.ctx.state === 'running';
+}
+
+function updateSoundStatus() {
+  const playing = soundIsPlaying();
+  btnSound.classList.toggle('is-active', playing);
+  btnSound.setAttribute('aria-pressed', String(playing));
+  soundLabel.textContent = playing ? 'Sound On' : audio.enabled ? 'Play sound' : 'Sound Off';
+}
+
 function setSound(enabled, { autoplay = false } = {}) {
   if (!enabled) audio.disable();
   const on = enabled && audio.enable({ autoplay });
-  btnSound.classList.toggle('is-active', on);
-  btnSound.setAttribute('aria-pressed', String(on));
-  soundLabel.textContent = on ? 'Sound On' : 'Sound Off';
+  audio.ctx?.addEventListener('statechange', updateSoundStatus);
+  updateSoundStatus();
   cassettePlaying = on;
   cassettePaused = false;
   cabin?.setCassetteTransport({ playing: on, paused: false, pulseButton: on ? undefined : 'stop' });
@@ -1509,11 +1520,11 @@ function switchCassetteTape(tapeId) {
 }
 
 function toggleSound() {
-  setSound(!audio.enabled);
+  setSound(!soundIsPlaying());
 }
 
-// A browser may require a real gesture before either player can start.
-// The mute button and shortcut must work even as the very first input.
+// Leave the button and M shortcut to toggleSound so one action can't
+// both unlock audio and immediately mute it.
 function resumeSound(event) {
   if (!audio.enabled || document.hidden || event.composedPath().includes(btnSound)) return;
   if (event.type === 'keydown' && (event.key === 'Escape' || event.key.toLowerCase() === 'm' ||
@@ -1521,7 +1532,11 @@ function resumeSound(event) {
   audio.activate();
   scPlayer.retryPlayback();
 }
-window.addEventListener('click', resumeSound, true);
+// A drag around the room can be the first interaction and may produce no click.
+canvas.addEventListener('pointerup', resumeSound, true);
+window.addEventListener('click', event => {
+  if (event.target !== canvas || !soundIsPlaying()) resumeSound(event);
+}, true);
 window.addEventListener('keydown', resumeSound, true);
 
 function tossFirewoodLog() {

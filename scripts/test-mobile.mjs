@@ -19,9 +19,34 @@ try {
   page.on('pageerror', error => errors.push(error.message));
   page.on('crash', () => errors.push('Page crashed'));
   page.on('framenavigated', frame => { if (frame === page.mainFrame()) navigations++; });
-  await page.route('**/*', route => route.request().url().startsWith(url) ? route.continue() : route.abort());
+  await page.route('**/*', route => {
+    const src = route.request().url();
+    return src.startsWith(url) || src.startsWith('blob:' + url) ? route.continue() : route.abort();
+  });
   await page.addInitScript(() => {
     if (self !== top) return;
+    // Headless engines normally allow autoplay. Keep the actual audio graph
+    // suspended until the first tap, as on a fresh visit with autoplay blocked.
+    let activated = false;
+    window.addEventListener('click', () => { activated = true; }, { capture: true, once: true });
+    window.AudioContext = class extends AudioContext {
+      constructor(...args) {
+        super(...args);
+        window.cabinContext = this;
+        this.suspend();
+      }
+      resume() {
+        return activated ? super.resume() : new Promise(() => {});
+      }
+    };
+    const connect = AudioNode.prototype.connect;
+    AudioNode.prototype.connect = function (destination, ...args) {
+      if (destination === this.context.destination) {
+        window.outputMeter = this.context.createAnalyser();
+        connect.call(this, window.outputMeter);
+      }
+      return connect.call(this, destination, ...args);
+    };
     // Use native Web Audio, but keep third-party players out of the measurements.
     const stats = window.audioStats = { count: 0, bytes: 0, peak: 0, active: 0 };
     const decode = AudioContext.prototype.decodeAudioData;
@@ -67,9 +92,18 @@ try {
   }
   await page.goto(url, { waitUntil: 'domcontentloaded' });
   await page.waitForSelector('#btn-bookshelf:enabled');
+  await page.waitForFunction(() => ['suspended', 'interrupted'].includes(window.cabinContext?.state));
+  assert.equal(await page.locator('#sound-label').textContent(), 'Play sound');
+  assert.equal(await page.locator('#btn-sound').getAttribute('aria-pressed'), 'false');
+  await tap('#btn-sound');
+  await page.waitForFunction(() => {
+    const samples = new Float32Array(window.outputMeter.fftSize);
+    window.outputMeter.getFloatTimeDomainData(samples);
+    return window.cabinContext.state === 'running' && samples.some(value => Math.abs(value) > 0.001);
+  });
   assert.equal(await page.locator('#sound-label').textContent(), 'Sound On');
   assert.equal(await page.locator('#btn-sound').getAttribute('aria-pressed'), 'true');
-  // The first tap must be able to mute a pending autoplay request.
+  console.log('First tap started audible output after blocked autoplay');
   for (let i = 0; i < 8; i++) {
     await tap('#btn-sound');
     await page.waitForTimeout(130);
@@ -97,7 +131,10 @@ try {
   assert.deepEqual(await changeVisibility(false), [true, 2.5]);
   assert.deepEqual(await changeVisibility(true), [false, 0]);
   assert.deepEqual(await changeVisibility(false), [true, 2.5]);
+  await page.waitForFunction(() => window.cabinContext.state === 'running' &&
+    document.getElementById('sound-label').textContent === 'Sound On');
   await tap('#btn-sound');
+  assert.equal(await page.locator('#sound-label').textContent(), 'Sound Off');
   assert.deepEqual(await changeVisibility(true), [false, 0]);
   assert.deepEqual(await changeVisibility(false), [false, 0]);
   await tap('#btn-sound');

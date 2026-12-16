@@ -239,8 +239,10 @@ export class CabinAudio {
     });
     document.addEventListener('visibilitychange', () => {
       if (!this.enabled) return;
-      if (document.hidden) this.ctx.suspend().catch(() => {});
-      else this.resume();
+      if (!document.hidden) return this.resume();
+      // A quick tab switch can return before WebKit finishes suspending.
+      // Recheck the current visibility and mute choice when it completes.
+      this.ctx.suspend().then(() => this.resume()).catch(() => {});
     });
     this._scheduleCrackle();
     this._scheduleSnowSleet();
