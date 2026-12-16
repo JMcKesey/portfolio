@@ -9,6 +9,7 @@ import {
 } from './journal-pages.js';
 import { populateCuratedBookshelf } from './bookshelf.js';
 import { buildDetectiveWorkBoard } from './detective-board.js';
+import { buildAboutPostcard } from './about-postcard.js';
 import {
   createWoolRugPBR,
   createLinenCurtainPBR,
@@ -1706,6 +1707,14 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
     plantRes.wrapper.rotation.x = 0.08;
     hearthGroup.add(potGroup);
   }
+
+  // Propped-Up Vintage Ontario Postcard resting on the mantel shelf (Front Photo + Back Bio!)
+  const aboutPostcardCtrl = buildAboutPostcard({
+    hearthGroup,
+    portfolioData: PORTFOLIO_DATA,
+    maxAnisotropy,
+    registerInteractive,
+  });
 
   // Interactive Firebox: Real Poly Haven Burned Ash Bed, Scanned Rock Embers, Forged Andirons, & Scanned Logs!
   const fireInteractiveGroup = new THREE.Group();
@@ -3963,6 +3972,11 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
   );
   scene.add(cassetteReadLight);
 
+  // Soft warm matte reading fill for inspecting the picked-up About postcard (Front Photo & Back Bio)
+  const aboutReadLight = new THREE.PointLight('#ffe8c6', 0, 2.4, 1.35);
+  aboutReadLight.position.set(-1.12, 2.38, -0.78);
+  scene.add(aboutReadLight);
+
   // =========================================================================
   // 11. CURATED CAMERA PRESETS (INCLUDING CRT TV & CASSETTE DECK!)
   // =========================================================================
@@ -3972,8 +3986,9 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
       target: new THREE.Vector3(0.32, 1.38, -2.05),
     },
     about: {
-      pos: new THREE.Vector3(-0.62, 1.56, 0.38),
-      target: new THREE.Vector3(-0.62, 1.38, -3.54),
+      // Centered straight-on view of the cozy stone fireplace & mantel while holding the About postcard (no sidebar!)
+      pos: new THREE.Vector3(-1.12, 1.96, -0.78),
+      target: new THREE.Vector3(-1.12, 1.86, -3.54),
     },
     work: {
       // Centered full-screen dead-on view of the right-wall detective corkboard (no sidebar!)
@@ -4622,12 +4637,25 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
     }
   }
 
+  function updateAboutPostcard(dt, cam, pointerSmooth) {
+    aboutPostcardCtrl.update(dt, cam, pointerSmooth);
+    const amt = aboutPostcardCtrl.getPickAmount();
+    aboutReadLight.intensity = amt * 1.15;
+    if (cam && amt > 0.01) {
+      aboutReadLight.position.set(cam.position.x, cam.position.y + 0.38, cam.position.z + 0.08);
+    }
+  }
+
   return {
     interactiveTargets,
     cameraPresets,
     update,
     updateBookshelf,
     updateDetectiveBoard,
+    updateAboutPostcard,
+    setAboutPostcardPicked: (picked, opts) => aboutPostcardCtrl.setPicked(picked, opts),
+    toggleAboutPostcardFlip: () => aboutPostcardCtrl.toggleFlip(),
+    isAboutPostcardShowingBack: () => aboutPostcardCtrl.isShowingBack(),
     inspectWorkPaper: (id, cbs) => detectiveBoardCtrl.inspectPaper(id, cbs),
     getInspectedWorkPaper: () => detectiveBoardCtrl.getInspectedId(),
     pickBook: (bookId) => (bookshelfCtrl ? bookshelfCtrl.pickBook(bookId) : null),

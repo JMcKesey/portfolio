@@ -3,6 +3,9 @@ export const PORTFOLIO_DATA = {
   displayName: 'Jonathan McKesey',
   tagline: 'Software Engineer & Computer Science Student',
   location: 'Ontario, Canada',
+  aboutPostcard: {
+    message: '',
+  },
   currently: [
     {
       id: 'notion',

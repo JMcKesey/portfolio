@@ -931,6 +931,11 @@ function setStation(stationId, { silent = false } = {}) {
   // Pick up & tilt the physical cassette player toward the viewer when entering Cassette view, and set it back down when leaving!
   cabin.setCassettePickedUp(stationId === 'cassette');
 
+  // Pick up & flip the propped-up vintage mantel postcard when entering 1 About, and set it back on the mantel when leaving!
+  const openingAbout = stationId === 'about';
+  cabin.setAboutPostcardPicked(openingAbout, { showBack: true });
+  if (openingAbout && !silent) audio.playPageFlip(1);
+
   // Return any inspected book or work paper smoothly back when leaving their station
   if (stationId !== 'bookshelf' && cabin.getInspectedBook()) {
     cabin.pickBook(null);
@@ -953,6 +958,22 @@ function setStation(stationId, { silent = false } = {}) {
     cabin.setSelectedMapNode(null);
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     if (!silent) audio.playBackClick();
+    return;
+  }
+
+  if (stationId === 'about') {
+    // Full-screen propped-up vintage postcard pickup — no right-hand sidebar!
+    inspectorPanel.classList.remove('is-open');
+    inspectorPanel.setAttribute('aria-hidden', 'true');
+    overviewHint.hidden = true;
+    btnBack.hidden = false;
+    tooltipEl.classList.remove('is-visible');
+    currentHoverMeta = null;
+    cabin.setHoveredId(null);
+    canvas.style.cursor = 'default';
+    cabin.setSelectedDevice(-1);
+    cabin.setSelectedMapNode(null);
+    if (!silent) audio.playFocusChime('about');
     return;
   }
 
@@ -1503,7 +1524,7 @@ canvas.addEventListener('pointerup', (e) => {
   raycaster.setFromCamera(pointerNdc, camera);
   const hits = raycaster.intersectObjects(cabin.interactiveTargets, true);
   if (!hits.length) {
-    if (activeStation === 'projects' || activeStation === 'work' || activeStation === 'tv' || activeStation === 'cassette') {
+    if (activeStation === 'projects' || activeStation === 'work' || activeStation === 'tv' || activeStation === 'cassette' || activeStation === 'about') {
       setStation('overview');
     } else if (activeStation === 'bookshelf') {
       if (cabin.getInspectedBook()) selectBookshelfBook(null);
@@ -1514,12 +1535,23 @@ canvas.addEventListener('pointerup', (e) => {
 
   const meta = findInteractiveMeta(hits[0].object);
   if (!meta) {
-    if (activeStation === 'projects' || activeStation === 'work' || activeStation === 'tv' || activeStation === 'cassette') {
+    if (activeStation === 'projects' || activeStation === 'work' || activeStation === 'tv' || activeStation === 'cassette' || activeStation === 'about') {
       setStation('overview');
     } else if (activeStation === 'bookshelf') {
       if (cabin.getInspectedBook()) selectBookshelfBook(null);
       else setStation('overview');
     }
+    return;
+  }
+
+  // While holding the About postcard up close, clicking the postcard flips it 180° and clicking anywhere outside sets it back on the mantel!
+  if (activeStation === 'about') {
+    if (meta.actionType === 'about-postcard') {
+      const showingBack = cabin.toggleAboutPostcardFlip();
+      audio.playPageFlip(showingBack ? 1 : -1);
+      return;
+    }
+    setStation('overview');
     return;
   }
 
@@ -1571,6 +1603,13 @@ canvas.addEventListener('pointerup', (e) => {
       return;
     }
     setStation(meta.station);
+  } else if (meta.actionType === 'about-postcard') {
+    if (activeStation !== 'about') {
+      setStation('about');
+    } else {
+      const showingBack = cabin.toggleAboutPostcardFlip();
+      audio.playPageFlip(showingBack ? 1 : -1);
+    }
   } else if (meta.actionType === 'pick-book') {
     if (activeStation !== 'bookshelf') {
       setStation('bookshelf');
@@ -1700,8 +1739,8 @@ function animate() {
     desiredPos.y += pointerSmooth.y * 0.09;
     desiredTarget.z += pointerSmooth.x * 0.18;
     desiredTarget.y += pointerSmooth.y * 0.12;
-  } else if (activeStation === 'projects' || activeStation === 'cassette') {
-    // Super subtle parallax so picked-up journal text & cassette deck piano-key buttons stay rock-steady
+  } else if (activeStation === 'projects' || activeStation === 'cassette' || activeStation === 'about') {
+    // Super subtle parallax so picked-up journal, cassette player & About postcard stay rock-steady
     desiredPos.x += pointerSmooth.x * 0.014;
     desiredPos.y += pointerSmooth.y * 0.01;
   } else if (activeStation === 'work' && (cabin?.isBoardDragging() || cabin?.getInspectedWorkPaper())) {
@@ -1765,6 +1804,15 @@ function animate() {
       };
     }
 
+    if (hitMeta && hitMeta.actionType === 'about-postcard' && activeStation === 'about') {
+      hitMeta = {
+        ...hitMeta,
+        label: cabin.isAboutPostcardShowingBack()
+          ? 'POSTCARD · CLICK TO FLIP TO FRONT PHOTO'
+          : 'POSTCARD · CLICK TO FLIP TO BIO',
+      };
+    }
+
     if (hitMeta && activeStation === 'work') {
       const heldWorkId = cabin.getInspectedWorkPaper();
       if (heldWorkId) {
@@ -1807,6 +1855,7 @@ function animate() {
     cabin.update(dt, elapsed);
     cabin.updateBookshelf(dt, camera, pointerSmooth, activeStation);
     cabin.updateDetectiveBoard(dt, camera, pointerSmooth);
+    cabin.updateAboutPostcard(dt, camera, pointerSmooth);
     cabin.syncCrtCssObject(crtTv, camera, activeStation);
   }
   crtTv.update(dt, elapsed);
