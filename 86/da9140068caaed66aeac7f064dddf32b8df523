@@ -1,0 +1,19 @@
+src/soundcloud-player.js
+  s_31758dc43a4bd1::t_354c2c39290c45 14,93-94
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "86da9140068caaed66aeac7f064dddf32b8df523",
+  "prompts": {},
+  "sessions": {
+    "s_31758dc43a4bd1": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27fcd-4afb-7112-b5cc-87ebb812f66c",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Jonathan Mckesey <jonathanmckesey@gmail.com>"
+    }
+  }
+}
