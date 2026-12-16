@@ -2226,7 +2226,9 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, prepareSh
 
   // Real Poly Haven Cassette Player with HINGED FLAP DOOR, EXACT RECESSED BAY, PICK-UP LIFT & 5 WORKING PIANO-KEY BUTTONS!
   const deckRestPos = new THREE.Vector3(-0.8, deskSurfaceY, 0.27);
-  const deckPickedPos = new THREE.Vector3(-0.84, deskSurfaceY + 0.14, 0.56);
+  const deckWidePos = new THREE.Vector3(-0.84, deskSurfaceY + 0.14, 0.56);
+  const deckPortraitPos = new THREE.Vector3(-1.05, deskSurfaceY + 0.24, 0.56);
+  const deckPickedPos = deckWidePos.clone();
   const deckBayRotY = 0.24;
   const deckRestQuat = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, deckBayRotY, 0, 'YXZ'));
   const deckPickedQuat = new THREE.Quaternion().setFromEuler(new THREE.Euler(1.16, 0.0, 0, 'YXZ'));
@@ -4164,6 +4166,14 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, prepareSh
       pos: new THREE.Vector3(-0.84, deskSurfaceY + 0.39, 1.11).applyMatrix4(benchGroup.matrixWorld),
       target: new THREE.Vector3(-0.84, deskSurfaceY + 0.235, 0.56).applyMatrix4(benchGroup.matrixWorld),
     },
+    cassettePortrait: {
+      pos: new THREE.Vector3(-1.05, deskSurfaceY + 0.55, 1.11).applyMatrix4(benchGroup.matrixWorld),
+      target: new THREE.Vector3(-1.05, deskSurfaceY + 0.35, 0.56).applyMatrix4(benchGroup.matrixWorld),
+    },
+    cassetteLandscape: {
+      pos: new THREE.Vector3(-0.91, deskSurfaceY + 0.44, 1.11).applyMatrix4(benchGroup.matrixWorld),
+      target: new THREE.Vector3(-0.91, deskSurfaceY + 0.265, 0.56).applyMatrix4(benchGroup.matrixWorld),
+    },
     window: {
       pos: new THREE.Vector3(2.45, 2.26, -2.18),
       target: new THREE.Vector3(2.45, 2.22, -5.65),
@@ -4533,7 +4543,7 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, prepareSh
     radioReadLight.intensity = radioFocusCurr * 0.85;
     // (CRT TV YouTube stream + backing updated from main animation loop)
 
-    // 7b. Smoothly lift & tilt the cassette player toward the viewer when picked up (while keeping the tape stack on the left!)
+    // 7b. Smoothly lift & tilt the cassette player toward the viewer when picked up.
     if (cassettePickedGoal || hoveredId === 'cassette-deck' || hoveredId?.startsWith('tape-')) {
       if (fullLabels < tapeDetails.length) tapeDetails[fullLabels++](1024);
     } else if (!cassettePickedCurr && fullLabels) {
@@ -4896,6 +4906,11 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, prepareSh
     setMorseKeyPressed,
     selectTape,
     setCassettePickedUp,
+    frameMobileCassette(portrait, ease) {
+      // Keep the player above the tapes in portrait and alongside them in landscape.
+      deckPickedPos.lerp(portrait ? deckPortraitPos : deckWidePos, ease);
+      return portrait ? cameraPresets.cassettePortrait : cameraPresets.cassetteLandscape;
+    },
     pressCassetteButton,
     getLoadedTapeId: () => loadedTapeId,
   };

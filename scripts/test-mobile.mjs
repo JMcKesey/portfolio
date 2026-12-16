@@ -152,8 +152,7 @@ try {
   // Tap the actual 3D spines at their projected centers on the 390 x 844 viewport.
   await tap('#btn-bookshelf');
   await page.waitForTimeout(1650);
-  const picker = page.locator('#book-picker');
-  await inView('#book-picker');
+  assert.equal(await page.locator('#book-picker, .hud-bottom select').count(), 0);
   const spines = [
     ['ddia', 66, 273], ['clrs', 116, 276], ['ostep', 166, 274], ['csapp', 213, 271],
     ['crafting-interpreters', 258, 277], ['hull', 302, 273], ['hikaru-1', 57, 608],
@@ -161,19 +160,33 @@ try {
     ['fate-ubw', 169, 605], ['hellsing-deluxe', 200, 600],
   ];
   for (const [id, x, y] of spines) {
-    await page.touchscreen.tap(x, y);
+    // Mobile fetches the full cover only when its book is picked up.
+    const [cover] = await Promise.all([
+      page.waitForResponse(new URL('/assets/books/' + id + '.jpg', url).href),
+      page.touchscreen.tap(x, y),
+    ]);
+    assert(cover.ok(), id);
     await page.waitForTimeout(430);
-    assert.equal(await picker.inputValue(), id);
     await page.touchscreen.tap(194, 420);
     await page.waitForTimeout(590);
-    assert.equal(await picker.inputValue(), '');
   }
-  console.log('All 12 book spines passed');
-  await picker.selectOption('crafting-interpreters');
-  await page.waitForTimeout(550);
-  await page.touchscreen.tap(194, 420);
-  assert.equal(await picker.inputValue(), '');
-  await tap('#btn-home');
+  // Escape leaves the shelf in one press only if the last book was returned.
+  await page.keyboard.press('Escape');
+  await inView('#btn-bookshelf');
+  console.log('All 12 book spines passed without a dropdown');
+
+  // Tap the tiny keys in the overview, then the enlarged pause key and top tape.
+  await page.waitForTimeout(1500);
+  await page.touchscreen.tap(237, 568);
+  await page.waitForSelector('#hud-audio-corner[hidden]', { state: 'attached' });
+  await page.waitForTimeout(1500);
+  for (const [x, y] of [[122, 588], [192, 680]]) {
+    await page.touchscreen.tap(x, y);
+    assert(await page.locator('#hud-audio-corner').isHidden(), 'Tap missed the cassette close-up');
+  }
+  await page.touchscreen.tap(38, 405);
+  await inView('#btn-tv');
+  console.log('Cassette close-up, keys and tape stack passed');
   await tap('#btn-tv');
   await page.waitForFunction(() => window.playing);
   assert.equal(await page.evaluate(() => window.tvMuted), true);

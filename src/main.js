@@ -34,7 +34,6 @@ const btnBack = document.getElementById('btn-back');
 const mobileJournal = touchDevice
   ? createMobileJournal(PORTFOLIO_DATA.projects, step => flipJournalTo(selectedDeviceIndex + step))
   : null;
-const bookPicker = document.getElementById('book-picker');
 const btnShelf = document.getElementById('btn-bookshelf');
 document.documentElement.classList.toggle('touch-device', touchDevice);
 const radioHud = document.getElementById('radio-hud');
@@ -965,7 +964,6 @@ function toggleTvPowerButton() {
 function selectBookshelfBook(bookId) {
   if (!cabin) return;
   const held = cabin.pickBook(bookId);
-  bookPicker.value = held?.id || '';
   audio.playBookShelf(Boolean(held));
 }
 
@@ -1119,8 +1117,6 @@ function setStation(stationId, { silent = false } = {}) {
   activeTouchPointers.clear();
   resetOverviewLook();
 
-  bookPicker.hidden = !touchDevice || stationId !== 'bookshelf';
-  if (bookPicker.hidden) bookPicker.value = '';
   if (hudAudioCorner) hudAudioCorner.hidden = stationId !== 'overview';
   if (overviewHint) overviewHint.hidden = stationId !== 'overview';
 
@@ -1228,7 +1224,7 @@ function setStation(stationId, { silent = false } = {}) {
   }
 
   if (stationId === 'cassette') {
-    // Full-screen picked-up cassette player with the tape stack visible on the left — no sidebar!
+    // Keep the cassette player and the stack of tapes in view.
     inspectorPanel.classList.remove('is-open');
     inspectorPanel.setAttribute('aria-hidden', 'true');
     if (overviewHint) overviewHint.hidden = true;
@@ -1453,10 +1449,9 @@ btnLantern?.addEventListener('click', toggleLamps);
 btnSound.addEventListener('click', toggleSound);
 btnShelf.addEventListener('click', () => setStation('bookshelf'));
 document.getElementById('btn-tv').addEventListener('click', () => setStation('tv'));
-bookPicker.addEventListener('change', () => selectBookshelfBook(bookPicker.value || null));
 
 window.addEventListener('keydown', (e) => {
-  if (e.metaKey || e.ctrlKey || e.altKey || e.target === bookPicker) return;
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
   const key = e.key.toLowerCase();
 
   // Flip leather engineering journal pages with Left/Right arrows while in 3 Projects
@@ -1931,6 +1926,14 @@ canvas.addEventListener('pointerup', (e) => {
     return;
   }
 
+  // From across the room the keys and loaded tape are part of one touch target.
+  if (touchDevice && activeStation === 'overview' &&
+      (meta.actionType === 'cassette-btn' ||
+       (meta.actionType === 'cassette-tape' && meta.tapeId === cabin.getLoadedTapeId()))) {
+    setStation('cassette');
+    return;
+  }
+
   // While holding the picked-up cassette player, clicking anywhere outside the player, its buttons, or the cassette stack sets it back down!
   if (activeStation === 'cassette') {
     const isOnCassette =
@@ -2150,7 +2153,6 @@ function animate(now) {
 
   cabin.attachReadyModels();
   if (touchDevice && btnShelf.disabled && cabin.getBookshelfCatalog().length) {
-    for (const book of cabin.getBookshelfCatalog()) bookPicker.add(new Option(book.shortTitle, book.id));
     btnShelf.disabled = false;
   }
   const deltaSeconds = Math.max(0, now - (previousTime ?? now)) / 1000;
@@ -2161,8 +2163,11 @@ function animate(now) {
   pointerSmooth.x += ((touchDevice ? 0 : pointerNdc.x) - pointerSmooth.x) * Math.min(1, dt * 4.5);
   pointerSmooth.y += ((touchDevice ? 0 : pointerNdc.y) - pointerSmooth.y) * Math.min(1, dt * 4.5);
 
-  desiredPos.copy(camGoalPos);
-  desiredTarget.copy(camGoalTarget);
+  const ease = 1 - Math.exp(-dt * 6.2);
+  const mobileCassette = touchDevice && activeStation === 'cassette'
+    ? cabin.frameMobileCassette(camera.aspect < 1, ease) : null;
+  desiredPos.copy(mobileCassette?.pos ?? camGoalPos);
+  desiredTarget.copy(mobileCassette?.target ?? camGoalTarget);
 
   if (activeStation === 'overview') {
     const lookEase = 1 - Math.exp(-dt * 8.5);
@@ -2226,7 +2231,6 @@ function animate(now) {
     desiredTarget.lerp(cabin.cameraPresets.radioPortrait.target, 1 - THREE.MathUtils.smoothstep(camera.aspect, 1, 1.35));
   }
 
-  const ease = 1 - Math.exp(-dt * 6.2);
   camCurrentPos.lerp(desiredPos, ease);
   camCurrentTarget.lerp(desiredTarget, ease);
   camera.position.copy(camCurrentPos);
@@ -2240,7 +2244,10 @@ function animate(now) {
   const fitAspect = activeStation === 'links' ? (camera.aspect < 1.1 ? 0.92 : 1.58)
     : activeStation === 'bookshelf' ? 0.43 : stationAspect[activeStation];
   let zoom = fitAspect ? Math.min(1, camera.aspect / fitAspect) : 1;
-  if (viewportHeight <= 480 && fitAspect) zoom *= 0.88;
+  if (mobileCassette) {
+    // Leave space for the navigation on short phones and the keys on narrow ones.
+    zoom = camera.aspect < 1 ? Math.min(1.14, camera.aspect * 2.6, viewportHeight / 520) : 1.33;
+  } else if (viewportHeight <= 480 && fitAspect) zoom *= 0.88;
   if (Math.abs(camera.fov - targetFov) > 0.015 || camera.zoom !== zoom) {
     camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 8.5);
     camera.zoom = Math.abs(camera.zoom - zoom) < 0.001 ? zoom : THREE.MathUtils.lerp(camera.zoom, zoom, ease);
