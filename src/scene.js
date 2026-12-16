@@ -499,7 +499,7 @@ function drawTornTapeStrip(ctx, x, y, w, h, tapeKind, seed) {
 }
 
 /**
- * Top Face Texture: Blank Vintage Cassette + Crooked Hand-Torn Painter's/Masking Tape + Sharpie Handwriting
+ * Top Face Texture: Blank Vintage Cassette + Crooked Hand-Torn Painter's/Masking Tape + Sharpie Marker Font
  */
 function createCassetteTopTexture(spec, seed, anisotropy = 8) {
   const w = 512;
@@ -509,49 +509,69 @@ function createCassetteTopTexture(spec, seed, anisotropy = 8) {
   c.height = h;
   const ctx = c.getContext('2d');
 
-  // Matte blank cassette shell base + recessed molding lines
-  ctx.fillStyle = spec.shellColor || '#22201f';
-  ctx.fillRect(0, 0, w, h);
-  ctx.strokeStyle = 'rgba(255,255,255,0.08)';
-  ctx.lineWidth = 3;
-  ctx.strokeRect(14, 14, w - 28, h - 28);
-
-  // Recessed central reel window
-  ctx.fillStyle = '#121010';
-  ctx.fillRect(108, 166, w - 216, 74);
-
-  // Hand-torn painter's/masking tape slapped slightly crooked across upper half
-  drawTornTapeStrip(ctx, 32, 24, w - 64, 124, spec.tapeKind, seed);
-
-  // Bold hand-scrawled Sharpie marker lettering
-  ctx.save();
-  ctx.translate(w / 2, 82);
-  ctx.rotate(Math.sin(seed * 9.7) * 0.042);
-  ctx.textAlign = 'center';
-  ctx.fillStyle = spec.inkColor || '#141418';
-  ctx.font = '700 42px "Marker Felt", "Chalkboard SE", "Bradley Hand", "Comic Sans MS", cursive';
-  // Slight double-pass for authentic permanent marker ink weight
-  ctx.fillText(spec.sharpieTitle, 0, 4);
-  ctx.globalAlpha = 0.55;
-  ctx.fillText(spec.sharpieTitle, 1.2, 4.8);
-  ctx.globalAlpha = 0.85;
-  ctx.font = '600 22px "Bradley Hand", "Chalkboard SE", "Marker Felt", cursive';
-  ctx.fillText(spec.sharpieSub, 0, 40);
-  ctx.restore();
-
-  // Tiny "SIDE A" scratch in bottom corner
-  ctx.fillStyle = 'rgba(255,255,255,0.36)';
-  ctx.font = '700 18px ui-monospace, Menlo, monospace';
-  ctx.fillText('A', 30, h - 28);
-
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = anisotropy;
+
+  function render() {
+    // Matte blank cassette shell base + recessed molding lines
+    ctx.fillStyle = spec.shellColor || '#22201f';
+    ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = 'rgba(255,255,255,0.08)';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(14, 14, w - 28, h - 28);
+
+    // Recessed central reel window
+    ctx.fillStyle = '#121010';
+    ctx.fillRect(108, 166, w - 216, 74);
+
+    // Hand-torn painter's/masking tape slapped slightly crooked across upper half
+    drawTornTapeStrip(ctx, 32, 24, w - 64, 124, spec.tapeKind, seed);
+
+    // Bold hand-scrawled Sharpie felt-tip marker lettering ("Permanent Marker")
+    ctx.save();
+    ctx.translate(w / 2, 82);
+    ctx.rotate(Math.sin(seed * 9.7) * 0.042);
+    ctx.textAlign = 'center';
+    ctx.fillStyle = spec.inkColor || '#131316';
+    const titleSize = spec.sharpieTitle.length > 11 ? 35 : 41;
+    ctx.font = `400 ${titleSize}px "Permanent Marker", "Marker Felt", "Brush Script MT", cursive`;
+    // Authentic chisel-tip Sharpie ink soak + soft felt edge bleed
+    ctx.shadowColor = 'rgba(12, 12, 16, 0.28)';
+    ctx.shadowBlur = 1.6;
+    ctx.fillText(spec.sharpieTitle, 0, 4);
+    ctx.globalAlpha = 0.58;
+    ctx.fillText(spec.sharpieTitle, 1.0, 4.7);
+    ctx.shadowBlur = 0;
+    ctx.globalAlpha = 0.88;
+    ctx.font = '700 26px "Caveat", "Permanent Marker", "Marker Felt", cursive';
+    ctx.fillText(spec.sharpieSub, 0, 42);
+    ctx.restore();
+
+    // Tiny "SIDE A" scratch in bottom corner
+    ctx.fillStyle = 'rgba(255,255,255,0.36)';
+    ctx.font = '700 18px ui-monospace, Menlo, monospace';
+    ctx.fillText('A', 30, h - 28);
+
+    t.needsUpdate = true;
+  }
+
+  render();
+  if (typeof document !== 'undefined' && document.fonts) {
+    Promise.all([
+      document.fonts.load('400 41px "Permanent Marker"'),
+      document.fonts.load('700 26px "Caveat"'),
+      document.fonts.ready,
+    ])
+      .then(() => render())
+      .catch(() => {});
+  }
+
   return t;
 }
 
 /**
- * Front Spine Texture (facing viewer when stacked!): Torn Painter's Tape / Scrappy Paper + Sharpie Title!
+ * Front Spine Texture (facing viewer when stacked!): Torn Painter's Tape / Scrappy Paper + Sharpie Marker Title!
  */
 function createCassetteSpineTexture(spec, seed, anisotropy = 8) {
   const w = 512;
@@ -561,33 +581,48 @@ function createCassetteSpineTexture(spec, seed, anisotropy = 8) {
   c.height = h;
   const ctx = c.getContext('2d');
 
-  // Dark plastic cassette spine edge
-  ctx.fillStyle = spec.shellColor || '#22201f';
-  ctx.fillRect(0, 0, w, h);
-
-  // Subtle plastic ridge lines at left/right ends
-  ctx.fillStyle = 'rgba(255,255,255,0.06)';
-  ctx.fillRect(0, 0, w, 6);
-  ctx.fillRect(0, h - 6, w, 6);
-
-  // Hand-torn strip of painter's tape / masking tape / scrappy paper slapped across the front spine!
-  drawTornTapeStrip(ctx, 26, 16, w - 52, h - 32, spec.tapeKind, seed + 3.1);
-
-  // Crisp Sharpie marker song title readable right on the front of the stack
-  ctx.save();
-  ctx.translate(w / 2, h / 2 + 16);
-  ctx.rotate(Math.sin((seed + 3.1) * 9.7) * 0.036);
-  ctx.textAlign = 'center';
-  ctx.fillStyle = spec.inkColor || '#141418';
-  ctx.font = '700 46px "Marker Felt", "Chalkboard SE", "Bradley Hand", "Comic Sans MS", cursive';
-  ctx.fillText(spec.sharpieTitle, 0, 0);
-  ctx.globalAlpha = 0.55;
-  ctx.fillText(spec.sharpieTitle, 1.3, 0.8);
-  ctx.restore();
-
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = anisotropy;
+
+  function render() {
+    // Dark plastic cassette spine edge
+    ctx.fillStyle = spec.shellColor || '#22201f';
+    ctx.fillRect(0, 0, w, h);
+
+    // Subtle plastic ridge lines at left/right ends
+    ctx.fillStyle = 'rgba(255,255,255,0.06)';
+    ctx.fillRect(0, 0, w, 6);
+    ctx.fillRect(0, h - 6, w, 6);
+
+    // Hand-torn strip of painter's tape / masking tape / scrappy paper slapped across the front spine!
+    drawTornTapeStrip(ctx, 26, 16, w - 52, h - 32, spec.tapeKind, seed + 3.1);
+
+    // Bold Sharpie felt-tip song title readable right on the front of the stack
+    ctx.save();
+    ctx.translate(w / 2, h / 2 + 16);
+    ctx.rotate(Math.sin((seed + 3.1) * 9.7) * 0.036);
+    ctx.textAlign = 'center';
+    ctx.fillStyle = spec.inkColor || '#131316';
+    const spineSize = spec.sharpieTitle.length > 11 ? 39 : 45;
+    ctx.font = `400 ${spineSize}px "Permanent Marker", "Marker Felt", "Brush Script MT", cursive`;
+    ctx.shadowColor = 'rgba(12, 12, 16, 0.28)';
+    ctx.shadowBlur = 1.6;
+    ctx.fillText(spec.sharpieTitle, 0, 0);
+    ctx.globalAlpha = 0.58;
+    ctx.fillText(spec.sharpieTitle, 1.1, 0.8);
+    ctx.restore();
+
+    t.needsUpdate = true;
+  }
+
+  render();
+  if (typeof document !== 'undefined' && document.fonts) {
+    Promise.all([document.fonts.load('400 45px "Permanent Marker"'), document.fonts.ready])
+      .then(() => render())
+      .catch(() => {});
+  }
+
   return t;
 }
 
