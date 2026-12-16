@@ -12,7 +12,8 @@ export const PORTFOLIO_DATA = {
       period: 'Sept–Dec 2026 · Returning May–Aug 2027',
       url: 'https://www.notion.so/',
       summary: 'Software Engineering Intern at Notion (Fall 2026) — returning for Summer 2027.',
-      backNotes: '',
+      backNotes:
+        "Broadly I worked on all things memory. Built memory telemetry for the desktop application. Also built an agent harness that makes it very easy to hillclimb memory in the app.\n\nFound some really neat optimizations which significantly reduced the application's memory usage. Rated exceptional on all attributes! I will be returning in the summer of 2027 at the New York office.",
       accent: '#e8e2d5',
     },
     {
@@ -23,7 +24,8 @@ export const PORTFOLIO_DATA = {
       period: 'Software',
       url: 'https://www.lyft.com/',
       summary: 'Building reliable software engineering systems and product experiences at Lyft.',
-      backNotes: '',
+      backNotes:
+        'Worked on a forecasting team. Parallelized retraining and inference pipelines to reduce p99 latency on our key models and regions.\n\nWorked a lot with Kubernetes, had long debugging sessions watching Splunk traces at 12 A.M. Became very proficient with Python multiprocessing and async jobs.',
       accent: '#ff47c2',
     },
     {
@@ -46,7 +48,8 @@ export const PORTFOLIO_DATA = {
       period: 'Previously',
       url: 'https://verily.com/',
       summary: 'Software engineering at Verily Health, an Alphabet precision health company.',
-      backNotes: '',
+      backNotes:
+        "Created a data catalogue for clinicians and scientists to view our datasets. Did a lot of parsing here and Terraform.\n\nHere I learned how to be very proficient in Golang and its concurrency primitives as well as working with a company's design system.",
       accent: '#2ec4b6',
     },
     {
@@ -57,7 +60,8 @@ export const PORTFOLIO_DATA = {
       period: 'Previously',
       url: 'https://www.intuit.com/ca/',
       summary: 'Software engineering on financial technology products at Intuit.',
-      backNotes: '',
+      backNotes:
+        'My first Big Tech internship. I learned a lot about how software works at scale and operationally.\n\nWorked on several tickets across different products spanning across the frontend, backend, and AI/ML stack.',
       accent: '#5a84e8',
     },
     {
@@ -68,7 +72,8 @@ export const PORTFOLIO_DATA = {
       period: 'Previously',
       url: 'https://42macro.com/',
       summary: 'Quantitative macro research and analytics at 42 Macros LLC.',
-      backNotes: '',
+      backNotes:
+        "Worked on fixed income, deep learning, and classical ML. Worked alongside some very intelligent Math and Data Science majors from Cambridge.\n\nUltimately learned here that using black box algorithms in finance isn't very efficient, and that linear regression is the GOAT.",
       accent: '#f4a261',
     },
   ],

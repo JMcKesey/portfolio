@@ -157,8 +157,8 @@ function createDossierBackTexture(spec, workEntry, maxAniso) {
 
     // Subtle college-ruled horizontal lines across the back of the sheet
     const ruleStartY = 212;
-    const ruleStepY = 50;
-    const ruleCount = 11;
+    const ruleStepY = 48;
+    const ruleCount = 12;
     const marginL = 94;
     const marginR = w - 68;
 
@@ -193,7 +193,7 @@ function createDossierBackTexture(spec, workEntry, maxAniso) {
     ctx.fillText(`FILE #0${spec.order} · NOTES`, w - 58, 72);
 
     // Penciled Company Heading + hand-drawn underline
-    drawBackPencilText(ctx, orgTitle, marginL, 128, 54, { alpha: 0.96 });
+    drawBackPencilText(ctx, orgTitle, marginL, 134, 54, { alpha: 0.96 });
     ctx.save();
     ctx.font = '400 54px "Shadows Into Light", "Caveat", cursive';
     const titleW = Math.min(marginR - marginL, ctx.measureText(orgTitle).width + 14);
@@ -203,24 +203,26 @@ function createDossierBackTexture(spec, workEntry, maxAniso) {
     ctx.lineWidth = 2.4;
     ctx.lineCap = 'round';
     ctx.beginPath();
-    ctx.moveTo(marginL - 2, 140);
-    ctx.quadraticCurveTo(marginL + titleW * 0.5, 143.5, marginL + titleW, 139.5);
+    ctx.moveTo(marginL - 2, 146);
+    ctx.quadraticCurveTo(marginL + titleW * 0.5, 149.5, marginL + titleW, 145.5);
     ctx.stroke();
     ctx.restore();
 
-    // Penciled Role / Term subtitle on line 1 above the ruled notes
-    drawBackPencilText(ctx, roleSubtitle, marginL, 186, 32, { alpha: 0.74 });
+    // Penciled Role / Term subtitle seated cleanly on ruled line 0
+    drawBackPencilText(ctx, roleSubtitle, marginL, ruleStartY - 9, 31, { alpha: 0.72 });
 
-    // Jonathan's penciled role write-up on the ruled lines (blank ruled lines if not yet populated!)
+    // Jonathan's penciled role write-up starting cleanly on ruled line 2 (one blank line breathing room!)
     const bodyMaxW = marginR - marginL;
     if (notesText.trim()) {
       ctx.save();
-      ctx.font = '400 35px "Shadows Into Light", "Caveat", cursive';
+      ctx.font = '400 34px "Shadows Into Light", "Caveat", cursive';
       const lines = wrapBackParagraphs(ctx, notesText, bodyMaxW);
       ctx.restore();
-      lines.slice(0, ruleCount).forEach((line, idx) => {
+      const startRow = lines.length > ruleCount - 2 ? 1 : 2;
+      const bodyCap = ruleCount - startRow;
+      lines.slice(0, bodyCap).forEach((line, idx) => {
         if (line) {
-          drawBackPencilText(ctx, line, marginL, ruleStartY + idx * ruleStepY - 9, 35, { alpha: 0.94 });
+          drawBackPencilText(ctx, line, marginL, ruleStartY + (startRow + idx) * ruleStepY - 9, 34, { alpha: 0.94 });
         }
       });
     }
