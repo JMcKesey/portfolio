@@ -708,16 +708,16 @@ function getOverviewLookLimits(zoomVal = overviewZoomGoal) {
   const halfVFov = THREE.MathUtils.degToRad(fovDeg * 0.5);
   const halfHFov = Math.atan(Math.tan(halfVFov) * Math.max(0.4, camera.aspect));
 
-  // Just wide enough to frame the far-left digicam photo (-0.655 rad) and right-wall pinboard (+0.707 rad)
-  // without ever spinning 360° or exposing empty back-room walls!
-  const leftLimitAz = THREE.MathUtils.clamp(-0.82 + halfHFov * 0.56, -0.74, -0.42);
-  const rightLimitAz = THREE.MathUtils.clamp(0.84 - halfHFov * 0.56, 0.44, 0.75);
+  // Tightly clamped so the viewport edge stops just past the far-left photo frame (-0.71 rad)
+  // and right-wall pinboard (+0.76 rad), scaling cleanly across desktop and narrow mobile screens
+  const leftLimitAz = THREE.MathUtils.clamp(-0.79 + halfHFov * 0.92, -0.62, -0.16);
+  const rightLimitAz = THREE.MathUtils.clamp(0.82 - halfHFov * 0.92, 0.2, 0.64);
 
   return {
     minYawOffset: leftLimitAz - baseAz,
     maxYawOffset: rightLimitAz - baseAz,
-    minPitchOffset: -0.14 - zoomVal * 0.08,
-    maxPitchOffset: 0.2 + zoomVal * 0.08,
+    minPitchOffset: -0.06 - zoomVal * 0.06,
+    maxPitchOffset: 0.09 + zoomVal * 0.06,
     halfHFov,
     halfVFov,
   };
