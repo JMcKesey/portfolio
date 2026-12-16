@@ -2433,8 +2433,8 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
     const hitMat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false });
     const keySpecs = [
       { key: 'pause', id: 'cas-btn-pause', label: 'CASSETTE · PAUSE (❚❚)', actionType: 'cassette-btn', btn: 'pause' },
-      { key: 'prev', id: 'cas-btn-prev', label: 'CASSETTE · PREVIOUS TRACK (◄◄)', actionType: 'cassette-btn', btn: 'prev' },
       { key: 'next', id: 'cas-btn-next', label: 'CASSETTE · NEXT TRACK (►►)', actionType: 'cassette-btn', btn: 'next' },
+      { key: 'prev', id: 'cas-btn-prev', label: 'CASSETTE · PREVIOUS TRACK (◄◄)', actionType: 'cassette-btn', btn: 'prev' },
       { key: 'play', id: 'cas-btn-play', label: 'CASSETTE · PLAY (►)', actionType: 'cassette-btn', btn: 'play' },
       { key: 'stop', id: 'cas-btn-stop', label: 'CASSETTE · STOP / PAUSE (■)', actionType: 'cassette-btn', btn: 'stop' },
     ];
