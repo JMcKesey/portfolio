@@ -1209,6 +1209,7 @@ function setStation(stationId, { silent = false } = {}) {
     canvas.style.cursor = 'default';
     cabin.setSelectedDevice(-1);
     cabin.setSelectedMapNode(null);
+    if (!silent) audio.playFocusChime('clock');
     return;
   }
 

@@ -41,6 +41,7 @@ export class CabinAudio {
       pageFlip: null,
       paperTwist: null,
       bookShelf: null,
+      roomTransition: null,
       pinPush: null,
       pinPull: null,
     };
@@ -229,6 +230,7 @@ export class CabinAudio {
       ['pageFlip', './assets/audio/page_flip.mp3'],
       ['paperTwist', './assets/audio/paper_twist.mp3'],
       ['bookShelf', './assets/audio/book_shelf.mp3'],
+      ['roomTransition', './assets/audio/room_transition.mp3'],
       ['pinPush', './assets/audio/pin_push.mp3'],
       ['pinPull', './assets/audio/pin_pull.mp3'],
     ];
@@ -779,15 +781,27 @@ export class CabinAudio {
     osc.stop(now + 0.038);
   }
 
+  // Subtle organic air-whoosh transition when gliding back to Cabin Overview (Freesound #241146)
   playBackClick() {
     if (!this._ready()) return;
     const now = this.ctx.currentTime;
+    if (this.buffers.roomTransition) {
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.buffers.roomTransition;
+      src.playbackRate.value = 0.85 + Math.random() * 0.05;
+      const g = this.ctx.createGain();
+      g.gain.value = 0.14;
+      src.connect(g);
+      g.connect(this.masterGain);
+      src.start(now);
+      return;
+    }
     const osc = this.ctx.createOscillator();
     const g = this.ctx.createGain();
     osc.type = 'sine';
     osc.frequency.setValueAtTime(260, now);
     osc.frequency.exponentialRampToValueAtTime(125, now + 0.075);
-    g.gain.setValueAtTime(0.09, now);
+    g.gain.setValueAtTime(0.045, now);
     g.gain.exponentialRampToValueAtTime(0.0001, now + 0.08);
     osc.connect(g);
     g.connect(this.masterGain);
@@ -795,32 +809,21 @@ export class CabinAudio {
     osc.stop(now + 0.085);
   }
 
-  playFocusChime(stationId) {
+  // Subtle organic air-whoosh transition when gliding to a different part of the cabin (Freesound #241146)
+  playFocusChime() {
     if (!this._ready()) return;
-    const palettes = {
-      about: [293.66, 440.0],
-      work: [329.63, 493.88],
-      projects: [392.0, 523.25],
-      links: [349.23, 523.25],
-      tv: [440.0, 659.25],
-      cassette: [261.63, 392.0],
-    };
-    const notes = palettes[stationId] || [329.63, 493.88];
     const now = this.ctx.currentTime;
-    notes.forEach((freq, idx) => {
-      const start = now + idx * 0.05;
-      const osc = this.ctx.createOscillator();
+    if (this.buffers.roomTransition) {
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.buffers.roomTransition;
+      src.playbackRate.value = 0.98 + Math.random() * 0.06;
       const g = this.ctx.createGain();
-      osc.type = 'triangle';
-      osc.frequency.setValueAtTime(freq, start);
-      g.gain.setValueAtTime(0.0001, start);
-      g.gain.linearRampToValueAtTime(0.075, start + 0.016);
-      g.gain.exponentialRampToValueAtTime(0.0001, start + 0.34);
-      osc.connect(g);
+      g.gain.value = 0.18;
+      src.connect(g);
       g.connect(this.masterGain);
-      osc.start(start);
-      osc.stop(start + 0.36);
-    });
+      src.start(now);
+      return;
+    }
   }
 
   playDeviceSelect() {
