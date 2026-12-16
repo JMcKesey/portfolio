@@ -43,6 +43,7 @@ body {
   height: 100%;
   display: block;
   z-index: 1;
+  touch-action: none;
 }
 
 /* Three.js CSS3DRenderer plane aligned to the 3D CRT TV bezel */

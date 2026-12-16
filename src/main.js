@@ -215,6 +215,7 @@ function handleResize() {
   composer.setSize(w, h);
   bloomPass.resolution.set(Math.floor(w / 2), Math.floor(h / 2));
   filmGrainPass.uniforms.uResolution.value.set(w * pr, h * pr);
+  clampOverviewLook();
 }
 window.addEventListener('resize', handleResize);
 
@@ -675,6 +676,66 @@ const camGoalTarget = camCurrentTarget.clone();
 camera.position.copy(camCurrentPos);
 camera.lookAt(camCurrentTarget);
 
+const OVERVIEW_BASE_FOV = 45;
+const OVERVIEW_MIN_FOV = 29;
+const OVERVIEW_MAX_DOLLY = 0.65;
+let overviewYawGoal = 0;
+let overviewPitchGoal = 0;
+let overviewZoomGoal = 0;
+let overviewYawCurr = 0;
+let overviewPitchCurr = 0;
+let overviewZoomCurr = 0;
+
+function getOverviewBaseSpherical() {
+  const basePos = cabin?.cameraPresets?.overview?.pos || camGoalPos;
+  const baseTarget = cabin?.cameraPresets?.overview?.target || camGoalTarget;
+  const dx = baseTarget.x - basePos.x;
+  const dy = baseTarget.y - basePos.y;
+  const dz = baseTarget.z - basePos.z;
+  const dist = Math.hypot(dx, dy, dz) || 6.4;
+  const horiz = Math.hypot(dx, dz) || 6.36;
+  return {
+    basePos,
+    dist,
+    baseAz: Math.atan2(dx, -dz),
+    basePitch: Math.atan2(dy, horiz),
+  };
+}
+
+function getOverviewLookLimits(zoomVal = overviewZoomGoal) {
+  const { baseAz } = getOverviewBaseSpherical();
+  const fovDeg = THREE.MathUtils.lerp(OVERVIEW_BASE_FOV, OVERVIEW_MIN_FOV, zoomVal);
+  const halfVFov = THREE.MathUtils.degToRad(fovDeg * 0.5);
+  const halfHFov = Math.atan(Math.tan(halfVFov) * Math.max(0.4, camera.aspect));
+
+  // Just wide enough to frame the far-left digicam photo (-0.655 rad) and right-wall pinboard (+0.707 rad)
+  // without ever spinning 360° or exposing empty back-room walls!
+  const leftLimitAz = THREE.MathUtils.clamp(-0.82 + halfHFov * 0.56, -0.74, -0.42);
+  const rightLimitAz = THREE.MathUtils.clamp(0.84 - halfHFov * 0.56, 0.44, 0.75);
+
+  return {
+    minYawOffset: leftLimitAz - baseAz,
+    maxYawOffset: rightLimitAz - baseAz,
+    minPitchOffset: -0.14 - zoomVal * 0.08,
+    maxPitchOffset: 0.2 + zoomVal * 0.08,
+    halfHFov,
+    halfVFov,
+  };
+}
+
+function clampOverviewLook() {
+  overviewZoomGoal = THREE.MathUtils.clamp(overviewZoomGoal, 0, 1);
+  const lim = getOverviewLookLimits(overviewZoomGoal);
+  overviewYawGoal = THREE.MathUtils.clamp(overviewYawGoal, lim.minYawOffset, lim.maxYawOffset);
+  overviewPitchGoal = THREE.MathUtils.clamp(overviewPitchGoal, lim.minPitchOffset, lim.maxPitchOffset);
+}
+
+function resetOverviewLook() {
+  overviewYawGoal = 0;
+  overviewPitchGoal = 0;
+  overviewZoomGoal = 0;
+}
+
 const pointerNdc = new THREE.Vector2(0, 0);
 const pointerSmooth = new THREE.Vector2(0, 0);
 let pointerClientX = -999;
@@ -1134,6 +1195,10 @@ function setStation(stationId, { silent = false } = {}) {
   if (stationId !== 'work' && pendingBoardDrag) {
     finishBoardDrag();
   }
+  overviewLookDrag = null;
+  pinchStart = null;
+  activeTouchPointers.clear();
+  resetOverviewLook();
 
   if (journalBottomNav) journalBottomNav.hidden = stationId !== 'projects';
 
@@ -1534,7 +1599,11 @@ function toggleBlizzard() {
 // HUD LISTENERS & KEYBOARD CONTROLS
 // =========================================================================
 btnHome.addEventListener('click', () => {
-  if (activeStation !== 'overview') setStation('overview');
+  if (activeStation !== 'overview') {
+    setStation('overview');
+  } else {
+    resetOverviewLook();
+  }
 });
 navPills.forEach((pill) => {
   pill.addEventListener('click', () => {
@@ -1629,6 +1698,9 @@ const raycaster = new THREE.Raycaster();
 let currentHoverMeta = null;
 let pendingBoardDrag = null;
 let radioDialDrag = null;
+let overviewLookDrag = null;
+const activeTouchPointers = new Map();
+let pinchStart = null;
 let tunerBarDragging = false;
 const dragPlaneHit = new THREE.Vector3();
 
@@ -1662,14 +1734,25 @@ if (radioTunerCanvas) {
   radioTunerCanvas.addEventListener('pointercancel', endTunerBarDrag);
 }
 
-// Smooth mouse-wheel tuning anywhere over the canvas while focused on the shortwave radio!
+// Mouse-wheel: tune shortwave radio on 4 Contact, or gently zoom in/out on Cabin Overview!
 canvas.addEventListener(
   'wheel',
   (e) => {
-    if (activeStation !== 'links') return;
-    e.preventDefault();
-    const delta = Math.sign(e.deltaY || e.deltaX) * 0.25;
-    scrubRadioMhz(targetRadioMhz + delta, { playScrubAudio: true });
+    if (activeStation === 'links') {
+      e.preventDefault();
+      const delta = Math.sign(e.deltaY || e.deltaX) * 0.25;
+      scrubRadioMhz(targetRadioMhz + delta, { playScrubAudio: true });
+      return;
+    }
+    if (activeStation === 'overview') {
+      e.preventDefault();
+      const raw = e.deltaY;
+      if (!raw) return;
+      // Works smoothly for both macOS trackpad scroll/pinch and notched mouse wheels
+      const step = Math.min(0.14, Math.abs(raw) * (e.ctrlKey ? 0.008 : 0.0014));
+      overviewZoomGoal += -Math.sign(raw) * step;
+      clampOverviewLook();
+    }
   },
   { passive: false }
 );
@@ -1705,6 +1788,42 @@ canvas.addEventListener('pointermove', (e) => {
   pointerClientY = e.clientY;
   pointerNdc.x = (e.clientX / window.innerWidth) * 2 - 1;
   pointerNdc.y = -(e.clientY / window.innerHeight) * 2 + 1;
+
+  // Two-finger touchscreen pinch-to-zoom on Overview
+  if (e.pointerType === 'touch' && activeTouchPointers.has(e.pointerId)) {
+    activeTouchPointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (activeStation === 'overview' && activeTouchPointers.size === 2 && pinchStart) {
+      const pts = Array.from(activeTouchPointers.values());
+      const curDist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+      const ratio = curDist / Math.max(20, pinchStart.dist);
+      overviewZoomGoal = pinchStart.startZoom + (ratio - 1) * 0.85;
+      clampOverviewLook();
+      return;
+    }
+  }
+
+  // Smooth clamped drag-to-look around the cabin on Overview (far-left photo to right-wall pinboard)
+  if (overviewLookDrag && activeStation === 'overview' && e.pointerId === overviewLookDrag.pointerId) {
+    const dx = e.clientX - overviewLookDrag.startX;
+    const dy = e.clientY - overviewLookDrag.startY;
+    if (!overviewLookDrag.moved && Math.hypot(dx, dy) > 6) {
+      overviewLookDrag.moved = true;
+      tooltipEl.classList.remove('is-visible');
+      currentHoverMeta = null;
+      if (cabin) cabin.setHoveredId(null);
+      canvas.style.cursor = 'grabbing';
+    }
+    if (overviewLookDrag.moved) {
+      const lim = getOverviewLookLimits(overviewZoomGoal);
+      const yawScale = (lim.halfHFov * 1.95) / Math.max(320, window.innerWidth);
+      const pitchScale = (lim.halfVFov * 1.65) / Math.max(320, window.innerHeight);
+      overviewYawGoal = overviewLookDrag.startYaw - dx * yawScale;
+      overviewPitchGoal = overviewLookDrag.startPitch + dy * pitchScale;
+      clampOverviewLook();
+      canvas.style.cursor = 'grabbing';
+    }
+    return;
+  }
 
   if (radioDialDrag && activeStation === 'links') {
     const dx = e.clientX - radioDialDrag.startX;
@@ -1752,7 +1871,39 @@ canvas.addEventListener('pointerleave', () => {
 
 canvas.addEventListener('pointerdown', (e) => {
   pointerDownPos = { x: e.clientX, y: e.clientY };
-  if (!cabin || e.button !== 0) return;
+  if (!cabin) return;
+
+  if (e.pointerType === 'touch') {
+    activeTouchPointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (activeStation === 'overview' && activeTouchPointers.size === 2) {
+      overviewLookDrag = null;
+      const pts = Array.from(activeTouchPointers.values());
+      pinchStart = {
+        dist: Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y),
+        startZoom: overviewZoomGoal,
+      };
+      return;
+    }
+  }
+
+  if (e.button !== 0 && e.pointerType !== 'touch') return;
+
+  // Overview: allow dragging anywhere on the canvas to look around the cabin (short clicks still open objects!)
+  if (activeStation === 'overview') {
+    overviewLookDrag = {
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      startYaw: overviewYawGoal,
+      startPitch: overviewPitchGoal,
+      moved: false,
+    };
+    try {
+      canvas.setPointerCapture(e.pointerId);
+    } catch {}
+    return;
+  }
+
   if (activeStation === 'links') {
     pointerNdc.x = (e.clientX / window.innerWidth) * 2 - 1;
     pointerNdc.y = -(e.clientY / window.innerHeight) * 2 + 1;
@@ -1789,7 +1940,17 @@ canvas.addEventListener('pointerdown', (e) => {
   }
 });
 
-window.addEventListener('pointerup', () => {
+window.addEventListener('pointerup', (e) => {
+  if (e.pointerType === 'touch') {
+    activeTouchPointers.delete(e.pointerId);
+    if (activeTouchPointers.size < 2) pinchStart = null;
+  }
+  if (overviewLookDrag && e.pointerId === overviewLookDrag.pointerId) {
+    overviewLookDrag = null;
+    if (activeStation === 'overview') {
+      canvas.style.cursor = currentHoverMeta ? 'pointer' : 'grab';
+    }
+  }
   if (radioDialDrag) {
     radioDialDrag = null;
     snapRadioToNearestIfClose();
@@ -1800,13 +1961,37 @@ window.addEventListener('pointerup', () => {
   }
 });
 
+window.addEventListener('pointercancel', (e) => {
+  activeTouchPointers.delete(e.pointerId);
+  if (activeTouchPointers.size < 2) pinchStart = null;
+  if (overviewLookDrag && e.pointerId === overviewLookDrag.pointerId) {
+    overviewLookDrag = null;
+    if (activeStation === 'overview') canvas.style.cursor = 'grab';
+  }
+});
+
 window.addEventListener('blur', () => {
+  overviewLookDrag = null;
+  pinchStart = null;
+  activeTouchPointers.clear();
   if (radioDialDrag) radioDialDrag = null;
   if (pendingBoardDrag) finishBoardDrag();
 });
 
 canvas.addEventListener('pointerup', (e) => {
   if (!cabin) return;
+  if (e.pointerType === 'touch') {
+    activeTouchPointers.delete(e.pointerId);
+    if (activeTouchPointers.size < 2) pinchStart = null;
+  }
+  if (overviewLookDrag && e.pointerId === overviewLookDrag.pointerId) {
+    const didPan = overviewLookDrag.moved;
+    overviewLookDrag = null;
+    if (activeStation === 'overview') {
+      canvas.style.cursor = currentHoverMeta ? 'pointer' : 'grab';
+    }
+    if (didPan) return;
+  }
   if (radioDialDrag) {
     const didMove = radioDialDrag.moved;
     radioDialDrag = null;
@@ -2088,9 +2273,32 @@ function animate() {
   desiredTarget.copy(camGoalTarget);
 
   if (activeStation === 'overview') {
-    desiredPos.x += pointerSmooth.x * 0.22;
-    desiredPos.y += pointerSmooth.y * 0.11 + Math.sin(elapsed * 0.45) * 0.012;
-    desiredTarget.x += pointerSmooth.x * 0.1;
+    const lookEase = 1 - Math.exp(-dt * 8.5);
+    overviewYawCurr += (overviewYawGoal - overviewYawCurr) * lookEase;
+    overviewPitchCurr += (overviewPitchGoal - overviewPitchCurr) * lookEase;
+    overviewZoomCurr += (overviewZoomGoal - overviewZoomCurr) * lookEase;
+
+    const { basePos, dist, baseAz, basePitch } = getOverviewBaseSpherical();
+    const parallaxScale = (overviewLookDrag?.moved ? 0 : 1) * (1 - overviewZoomCurr * 0.55);
+    const az = baseAz + overviewYawCurr + pointerSmooth.x * 0.032 * parallaxScale;
+    const pitch = basePitch + overviewPitchCurr + pointerSmooth.y * 0.018 * parallaxScale;
+
+    const dirX = Math.sin(az) * Math.cos(pitch);
+    const dirY = Math.sin(pitch);
+    const dirZ = -Math.cos(az) * Math.cos(pitch);
+
+    // Subtle dolly forward along look direction as the user zooms in, keeping exact original framing at zoom = 0
+    const dolly = overviewZoomCurr * OVERVIEW_MAX_DOLLY;
+    desiredPos.set(
+      basePos.x + dirX * dolly + pointerSmooth.x * 0.16 * parallaxScale,
+      basePos.y + dirY * dolly + pointerSmooth.y * 0.08 * parallaxScale + Math.sin(elapsed * 0.45) * 0.012,
+      basePos.z + dirZ * dolly
+    );
+    desiredTarget.set(
+      basePos.x + dirX * dist,
+      basePos.y + dirY * dist,
+      basePos.z + dirZ * dist
+    );
   } else if (activeStation === 'window') {
     // Generous smooth look-around while gazing out the snowy cabin window
     desiredPos.x += pointerSmooth.x * 0.14;
@@ -2120,7 +2328,17 @@ function animate() {
   camera.position.copy(camCurrentPos);
   camera.lookAt(camCurrentTarget);
 
-  if (cabin && pointerOnCanvas && !cabin.isBoardDragging() && !radioDialDrag) {
+  // Smooth optical FOV zoom on overview (always returns cleanly to 45° for curated stations)
+  const targetFov =
+    activeStation === 'overview'
+      ? THREE.MathUtils.lerp(OVERVIEW_BASE_FOV, OVERVIEW_MIN_FOV, overviewZoomCurr)
+      : OVERVIEW_BASE_FOV;
+  if (Math.abs(camera.fov - targetFov) > 0.015) {
+    camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 8.5);
+    camera.updateProjectionMatrix();
+  }
+
+  if (cabin && pointerOnCanvas && !cabin.isBoardDragging() && !radioDialDrag && !overviewLookDrag?.moved) {
     raycaster.setFromCamera(pointerNdc, camera);
     const hits = raycaster.intersectObjects(cabin.interactiveTargets, true);
     let hitMeta = hits.length ? findInteractiveMeta(hits[0].object) : null;
@@ -2202,7 +2420,7 @@ function animate() {
         canvas.style.cursor = isDraggable ? 'grab' : 'pointer';
       } else {
         tooltipEl.classList.remove('is-visible');
-        canvas.style.cursor = 'default';
+        canvas.style.cursor = activeStation === 'overview' ? 'grab' : 'default';
       }
     }
 
