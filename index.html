@@ -7,7 +7,7 @@
   <meta name="description" content="Interactive photorealistic 3D fireside cabin portfolio of Jonathan McKesey — Software Engineer at Lyft, SWE Intern at Notion, and CS student at Ontario Tech University." />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Calistoga&family=Caveat:wght@600;700&family=Caveat+Brush&family=Cormorant+Garamond:wght@600;700&family=Gloria+Hallelujah&family=Great+Vibes&family=Permanent+Marker&family=Rock+Salt&family=Sedgwick+Ave&family=Shadows+Into+Light&display=swap" />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Calistoga&family=Caveat:wght@600;700&family=Caveat+Brush&family=Cormorant+Garamond:wght@600;700&family=Gloria+Hallelujah&family=Great+Vibes&family=Permanent+Marker&family=Rock+Salt&family=Sedgwick+Ave&family=Shadows+Into+Light&family=Share+Tech+Mono&display=swap" />
   <link rel="stylesheet" href="/src/style.css" />
 </head>
 <body>
@@ -82,26 +82,80 @@
 
   <!-- Context-Aware Bottom Bar -->
   <footer class="hud-bottom">
-    <!-- Compact Floating Shortwave Signal Decoder & Interactive Analog Dial (4 Contact — Zero Sidebar!) -->
+    <!-- Vintage Military/Ham Shortwave Transceiver Faceplate (4 Contact — Zero Sidebar!) -->
     <div id="radio-hud" class="radio-hud" hidden>
-      <div id="radio-signal-card" class="radio-signal-card">
-        <div class="radio-sig-top">
+      <span class="radio-screw tl" aria-hidden="true"></span>
+      <span class="radio-screw tr" aria-hidden="true"></span>
+      <span class="radio-screw bl" aria-hidden="true"></span>
+      <span class="radio-screw br" aria-hidden="true"></span>
+
+      <div class="radio-faceplate-inner">
+        <div class="radio-faceplate-top">
           <div class="radio-sig-status">
-            <span id="radio-sig-led" class="radio-sig-led" aria-hidden="true"></span>
-            <span id="tuner-lock-badge" class="tuner-lock-badge">STATIC · SCANNING</span>
+            <span class="radio-jewel-collar" aria-hidden="true">
+              <span id="radio-sig-led" class="radio-sig-led"></span>
+            </span>
+            <div class="radio-status-stack">
+              <span class="radio-silk-label">SW RECEIVER · BAND 86–110 MC</span>
+              <span id="tuner-lock-badge" class="tuner-lock-badge">STATIC · SCANNING</span>
+            </div>
           </div>
+
           <div class="radio-sig-right">
-            <span id="tuner-mhz-readout" class="tuner-mhz">88.5 MHz</span>
-            <div class="smeter-track radio-hud-smeter"><div id="tuner-smeter-fill" class="smeter-fill"></div></div>
+            <div class="radio-freq-window" aria-live="polite">
+              <span id="tuner-mhz-readout" class="tuner-mhz">88.5</span>
+              <span class="radio-freq-unit">MHz</span>
+            </div>
+
+            <div class="radio-smeter-bezel" title="Signal Strength (S-Units)" aria-hidden="true">
+              <svg class="radio-smeter-svg" viewBox="0 0 88 34" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <defs>
+                  <radialGradient id="smeterGlow" cx="50%" cy="88%" r="76%">
+                    <stop offset="0%" stop-color="#f5d08a" />
+                    <stop offset="68%" stop-color="#c48a42" />
+                    <stop offset="100%" stop-color="#5d3c18" />
+                  </radialGradient>
+                </defs>
+                <rect x="0" y="0" width="88" height="34" fill="url(#smeterGlow)" />
+                <!-- S-Unit Scale Arc -->
+                <path d="M 11 26 A 40 40 0 0 1 60 12.2" stroke="#1e150c" stroke-width="1.35" stroke-linecap="round" />
+                <path d="M 60 12.2 A 40 40 0 0 1 77 26" stroke="#b92a1e" stroke-width="1.8" stroke-linecap="round" />
+                <!-- Ticks -->
+                <line x1="13" y1="24" x2="15.5" y2="20.5" stroke="#1e150c" stroke-width="1.1" />
+                <line x1="25" y1="17.5" x2="26.8" y2="13.8" stroke="#1e150c" stroke-width="1.1" />
+                <line x1="39" y1="13.5" x2="39.5" y2="9.5" stroke="#1e150c" stroke-width="1.1" />
+                <line x1="53" y1="12.8" x2="52.6" y2="8.8" stroke="#1e150c" stroke-width="1.1" />
+                <line x1="66" y1="16.2" x2="64.5" y2="12.5" stroke="#a62217" stroke-width="1.2" />
+                <line x1="75" y1="23.2" x2="72.4" y2="19.8" stroke="#a62217" stroke-width="1.2" />
+                <!-- Etched S-Unit Labels -->
+                <text x="10" y="12" fill="#23170c" font-family="'Share Tech Mono', monospace" font-size="6.5" font-weight="700">S</text>
+                <text x="23" y="9.5" fill="#23170c" font-family="'Share Tech Mono', monospace" font-size="5.5">3</text>
+                <text x="38" y="8" fill="#23170c" font-family="'Share Tech Mono', monospace" font-size="5.5">6</text>
+                <text x="51" y="8.2" fill="#23170c" font-family="'Share Tech Mono', monospace" font-size="5.5">9</text>
+                <text x="65" y="10.5" fill="#9c1e14" font-family="'Share Tech Mono', monospace" font-size="5.2" font-weight="700">+20</text>
+                <!-- Pivoting Physical Needle -->
+                <g id="tuner-smeter-needle" transform="rotate(-44 44 38)">
+                  <line x1="44" y1="36" x2="44" y2="10" stroke="#1c1109" stroke-width="1.5" stroke-linecap="round" opacity="0.28" transform="translate(1.2, 0.5)" />
+                  <line x1="44" y1="36" x2="44" y2="9.5" stroke="#c82d1e" stroke-width="1.5" stroke-linecap="round" />
+                </g>
+                <!-- Pivot Cap -->
+                <circle cx="44" cy="34" r="4.5" fill="#221e18" stroke="#6c6552" stroke-width="1" />
+                <!-- Glass Sheen -->
+                <path d="M 0 0 L 88 0 L 88 10 Q 44 16 0 11 Z" fill="rgba(255,248,230,0.16)" />
+              </svg>
+              <div id="tuner-smeter-fill" class="smeter-fill-hidden"></div>
+            </div>
           </div>
         </div>
+
+        <div class="radio-dial-bar" title="Drag across the analog dial, spin the 3D radio wheel, or scroll to tune">
+          <canvas id="radio-tuner-canvas" class="tuner-canvas radio-hud-canvas" width="600" height="82"></canvas>
+        </div>
+
         <div id="radio-stream-row" class="radio-stream-row">
           <div id="radio-stream-text" class="radio-stream-text"></div>
           <div id="radio-stream-actions" class="radio-stream-actions"></div>
         </div>
-      </div>
-      <div class="radio-dial-bar" title="Drag across the analog dial, spin the 3D radio wheel, or scroll to tune">
-        <canvas id="radio-tuner-canvas" class="tuner-canvas radio-hud-canvas" width="580" height="72"></canvas>
       </div>
     </div>
   </footer>

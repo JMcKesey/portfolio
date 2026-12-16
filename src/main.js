@@ -385,6 +385,8 @@ function computeRadioSignal(mhz) {
   return { station: bestDist <= 0.55 ? best : null, nearest: best, strength };
 }
 
+let smeterAngleDeg = -42;
+
 function drawAnalogTunerCanvas(elapsed) {
   const cv = document.getElementById('radio-tuner-canvas');
   if (!cv) return;
@@ -392,94 +394,228 @@ function drawAnalogTunerCanvas(elapsed) {
   const w = cv.width;
   const h = cv.height;
 
-  // Smooth dial needle physics
+  // Smooth mechanical dial-cord flywheel physics
   radioDisplayMhz += (targetRadioMhz - radioDisplayMhz) * 0.22;
   const { station, strength } = computeRadioSignal(radioDisplayMhz);
 
-  // Warm backlit amber analog glass background
-  const bg = ctx.createRadialGradient(w / 2, h * 0.45, 16, w / 2, h / 2, w * 0.58);
-  bg.addColorStop(0, strength > 0.65 ? '#3c2612' : '#231b15');
-  bg.addColorStop(1, '#110d0b');
-  ctx.fillStyle = bg;
+  // 1) Warm edge-lit tungsten incandescent dial backing plate
+  const baseGrad = ctx.createLinearGradient(0, 0, 0, h);
+  baseGrad.addColorStop(0, '#18110a');
+  baseGrad.addColorStop(0.5, strength > 0.65 ? '#2d1e0f' : '#22170d');
+  baseGrad.addColorStop(1, '#150f09');
+  ctx.fillStyle = baseGrad;
   ctx.fillRect(0, 0, w, h);
 
-  // Subtle horizontal scale rail
-  const padL = 22;
-  const padR = w - 22;
+  // Left & right warm incandescent pilot bulbs illuminating the amber slide-rule glass from the edges
+  const bulbAlpha = 0.24 + strength * 0.14;
+  const leftBulb = ctx.createRadialGradient(8, h * 0.52, 4, 34, h * 0.52, w * 0.36);
+  leftBulb.addColorStop(0, `rgba(255, 204, 112, ${bulbAlpha + 0.1})`);
+  leftBulb.addColorStop(0.45, `rgba(232, 146, 54, ${bulbAlpha * 0.55})`);
+  leftBulb.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  ctx.fillStyle = leftBulb;
+  ctx.fillRect(0, 0, w, h);
+
+  const rightBulb = ctx.createRadialGradient(w - 8, h * 0.52, 4, w - 34, h * 0.52, w * 0.36);
+  rightBulb.addColorStop(0, `rgba(255, 204, 112, ${bulbAlpha + 0.1})`);
+  rightBulb.addColorStop(0.45, `rgba(232, 146, 54, ${bulbAlpha * 0.55})`);
+  rightBulb.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  ctx.fillStyle = rightBulb;
+  ctx.fillRect(0, 0, w, h);
+
+  const padL = 28;
+  const padR = w - 28;
   const span = padR - padL;
   const mhzToX = (m) => padL + ((m - 86) / 24) * span;
 
-  ctx.strokeStyle = 'rgba(242, 198, 128, 0.22)';
-  ctx.lineWidth = 1.5;
+  // 2) Subtle vintage steel dial-cord guide rails
+  ctx.strokeStyle = 'rgba(246, 210, 142, 0.18)';
+  ctx.lineWidth = 1;
   ctx.beginPath();
-  ctx.moveTo(padL, 52);
-  ctx.lineTo(padR, 52);
+  ctx.moveTo(padL - 8, 12);
+  ctx.lineTo(padR + 8, 12);
   ctx.stroke();
 
-  // MHz graduation ticks (86..110)
-  for (let m = 86; m <= 110; m++) {
+  ctx.strokeStyle = 'rgba(246, 206, 134, 0.38)';
+  ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  ctx.moveTo(padL, 54);
+  ctx.lineTo(padR, 54);
+  ctx.stroke();
+
+  // Secondary lower vernier baseline
+  ctx.strokeStyle = 'rgba(246, 206, 134, 0.16)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(padL, 62);
+  ctx.lineTo(padR, 62);
+  ctx.stroke();
+
+  // Subtle etched "MC" band prefix on the left margin
+  ctx.fillStyle = 'rgba(244, 204, 136, 0.52)';
+  ctx.font = '600 9px "Share Tech Mono", ui-monospace, Menlo, monospace';
+  ctx.textAlign = 'left';
+  ctx.fillText('MC', 6, 75);
+
+  // 3) Fine graduated shortwave slide-rule markings (0.5 MHz, 1 MHz, 2 MHz, 4 MHz)
+  for (let step = 0; step <= 48; step++) {
+    const m = 86 + step * 0.5;
     const x = mhzToX(m);
-    const major = (m - 86) % 4 === 0;
-    ctx.strokeStyle = major ? 'rgba(245, 206, 140, 0.72)' : 'rgba(245, 206, 140, 0.26)';
-    ctx.lineWidth = major ? 2 : 1;
-    ctx.beginPath();
-    ctx.moveTo(x, major ? 42 : 46);
-    ctx.lineTo(x, 58);
-    ctx.stroke();
-    if (major) {
-      ctx.fillStyle = 'rgba(245, 206, 140, 0.65)';
-      ctx.font = '600 11px ui-monospace, Menlo, monospace';
+    const isMajor = step % 8 === 0; // every 4 MHz (86, 90, 94, 98, 102, 106, 110)
+    const isMid = step % 4 === 0 && !isMajor; // every 2 MHz
+    const isWhole = step % 2 === 0 && !isMajor && !isMid; // every 1 MHz
+
+    if (isMajor) {
+      ctx.strokeStyle = 'rgba(255, 226, 166, 0.88)';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(x, 38);
+      ctx.lineTo(x, 62);
+      ctx.stroke();
+
+      ctx.fillStyle = 'rgba(255, 224, 162, 0.88)';
+      ctx.font = '600 11.5px "Share Tech Mono", ui-monospace, Menlo, monospace';
       ctx.textAlign = 'center';
-      ctx.fillText(String(m), x, 72);
+      ctx.fillText(String(Math.round(m)), x, 76);
+    } else if (isMid) {
+      ctx.strokeStyle = 'rgba(248, 212, 148, 0.58)';
+      ctx.lineWidth = 1.25;
+      ctx.beginPath();
+      ctx.moveTo(x, 43);
+      ctx.lineTo(x, 60);
+      ctx.stroke();
+    } else if (isWhole) {
+      ctx.strokeStyle = 'rgba(245, 206, 140, 0.36)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(x, 47);
+      ctx.lineTo(x, 58);
+      ctx.stroke();
+    } else {
+      // 0.5 MHz vernier micro-hash
+      ctx.strokeStyle = 'rgba(245, 206, 140, 0.2)';
+      ctx.lineWidth = 0.85;
+      ctx.beginPath();
+      ctx.moveTo(x, 51);
+      ctx.lineTo(x, 57);
+      ctx.stroke();
     }
   }
 
-  // Station pip markers along the band
+  // 4) Engraved warm-brass diamond station pips along the carrier rail
   for (const st of ALL_RADIO_STATIONS) {
     const sx = mhzToX(st.mhz);
-    ctx.fillStyle = '#f2a65a';
-    ctx.beginPath();
-    ctx.arc(sx, 52, 3.0, 0, Math.PI * 2);
-    ctx.fill();
+    const near = Math.abs(radioDisplayMhz - st.mhz) <= 0.55;
+    ctx.save();
+    ctx.translate(sx, 54);
+    ctx.rotate(Math.PI / 4);
+    ctx.fillStyle = near ? '#9bf5ba' : '#f0a64b';
+    if (near) {
+      ctx.shadowColor = 'rgba(130, 245, 170, 0.85)';
+      ctx.shadowBlur = 7;
+    }
+    const sz = near ? 3.5 : 2.8;
+    ctx.fillRect(-sz, -sz, sz * 2, sz * 2);
+    ctx.restore();
   }
 
-  // Live animated RF oscilloscope / static trace across the upper glass
+  // 5) Subtle live phosphor RF carrier waveform in the upper sight window
   ctx.beginPath();
-  const noiseAmp = (1 - strength * 0.85) * 9.5 + 1.2;
-  ctx.strokeStyle = strength > 0.65 ? 'rgba(116, 232, 180, 0.75)' : 'rgba(242, 166, 90, 0.45)';
-  ctx.lineWidth = 1.4;
+  const noiseAmp = (1 - strength * 0.88) * 8.2 + 0.9;
+  ctx.strokeStyle = strength > 0.65 ? 'rgba(132, 242, 170, 0.72)' : 'rgba(246, 178, 86, 0.44)';
+  ctx.lineWidth = 1.25;
   for (let x = padL; x <= padR; x += 3) {
     const norm = (x - padL) / span;
     const wave =
-      Math.sin(norm * 28 + elapsed * 14) * (strength * 5.2) +
+      Math.sin(norm * 26 + elapsed * 13) * (strength * 4.6) +
       (Math.sin(x * 1.9 + elapsed * 47) * Math.cos(x * 0.7 - elapsed * 31)) * noiseAmp;
-    const py = 22 + wave;
+    const py = 25 + wave;
     if (x === padL) ctx.moveTo(x, py);
     else ctx.lineTo(x, py);
   }
   ctx.stroke();
 
-  // Glowing Red Tuning Needle
+  // 6) Physical backlit red-orange slide-rule pointer needle + cast shadow on dial backing
   const nx = Math.max(padL, Math.min(padR, mhzToX(radioDisplayMhz)));
-  ctx.strokeStyle = '#ff4d2e';
-  ctx.lineWidth = 2.6;
-  ctx.shadowColor = '#ff4d2e';
-  ctx.shadowBlur = 10;
+
+  // Soft dark cast shadow offset 3px right on the amber dial plate
+  ctx.strokeStyle = 'rgba(0, 0, 0, 0.52)';
+  ctx.lineWidth = 3.2;
   ctx.beginPath();
-  ctx.moveTo(nx, 8);
-  ctx.lineTo(nx, 80);
+  ctx.moveTo(nx + 3, 6);
+  ctx.lineTo(nx + 3, h - 4);
+  ctx.stroke();
+
+  // Illuminated crimson-orange acrylic needle
+  ctx.strokeStyle = '#ff4b28';
+  ctx.lineWidth = 2.4;
+  ctx.shadowColor = 'rgba(255, 84, 42, 0.88)';
+  ctx.shadowBlur = 8;
+  ctx.beginPath();
+  ctx.moveTo(nx, 7);
+  ctx.lineTo(nx, h - 4);
   ctx.stroke();
   ctx.shadowBlur = 0;
 
-  // Readout header updates (frequency + signal bars + station lock + live decoded teletype stream!)
+  // Bright core filament highlight down the center of the pointer
+  ctx.strokeStyle = 'rgba(255, 206, 168, 0.72)';
+  ctx.lineWidth = 0.8;
+  ctx.beginPath();
+  ctx.moveTo(nx, 9);
+  ctx.lineTo(nx, h - 8);
+  ctx.stroke();
+
+  // Stamped steel top slider carriage clip holding the needle onto the guide rail
+  ctx.fillStyle = '#5c5848';
+  ctx.fillRect(nx - 5, 0, 10, 8);
+  ctx.fillStyle = '#a69f86';
+  ctx.fillRect(nx - 4, 1, 8, 2);
+  ctx.fillStyle = '#1b1a15';
+  ctx.fillRect(nx - 5, 7, 10, 1.5);
+
+  // 7) Recessed crystal glass sheen + 4-edge machined bezel shadow vignette
+  const glassSheen = ctx.createLinearGradient(0, 0, 0, h * 0.44);
+  glassSheen.addColorStop(0, 'rgba(255, 248, 232, 0.13)');
+  glassSheen.addColorStop(0.55, 'rgba(255, 244, 220, 0.03)');
+  glassSheen.addColorStop(1, 'rgba(255, 244, 220, 0)');
+  ctx.fillStyle = glassSheen;
+  ctx.fillRect(0, 0, w, h * 0.44);
+
+  // Subtle diagonal glass highlight band
+  ctx.save();
+  ctx.fillStyle = 'rgba(255, 248, 230, 0.045)';
+  ctx.beginPath();
+  ctx.moveTo(w * 0.12, 0);
+  ctx.lineTo(w * 0.25, 0);
+  ctx.lineTo(w * 0.17, h);
+  ctx.lineTo(w * 0.04, h);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+
+  // Top & bottom deep recessed bezel shadow inside the glass
+  const topShadow = ctx.createLinearGradient(0, 0, 0, 11);
+  topShadow.addColorStop(0, 'rgba(0, 0, 0, 0.65)');
+  topShadow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  ctx.fillStyle = topShadow;
+  ctx.fillRect(0, 0, w, 11);
+
+  // Readout header updates (frequency window + pivoting analog S-Meter needle + station lock + live stream!)
   const freqEl = document.getElementById('tuner-mhz-readout');
   const lockEl = document.getElementById('tuner-lock-badge');
-  const barEl = document.getElementById('tuner-smeter-fill');
-  if (freqEl) freqEl.textContent = `${radioDisplayMhz.toFixed(1)} MHz`;
-  if (barEl) barEl.style.width = `${Math.round(12 + strength * 88)}%`;
+  const needleEl = document.getElementById('tuner-smeter-needle');
+  if (freqEl) freqEl.textContent = radioDisplayMhz.toFixed(1);
+
+  if (needleEl) {
+    // Analog S-Meter needle physics: dances nervously on static, sweeps solidly into S9/+20dB on carrier lock
+    const jitter = (1 - strength * 0.78) * (Math.sin(elapsed * 23) * 3.2 + Math.cos(elapsed * 37) * 2.1);
+    const targetAngle = -42 + strength * 76 + jitter;
+    smeterAngleDeg += (targetAngle - smeterAngleDeg) * 0.18;
+    needleEl.setAttribute('transform', `rotate(${smeterAngleDeg.toFixed(1)} 44 38)`);
+  }
+
   if (lockEl) {
     if (station) {
-      lockEl.textContent = `SIGNAL LOCKED · ${station.shortLabel}`;
+      lockEl.textContent = `CARRIER LOCK · ${station.shortLabel}`;
       lockEl.classList.add('is-locked');
     } else {
       lockEl.textContent = 'STATIC · SCANNING';
@@ -1500,8 +1636,8 @@ const dragPlaneHit = new THREE.Vector3();
 if (radioTunerCanvas) {
   const mhzFromTunerEvent = (e) => {
     const rect = radioTunerCanvas.getBoundingClientRect();
-    const padRatioL = 22 / radioTunerCanvas.width;
-    const padRatioR = 22 / radioTunerCanvas.width;
+    const padRatioL = 28 / radioTunerCanvas.width;
+    const padRatioR = 28 / radioTunerCanvas.width;
     const u = ((e.clientX - rect.left) / Math.max(1, rect.width) - padRatioL) / (1 - padRatioL - padRatioR);
     return 86 + Math.max(0, Math.min(1, u)) * 24;
   };

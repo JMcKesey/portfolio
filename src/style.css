@@ -1615,114 +1615,7 @@ kbd {
 }
 
 /* =========================================================================
-   COMPACT FLOATING 4-LAYER AMBIENT MIXER POPOVER (TOP-RIGHT HUD)
-   ========================================================================= */
-.mixer-popover {
-  position: fixed;
-  bottom: 84px;
-  right: 26px;
-  width: 300px;
-  z-index: 40;
-  padding: 16px 18px 14px;
-  border-radius: 16px;
-  border: 1px solid var(--border-strong);
-  background: rgba(16, 12, 10, 0.92);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
-  box-shadow: 0 22px 54px rgba(0, 0, 0, 0.65);
-  color: var(--text);
-}
-
-.mixer-popover[hidden] {
-  display: none;
-}
-
-.mixer-popover-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 14px;
-  padding-bottom: 10px;
-  border-bottom: 1px solid rgba(255, 240, 220, 0.09);
-}
-
-.mixer-popover-kicker {
-  font-family: var(--font-mono);
-  font-size: 9.5px;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--amber);
-  margin-bottom: 2px;
-}
-
-.mixer-popover-title {
-  font-family: var(--font-display);
-  font-size: 19px;
-  font-weight: 600;
-  color: var(--text);
-  line-height: 1.15;
-}
-
-.mixer-close-btn {
-  width: 26px;
-  height: 26px;
-  font-size: 12px;
-}
-
-.mixer-popover-body {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.mixer-now-playing {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  margin-top: 4px;
-  padding-top: 10px;
-  border-top: 1px solid rgba(255, 240, 220, 0.09);
-}
-
-.mixer-now-meta {
-  min-width: 0;
-  flex: 1;
-}
-
-.mixer-now-kicker {
-  font-family: var(--font-mono);
-  font-size: 9px;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--text-muted);
-}
-
-.mixer-now-title {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--text);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.mixer-now-link {
-  font-family: var(--font-mono);
-  font-size: 10px;
-  letter-spacing: 0.06em;
-  color: var(--amber-bright);
-  text-decoration: none;
-  white-space: nowrap;
-}
-
-.mixer-now-link:hover {
-  text-decoration: underline;
-}
-
-/* =========================================================================
-   FLOATING SHORTWAVE SIGNAL DECODER & ANALOG DIAL (4 CONTACT — ZERO SIDEBAR)
+   VINTAGE SHORTWAVE TRANSCEIVER FACEPLATE (4 CONTACT — ZERO SIDEBAR)
    ========================================================================= */
 .hud-bottom {
   flex-direction: column;
@@ -1731,102 +1624,335 @@ kbd {
 }
 
 .radio-hud {
+  position: relative;
   pointer-events: auto;
-  width: min(610px, calc(100vw - 36px));
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 12px 14px 11px;
-  border-radius: 16px;
-  border: 1px solid rgba(242, 166, 90, 0.3);
-  background: rgba(14, 10, 8, 0.88);
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
-  box-shadow: 0 22px 54px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 224, 178, 0.08);
+  width: min(596px, calc(100vw - 36px));
+  padding: 12px 22px 12px;
+  border-radius: 4px;
+  /* Heavy weathered olive-drab / gunmetal hammertone steel housing matching the 3D transceiver */
+  border: 2px solid #595545;
+  border-top-color: #746f5c;
+  border-left-color: #666150;
+  border-right-color: #3a372c;
+  border-bottom-color: #26241d;
+  outline: 1px solid rgba(10, 9, 7, 0.92);
+  background:
+    radial-gradient(ellipse at 50% -10%, rgba(255, 226, 174, 0.08), transparent 62%),
+    repeating-linear-gradient(
+      90deg,
+      rgba(255, 248, 224, 0.014) 0px,
+      rgba(255, 248, 224, 0.014) 1px,
+      transparent 1px,
+      transparent 4px
+    ),
+    repeating-linear-gradient(
+      0deg,
+      rgba(0, 0, 0, 0.045) 0px,
+      rgba(0, 0, 0, 0.045) 1px,
+      transparent 1px,
+      transparent 3px
+    ),
+    linear-gradient(180deg, #3c3a30 0%, #2d2c24 44%, #22211b 100%);
+  box-shadow:
+    0 24px 54px rgba(0, 0, 0, 0.78),
+    0 6px 14px rgba(0, 0, 0, 0.6),
+    inset 0 1px 0 rgba(255, 244, 214, 0.2),
+    inset 0 -2px 0 rgba(0, 0, 0, 0.55),
+    inset 0 0 0 4px rgba(18, 17, 13, 0.42),
+    inset 0 0 0 5px rgba(154, 146, 118, 0.14);
 }
 
 .radio-hud[hidden] {
   display: none;
 }
 
-.radio-signal-card {
+/* 4 recessed slotted flathead steel corner screws */
+.radio-screw {
+  position: absolute;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 32% 28%, #aba48c 0%, #5e5949 58%, #2b2921 100%);
+  border: 1px solid #171612;
+  box-shadow:
+    0 1px 1px rgba(255, 244, 214, 0.18),
+    inset 0 1px 1px rgba(255, 248, 226, 0.35);
+  pointer-events: none;
+}
+
+.radio-screw::after {
+  content: '';
+  position: absolute;
+  left: 1px;
+  right: 1px;
+  top: 3px;
+  height: 1.5px;
+  background: #171611;
+  box-shadow: 0 0.5px 0 rgba(255, 244, 212, 0.25);
+}
+
+.radio-screw.tl { top: 7px; left: 7px; }
+.radio-screw.tl::after { transform: rotate(-32deg); }
+.radio-screw.tr { top: 7px; right: 7px; }
+.radio-screw.tr::after { transform: rotate(24deg); }
+.radio-screw.bl { bottom: 7px; left: 7px; }
+.radio-screw.bl::after { transform: rotate(41deg); }
+.radio-screw.br { bottom: 7px; right: 7px; }
+.radio-screw.br::after { transform: rotate(-18deg); }
+
+.radio-faceplate-inner {
   display: flex;
   flex-direction: column;
   gap: 8px;
 }
 
-.radio-sig-top {
+.radio-faceplate-top {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+  padding: 0 2px;
 }
 
 .radio-sig-status {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
+  min-width: 0;
+}
+
+/* Recessed brass-chrome bezel collar holding an incandescent pilot/lock glass jewel */
+.radio-jewel-collar {
+  position: relative;
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(145deg, #8c846d 0%, #3a372c 65%, #1c1b16 100%);
+  border: 1px solid #14130f;
+  box-shadow:
+    inset 0 1px 2px rgba(0, 0, 0, 0.85),
+    0 1px 0 rgba(255, 244, 212, 0.22);
 }
 
 .radio-sig-led {
-  width: 7px;
-  height: 7px;
+  width: 10px;
+  height: 10px;
   border-radius: 50%;
-  background: rgba(242, 166, 90, 0.35);
-  box-shadow: 0 0 6px rgba(242, 166, 90, 0.25);
-  transition: background 0.18s ease, box-shadow 0.18s ease;
+  background: radial-gradient(circle at 35% 32%, #f0b264 0%, #8f4716 58%, #361808 100%);
+  box-shadow:
+    inset 0 1px 2px rgba(255, 240, 200, 0.45),
+    0 0 6px rgba(236, 146, 54, 0.35);
+  transition: background 0.16s ease, box-shadow 0.16s ease;
 }
 
+/* Vintage glowing emerald "Magic Eye" carrier-lock jewel */
 .radio-sig-led.is-locked {
-  background: #6ee7b7;
-  box-shadow: 0 0 10px rgba(110, 231, 183, 0.85);
+  background: radial-gradient(circle at 35% 30%, #e4ffea 0%, #58e392 46%, #136e3b 100%);
+  box-shadow:
+    inset 0 1px 2px rgba(255, 255, 255, 0.72),
+    0 0 11px rgba(88, 227, 146, 0.85),
+    0 0 4px rgba(180, 255, 210, 0.9);
+}
+
+.radio-status-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+/* Silkscreened military chassis nomenclature */
+.radio-silk-label {
+  font-family: 'Share Tech Mono', var(--font-mono);
+  font-size: 9px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: rgba(212, 205, 180, 0.56);
+  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.82);
+  white-space: nowrap;
+}
+
+.radio-hud .tuner-lock-badge {
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  font-family: 'Share Tech Mono', var(--font-mono);
+  font-size: 11.5px;
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+  color: rgba(232, 198, 134, 0.78);
+  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.85);
+}
+
+.radio-hud .tuner-lock-badge.is-locked {
+  border: none;
+  background: transparent;
+  color: #9bf5ba;
+  text-shadow: 0 0 8px rgba(110, 236, 158, 0.42), 0 1px 0 rgba(0, 0, 0, 0.9);
 }
 
 .radio-sig-right {
   display: flex;
   align-items: center;
   gap: 10px;
+  flex-shrink: 0;
 }
 
-.radio-hud-smeter {
+/* Sunken dark smoked-glass VFD/Nixie frequency readout window */
+.radio-freq-window {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  padding: 3px 9px 2px;
+  border-radius: 2px;
+  background:
+    repeating-linear-gradient(
+      0deg,
+      rgba(255, 210, 130, 0.03) 0px,
+      rgba(255, 210, 130, 0.03) 1px,
+      transparent 1px,
+      transparent 3px
+    ),
+    linear-gradient(180deg, #0b0907 0%, #16110c 100%);
+  border: 1px solid #12110d;
+  border-bottom-color: #5b5646;
+  border-right-color: #4d493b;
+  box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.92);
+}
+
+.radio-hud .tuner-mhz {
+  font-family: 'Share Tech Mono', var(--font-mono);
+  font-size: 18px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.06em;
+  line-height: 1.1;
+  color: #ffc56c;
+  text-shadow: 0 0 9px rgba(255, 174, 66, 0.62);
+}
+
+.radio-freq-unit {
+  font-family: 'Share Tech Mono', var(--font-mono);
+  font-size: 9.5px;
+  letter-spacing: 0.1em;
+  color: rgba(235, 186, 112, 0.65);
+}
+
+/* Recessed illuminated analog S-Meter bezel */
+.radio-smeter-bezel {
+  position: relative;
   width: 82px;
+  height: 31px;
+  border-radius: 2px;
+  overflow: hidden;
+  border: 1.5px solid #14130f;
+  border-bottom-color: #625d4c;
+  border-right-color: #534f40;
+  box-shadow:
+    inset 0 2px 6px rgba(0, 0, 0, 0.82),
+    0 1px 0 rgba(255, 244, 212, 0.14);
 }
 
+.radio-smeter-svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.smeter-fill-hidden {
+  display: none;
+}
+
+/* Deep machined metal bezel housing the warm tungsten-backlit slide-rule glass dial */
+.radio-dial-bar {
+  position: relative;
+  border-radius: 2px;
+  overflow: hidden;
+  border: 2px solid #151410;
+  border-bottom-color: #625d4b;
+  border-right-color: #4f4b3c;
+  box-shadow:
+    inset 0 4px 12px rgba(0, 0, 0, 0.94),
+    inset 0 0 0 1px rgba(255, 214, 146, 0.08),
+    0 1px 0 rgba(255, 244, 212, 0.15);
+  cursor: ew-resize;
+  user-select: none;
+  touch-action: none;
+}
+
+.radio-hud .tuner-canvas,
+.radio-hud-canvas {
+  display: block;
+  width: 100%;
+  height: 76px;
+  border: none;
+  border-radius: 0;
+}
+
+/* Recessed dark smoked-acrylic phosphor decoded transmission bay */
 .radio-stream-row {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 10px;
   min-height: 36px;
-  padding: 7px 11px;
-  border-radius: 9px;
-  border: 1px solid rgba(255, 224, 178, 0.1);
-  background: rgba(8, 6, 5, 0.72);
-  font-family: var(--font-mono);
+  padding: 5px 8px 5px 11px;
+  border-radius: 2px;
+  border: 1.5px solid #13120e;
+  border-bottom-color: #5a5545;
+  border-right-color: #4b4739;
+  background:
+    repeating-linear-gradient(
+      0deg,
+      rgba(255, 224, 160, 0.022) 0px,
+      rgba(255, 224, 160, 0.022) 1px,
+      transparent 1px,
+      transparent 3px
+    ),
+    linear-gradient(180deg, #0d0c09 0%, #15130f 100%);
+  box-shadow: inset 0 2px 8px rgba(0, 0, 0, 0.9);
+  font-family: 'Share Tech Mono', var(--font-mono);
 }
 
 .radio-stream-row.is-locked {
-  border-color: rgba(110, 231, 183, 0.32);
-  background: rgba(14, 24, 20, 0.56);
+  background:
+    repeating-linear-gradient(
+      0deg,
+      rgba(130, 240, 170, 0.03) 0px,
+      rgba(130, 240, 170, 0.03) 1px,
+      transparent 1px,
+      transparent 3px
+    ),
+    radial-gradient(ellipse at 18% 50%, rgba(56, 150, 92, 0.14), transparent 64%),
+    linear-gradient(180deg, #0b110d 0%, #111813 100%);
 }
 
 .radio-stream-text {
-  font-size: 12.5px;
-  letter-spacing: 0.04em;
-  color: rgba(245, 228, 202, 0.62);
+  font-size: 13px;
+  letter-spacing: 0.06em;
+  color: rgba(232, 198, 134, 0.62);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
 .radio-stream-row.is-locked .radio-stream-text {
-  color: var(--text);
+  color: #e4f7e8;
+  text-shadow: 0 0 7px rgba(124, 238, 162, 0.35);
 }
 
 .radio-stream-label {
-  color: var(--amber-bright);
-  font-weight: 700;
-  margin-right: 8px;
+  color: #ffc56c;
+  font-weight: 400;
+  letter-spacing: 0.1em;
+  margin-right: 10px;
+  text-shadow: 0 0 8px rgba(255, 180, 74, 0.45);
 }
 
 .radio-stream-cursor {
@@ -1835,7 +1961,8 @@ kbd {
   height: 13px;
   margin-left: 3px;
   vertical-align: -2px;
-  background: #6ee7b7;
+  background: #84f2aa;
+  box-shadow: 0 0 6px rgba(132, 242, 170, 0.8);
   animation: radioBlink 0.75s steps(2, start) infinite;
 }
 
@@ -1847,48 +1974,51 @@ kbd {
 .radio-stream-actions {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   flex-shrink: 0;
 }
 
+/* Tactile beveled steel/bakelite hardware push-key (replaces generic web pill) */
 .radio-open-link {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 5px 11px;
-  border-radius: 999px;
-  border: 1px solid rgba(242, 166, 90, 0.55);
-  background: rgba(242, 166, 90, 0.16);
-  color: var(--amber-bright);
-  font-family: var(--font-mono);
-  font-size: 10.5px;
-  font-weight: 600;
-  letter-spacing: 0.08em;
+  padding: 5px 10px 4px;
+  border-radius: 2px;
+  border: 1px solid #14130f;
+  border-top-color: #7b7561;
+  border-left-color: #6b6654;
+  border-bottom-width: 2px;
+  background: linear-gradient(180deg, #524e40 0%, #3a382d 52%, #29271f 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 246, 218, 0.24),
+    inset 3px 0 0 #d98e3b,
+    0 2px 4px rgba(0, 0, 0, 0.7);
+  color: #f3ead3;
+  font-family: 'Share Tech Mono', var(--font-mono);
+  font-size: 11px;
+  font-weight: 400;
+  letter-spacing: 0.1em;
   text-transform: uppercase;
   text-decoration: none;
+  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.88);
   white-space: nowrap;
-  transition: background 0.16s ease, border-color 0.16s ease, transform 0.14s ease;
+  transition: filter 0.14s ease, transform 0.08s ease, box-shadow 0.08s ease;
 }
 
 .radio-open-link:hover {
-  background: rgba(242, 166, 90, 0.28);
-  border-color: var(--amber-bright);
-  color: #fff;
-  transform: translateY(-1px);
+  filter: brightness(1.14);
+  color: #fff8e6;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 248, 224, 0.34),
+    inset 3px 0 0 #ffc56c,
+    0 2px 6px rgba(0, 0, 0, 0.78);
 }
 
-.radio-dial-bar {
-  position: relative;
-  border-radius: 9px;
-  overflow: hidden;
-  border: 1px solid rgba(242, 166, 90, 0.28);
-  cursor: ew-resize;
-  user-select: none;
-  touch-action: none;
-}
-
-.radio-hud-canvas {
-  display: block;
-  width: 100%;
-  height: 70px;
+.radio-open-link:active {
+  transform: translateY(1px);
+  border-bottom-width: 1px;
+  box-shadow:
+    inset 0 2px 4px rgba(0, 0, 0, 0.65),
+    inset 3px 0 0 #ffc56c;
 }
