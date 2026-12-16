@@ -1,0 +1,34 @@
+README.md
+  s_31758dc43a4bd1::t_c017abbe17b63e 3,37
+index.html
+  s_31758dc43a4bd1::t_c017abbe17b63e 63
+src/portfolio-data.js
+  s_31758dc43a4bd1::t_c017abbe17b63e 196,198-208
+src/scene.js
+  s_31758dc43a4bd1::t_072b5e2b9ea79c 616,720,2244,2366-2370,2491,2562,2693,2733-2739,2741-2744,3588,3621,3698,3826-3827,4124,4572,4590,4702,4748,4860
+src/crt-tv.js
+  s_31758dc43a4bd1::t_072b5e2b9ea79c 254,380-381
+src/audio.js
+  s_31758dc43a4bd1::t_c017abbe17b63e 28,113,121
+src/main.js
+  s_31758dc43a4bd1::t_072b5e2b9ea79c 1347-1349,2019-2020
+  s_31758dc43a4bd1::t_c017abbe17b63e 1246,1338-1339,1344,2291,2392
+scripts/test-mobile.mjs
+  s_31758dc43a4bd1::t_ed6de58e81ab27 24,67,73-77,79-80,120-123,125,127-132,135-139,142-143,172-175,242
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "2f7f8425c377bc8480adf4a0f74c9281d39655f0",
+  "prompts": {},
+  "sessions": {
+    "s_31758dc43a4bd1": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27fcd-4afb-7112-b5cc-87ebb812f66c",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Jonathan Mckesey <jonathanmckesey@gmail.com>"
+    }
+  }
+}
