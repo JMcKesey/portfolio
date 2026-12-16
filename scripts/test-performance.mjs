@@ -26,7 +26,7 @@ try {
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   page.on('console', msg => {
-    if (/Failed to (attach|load model)|Could not start|WebGLProgram|Texture marked for update|WebGL: INVALID|Using original HDR/.test(msg.text())) {
+    if (/Failed to (attach|load model)|Initial room mesh unavailable|Could not start|WebGLProgram|Texture marked for update|WebGL: INVALID|Using original HDR/.test(msg.text())) {
       errors.push(msg.text());
     }
   });
@@ -111,7 +111,14 @@ try {
   const station = id => page.locator(`[data-station="${id}"]`);
   await station('work').click();
   await page.locator('#station-links a').first().waitFor();
-  assert.equal(await page.evaluate(() => window.samples.length), 0);
+  // The first level of detail must really draw the 3D room, even when the
+  // full Three.js module is still in transit. Navigation stays independent.
+  await page.waitForFunction(() => window.samples.some(frame => frame.calls === 1 && frame.triangles > 500));
+  const firstPass = await page.locator('#scene-canvas').evaluate(canvas => ({
+    inert: canvas.inert,
+    antialias: canvas.getContext('webgl2').getContextAttributes().antialias,
+  }));
+  assert.deepEqual(firstPass, { inert: true, antialias: false });
   scene.resolve();
   const live = page.locator('#scene-canvas:not([inert])');
   await live.waitFor();

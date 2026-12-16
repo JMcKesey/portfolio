@@ -65,8 +65,10 @@ function renderScale() {
   return Math.min(window.devicePixelRatio || 1, 1.5, Math.sqrt(1_500_000 / pixels));
 }
 const initialPR = renderScale();
-renderer.setPixelRatio(initialPR);
-renderer.setSize(window.innerWidth, window.innerHeight, false);
+renderer.setDrawingBufferSize(window.innerWidth, window.innerHeight, initialPR);
+// Finish the low-poly pass on this same drawing buffer before Three takes over.
+canvas.dispatchEvent(new Event('cabin:release-room'));
+renderer.resetState();
 
 const scene = new THREE.Scene();
 watchShadowCasters(scene);
@@ -748,8 +750,8 @@ function renderAboutPanel() {
 
   panelBody.innerHTML = `
     <p class="lead-copy">
-      Software engineer &amp; CS student in ${esc(PORTFOLIO_DATA.location)}.
-      Building high-craft software systems, AI creative tooling, and quantitative tools.
+      ${esc(PORTFOLIO_DATA.aboutPostcard.greeting)}<br><br>
+      ${esc(PORTFOLIO_DATA.aboutPostcard.message)}
     </p>
     <div class="section-label">Currently &amp; Returning</div>
     <div class="info-stack">${currentCards}</div>

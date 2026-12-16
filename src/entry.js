@@ -22,6 +22,11 @@ function showStation(button) {
     links: data.socials,
   };
   if (selected.dataset.station === 'about') {
+    for (const text of [data.aboutPostcard.greeting, data.aboutPostcard.message]) {
+      const paragraph = document.createElement('p');
+      paragraph.textContent = text;
+      panel.append(paragraph);
+    }
     panel.append(data.tagline + ' · ' + data.location);
   }
   for (const item of sections[selected.dataset.station]) {
@@ -76,4 +81,7 @@ function enableSceneControls(setStation) {
 
 import('./main.js')
   .then(({ startCabin }) => startCabin(enableSceneControls))
-  .catch(error => console.warn('Could not start the 3D cabin', error));
+  .catch(error => {
+    canvas.dispatchEvent(new Event('cabin:release-room'));
+    console.warn('Could not start the 3D cabin', error);
+  });

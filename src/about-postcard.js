@@ -223,7 +223,7 @@ function createPostcardBackTexture(portfolioData, maxAniso, queuePaint) {
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = maxAniso;
 
-  const bioMessage = portfolioData?.aboutPostcard?.message || '';
+  const { greeting, message: bioMessage } = portfolioData.aboutPostcard;
   const addressLines = [
     'Jonathan McKesey',
     'CS @ Ontario Tech Univ.',
@@ -364,7 +364,7 @@ function createPostcardBackTexture(portfolioData, maxAniso, queuePaint) {
     ctx.stroke();
 
     // Greeting on line 0
-    drawPencilText(ctx, "Hey, I'm Jonathan!", leftX + 4, ruleStartY - 8, 40, { alpha: 0.96 });
+    drawPencilText(ctx, greeting, leftX + 4, ruleStartY - 8, 40, { alpha: 0.96 });
 
     if (bioMessage.trim()) {
       ctx.save();
@@ -548,9 +548,14 @@ export function buildAboutPostcard({
       tmpInvMat.copy(anchorGroup.matrixWorld).invert();
       anchorGroup.getWorldQuaternion(tmpInvQuat).invert();
 
-      // Hold the vintage postcard dead-center 0.34m in front of camera (~60% viewport height, crisp & glare-free!)
+      // Keep the reading distance and light fixed. Fit both halves of the
+      // postcard within 94% of the screen width on narrow displays.
+      const holdDistance = 0.34;
+      const viewWidth = 2 * holdDistance / camera.projectionMatrix.elements[0];
+      const fit = Math.min(1, 0.94 * viewWidth / cardW);
+      cardHolder.scale.setScalar(THREE.MathUtils.lerp(1, fit, ease));
       tmpCamFwd.set(0, 0, -1).applyQuaternion(camera.quaternion);
-      tmpTargetWorldPos.copy(camera.position).addScaledVector(tmpCamFwd, 0.34);
+      tmpTargetWorldPos.copy(camera.position).addScaledVector(tmpCamFwd, holdDistance);
       tmpTargetLocalPos.copy(tmpTargetWorldPos).applyMatrix4(tmpInvMat);
 
       const liftArc = Math.sin(ease * Math.PI) * 0.055;
@@ -571,6 +576,7 @@ export function buildAboutPostcard({
     } else {
       cardHolder.position.set(0, 0, 0);
       cardHolder.quaternion.identity();
+      cardHolder.scale.setScalar(1);
     }
   }
 

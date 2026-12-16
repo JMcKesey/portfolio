@@ -6,8 +6,17 @@ import { defineConfig } from 'vite';
 // This site has one route. Serve its small stylesheet with the HTML and let
 // the browser fetch the scene module in parallel with the navigation script.
 export default defineConfig({
-  build: { copyPublicDir: false },
+  build: {
+    copyPublicDir: false,
+    rolldownOptions: { input: ['index.html', 'src/room.js'] },
+  },
   plugins: [{
+    name: 'cabin-room-dev',
+    apply: 'serve',
+    transformIndexHtml() {
+      return [{ tag: 'script', attrs: { type: 'module', src: '/src/room.js' }, injectTo: 'head-prepend' }];
+    },
+  }, {
     name: 'cabin-runtime-assets',
     apply: 'build',
     async writeBundle({ dir }) {
@@ -25,6 +34,11 @@ export default defineConfig({
       order: 'post',
       handler(html, { bundle }) {
         const files = Object.values(bundle);
+        const room = files.find(chunk => chunk.type === 'chunk' && chunk.facadeModuleId?.endsWith('/src/room.js'));
+        if (!room || room.imports.length) throw Error('The initial room mesh must be self-contained');
+        // This pass can render before either external module finishes loading.
+        html = html.replace('</body>', () => '<script>(()=>{' + room.code + '})()</script></body>');
+        delete bundle[room.fileName];
         const scene = files.find(chunk => chunk.type === 'chunk' && chunk.facadeModuleId?.endsWith('/src/main.js'));
         const css = files.find(file => file.type === 'asset' && file.fileName.endsWith('.css'));
         if (css) {
@@ -41,7 +55,7 @@ export default defineConfig({
         return {
           html,
           tags: [...modules].map(name => ({
-            tag: 'link', injectTo: 'head',
+            tag: 'link', injectTo: 'head-prepend',
             attrs: { rel: 'modulepreload', fetchpriority: 'high', href: '/' + name },
           })),
         };

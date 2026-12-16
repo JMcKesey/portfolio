@@ -4,7 +4,8 @@ export const PORTFOLIO_DATA = {
   tagline: 'Software Engineer & Computer Science Student',
   location: 'Ontario, Canada',
   aboutPostcard: {
-    message: '',
+    greeting: 'Hey I’m Jonathan,',
+    message: 'Not quite sure what to write in the “about me” section yet…',
   },
   currently: [
     {

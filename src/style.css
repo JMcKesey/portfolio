@@ -873,6 +873,10 @@ kbd {
   user-select: text;
 }
 
+#station-links p {
+  margin-bottom: 1em;
+}
+
 #station-links a {
   display: block;
   padding: 8px 0;
