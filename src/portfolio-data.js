@@ -79,9 +79,8 @@ export const PORTFOLIO_DATA = {
       linkLabel: 'Watch Demo on YouTube',
       summary: 'An AI-native video editing experience inspired by Cursor — bringing prompt-driven editing workflows to video timelines.',
       accent: '#ff6b6b',
-      // Fill in your own notes below (\n starts a new lined row on the notebook page):
       journalPages: {
-        left: '',
+        left: 'One of my cooler projects. This was for a hackathon, and we were gunning for the best use of gemini track and an accessibility track. Thus, we landed on making an agentic ai video editor that turns natural language into well... edits.\n\nThis was super neat used some cool tool calls and 3rd party APIs to make some goofy transition. Long story short we got soft disqualified from the hackathon as they thought we built the entire project before the hackathon started. We were too cracked.',
         right: '',
       },
     },
@@ -97,7 +96,7 @@ export const PORTFOLIO_DATA = {
       summary: 'Chameleon-branded automated AI pipelines built to supercharge creative production workflows.',
       accent: '#2ec4b6',
       journalPages: {
-        left: '',
+        left: 'My very first hackathon back in 2025. The entire theme of the hackathon was building tools to help content creators, my team and i built workflows to propagate content across different platforms.\n\nSay you make a youtube video and you want to squeeze all of the juice out of it, well our app lets you cross post tweets and posts on X, reddit, linkedin and so on. First hackathon win as well btw. 100% win rate btw. No one can stop me',
         right: '',
       },
     },
@@ -113,7 +112,7 @@ export const PORTFOLIO_DATA = {
       summary: 'High-throughput concurrent file encryption utility engineered in C++ with parallel worker threads.',
       accent: '#6495ed',
       journalPages: {
-        left: '',
+        left: 'I was really fascinated by low latency applications as well as crypto so i combined the 2. Learned a good amount about RSA encryption on some classic C++ concurrency primitives.\n\nAll in all i think this was a good project to learn.',
         right: '',
       },
     },
@@ -129,7 +128,7 @@ export const PORTFOLIO_DATA = {
       summary: 'Interactive Python visualizer for Black-Scholes options pricing surfaces, volatility sensitivity, and Greeks.',
       accent: '#f4c95d',
       journalPages: {
-        left: '',
+        left: 'Not going to lie, I tried the quant research gimmick. So I watched a video on projects that would be good for quant research and I ended up on the black scholes visualizer. Classic options pricing model stuff.\n\nI purely built this for resume value and potential quant prospects only to realize that my counter party are USAMO, USACO, IOI demons.',
         right: '',
       },
     },

@@ -174,16 +174,20 @@ export function createJournalSpreadTextures(project, idx, total, maxAnisotropy =
     lctx.stroke();
     lctx.restore();
 
-    // Render Jonathan's own left-page penciled notes (if filled in portfolio-data.js) starting on Line 3
+    // Render Jonathan's own left-page penciled notes starting on Line 3 (with automatic spillover to right page if needed!)
     const leftRaw = project.journalPages?.left || '';
+    const leftCapacity = RULE_COUNT - 2; // rows 2 .. RULE_COUNT-1
+    let overflowLines = [];
     if (leftRaw.trim()) {
-      lctx.font = '400 34px "Shadows Into Light", "Caveat", cursive';
+      lctx.font = '400 33px "Shadows Into Light", "Caveat", cursive';
       const lines = wrapParagraphs(lctx, leftRaw, leftMaxW);
-      lines.forEach((line, i) => {
+      lines.slice(0, leftCapacity).forEach((line, i) => {
         const row = 2 + i;
-        if (row >= RULE_COUNT) return;
-        if (line) drawPencilText(lctx, line, leftTextX, RULE_START_Y + row * RULE_STEP_Y - 8, 34);
+        if (line) drawPencilText(lctx, line, leftTextX, RULE_START_Y + row * RULE_STEP_Y - 8, 33);
       });
+      if (lines.length > leftCapacity) {
+        overflowLines = lines.slice(leftCapacity);
+      }
     }
 
     // Subtle penciled page number & prev-page cue at bottom
@@ -199,16 +203,18 @@ export function createJournalSpreadTextures(project, idx, total, maxAnisotropy =
     // Subtle penciled spread index at top-right margin
     drawPencilText(rctx, `0${idx + 1} / 0${total}`, w - 68, 108, 28, { align: 'right', alpha: 0.52 });
 
-    // Render Jonathan's own right-page penciled notes (if filled in portfolio-data.js) starting on Line 1
+    // Render any overflow from left page followed by explicit right-page notes
     const rightRaw = project.journalPages?.right || '';
+    const rightLines = [...overflowLines];
     if (rightRaw.trim()) {
-      rctx.font = '400 34px "Shadows Into Light", "Caveat", cursive';
-      const lines = wrapParagraphs(rctx, rightRaw, rightMaxW);
-      lines.forEach((line, i) => {
-        if (i >= RULE_COUNT) return;
-        if (line) drawPencilText(rctx, line, rightTextX, RULE_START_Y + i * RULE_STEP_Y - 8, 34);
-      });
+      if (rightLines.length > 0) rightLines.push('');
+      rctx.font = '400 33px "Shadows Into Light", "Caveat", cursive';
+      rightLines.push(...wrapParagraphs(rctx, rightRaw, rightMaxW));
     }
+    rightLines.forEach((line, i) => {
+      if (i >= RULE_COUNT) return;
+      if (line) drawPencilText(rctx, line, rightTextX, RULE_START_Y + i * RULE_STEP_Y - 8, 33);
+    });
 
     // Subtle penciled page number & next-page cue at bottom
     drawPencilText(rctx, `${idx * 2 + 2}`, 96, h - 36, 26, { alpha: 0.5 });
