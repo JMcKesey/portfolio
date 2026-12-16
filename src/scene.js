@@ -2285,10 +2285,10 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
 
   // Real Poly Haven Cassette Player with HINGED FLAP DOOR, EXACT RECESSED BAY, PICK-UP LIFT & 5 WORKING PIANO-KEY BUTTONS!
   const deckRestPos = new THREE.Vector3(-0.8, deskSurfaceY, 0.27);
-  const deckPickedPos = new THREE.Vector3(-0.78, deskSurfaceY + 0.13, 0.36);
+  const deckPickedPos = new THREE.Vector3(-0.84, deskSurfaceY + 0.14, 0.56);
   const deckBayRotY = 0.24;
   const deckRestQuat = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, deckBayRotY, 0, 'YXZ'));
-  const deckPickedQuat = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.76, 0.06, 0, 'YXZ'));
+  const deckPickedQuat = new THREE.Quaternion().setFromEuler(new THREE.Euler(1.16, 0.0, 0, 'YXZ'));
   const deckBayInCasWrapPos = new THREE.Vector3(0, 0.04, 0);
   let deckWrapRef = null;
   let cassettePickedGoal = 0;
@@ -3956,10 +3956,10 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
   workReadLight.position.set(1.96, 2.52, -1.65);
   scene.add(workReadLight);
 
-  // Soft warm front-top fill light when picking up the cassette player (gentle enough to avoid tabletop specular glare!)
-  const cassetteReadLight = new THREE.PointLight('#ffe4be', 0, 2.6, 1.4);
+  // Soft warm front-top fill light when picking up the cassette player (even diffuse fill with zero beaming hotspot!)
+  const cassetteReadLight = new THREE.PointLight('#ffe4be', 0, 2.8, 1.4);
   cassetteReadLight.position.copy(
-    new THREE.Vector3(-0.76, deskSurfaceY + 0.74, 1.25).applyMatrix4(benchGroup.matrixWorld)
+    new THREE.Vector3(-0.84, deskSurfaceY + 0.56, 1.32).applyMatrix4(benchGroup.matrixWorld)
   );
   scene.add(cassetteReadLight);
 
@@ -3999,9 +3999,9 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
       target: new THREE.Vector3(2.09, consoleTopY + 0.25, -3.34),
     },
     cassette: {
-      // Side-by-side close-up framing the stack of cassette tapes on the left and the picked-up tilted cassette player center-right (no sidebar!)
-      pos: new THREE.Vector3(-0.87, deskSurfaceY + 0.38, 0.96).applyMatrix4(benchGroup.matrixWorld),
-      target: new THREE.Vector3(-0.88, deskSurfaceY + 0.14, 0.34).applyMatrix4(benchGroup.matrixWorld),
+      // Dead-center close-up of the picked-up cassette player (pulled close, clear of top nav & lamp glare) with the 5-tape stack visible on the left!
+      pos: new THREE.Vector3(-0.84, deskSurfaceY + 0.39, 1.11).applyMatrix4(benchGroup.matrixWorld),
+      target: new THREE.Vector3(-0.84, deskSurfaceY + 0.235, 0.56).applyMatrix4(benchGroup.matrixWorld),
     },
     window: {
       pos: new THREE.Vector3(2.45, 2.26, -2.18),
@@ -4385,7 +4385,7 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
       deckWrapRef.position.lerpVectors(deckRestPos, deckPickedPos, casEase);
       deckWrapRef.quaternion.slerpQuaternions(deckRestQuat, deckPickedQuat, casEase);
     }
-    cassetteReadLight.intensity = casEase * 0.72;
+    cassetteReadLight.intensity = casEase * 0.45;
 
     if (cassetteFlapHinge) {
       if (flapOpenTimer > 0) flapOpenTimer = Math.max(0, flapOpenTimer - safeDt);
