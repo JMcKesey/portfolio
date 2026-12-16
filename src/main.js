@@ -2095,6 +2095,7 @@ function animate() {
     cabin.updateBookshelf(dt, camera, pointerSmooth, activeStation);
     cabin.updateDetectiveBoard(dt, camera, pointerSmooth);
     cabin.updateAboutPostcard(dt, camera, pointerSmooth);
+    cabin.updateContactSheet(dt, camera, pointerSmooth);
     cabin.syncCrtCssObject(crtTv, camera, activeStation);
   }
   crtTv.update(dt, elapsed);

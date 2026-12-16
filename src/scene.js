@@ -3487,8 +3487,8 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
     }
   }
 
-  // Taped handwritten Sharpie frequency cheat-sheet sitting right beside the shortwave radio!
-  buildRadioFrequencySheet({
+  // Taped handwritten Sharpie frequency cheat-sheet sitting right beside the shortwave radio (lifts to left side in 4 Contact!)
+  const radioSheetCtrl = buildRadioFrequencySheet({
     consoleGroup,
     consoleTopY,
     portfolioData: PORTFOLIO_DATA,
@@ -4678,6 +4678,15 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
     }
   }
 
+  function updateContactSheet(dt, cam, pointerSmooth) {
+    radioSheetCtrl.update(dt, cam, pointerSmooth);
+    const amt = radioSheetCtrl.getPickAmount();
+    if (cam && amt > 0.01) {
+      // Position warm diffuse reading light gently above/between the held left sheet and the shortwave radio
+      radioReadLight.position.set(cam.position.x - 0.12, cam.position.y + 0.32, cam.position.z - 0.18);
+    }
+  }
+
   return {
     interactiveTargets,
     cameraPresets,
@@ -4685,6 +4694,7 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
     updateBookshelf,
     updateDetectiveBoard,
     updateAboutPostcard,
+    updateContactSheet,
     setAboutPostcardPicked: (picked, opts) => aboutPostcardCtrl.setPicked(picked, opts),
     toggleAboutPostcardFlip: () => aboutPostcardCtrl.toggleFlip(),
     isAboutPostcardShowingBack: () => aboutPostcardCtrl.isShowingBack(),
@@ -4727,6 +4737,7 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
     setRadioFrequency,
     setRadioInspectFocus: (focused) => {
       radioFocusGoal = focused ? 1 : 0;
+      radioSheetCtrl.setPicked(focused);
     },
     setMorseKeyPressed,
     selectTape,

@@ -148,10 +148,13 @@ export function buildRadioFrequencySheet({
   const sheetH = 0.176;
 
   // Positioned cleanly on the console tabletop right beside the left side of the shortwave radio!
-  const sheetGroup = new THREE.Group();
-  sheetGroup.position.set(0.04, consoleTopY + 0.0025, 0.14);
-  sheetGroup.rotation.y = 0.09;
-  consoleGroup.add(sheetGroup);
+  const anchorGroup = new THREE.Group();
+  anchorGroup.position.set(0.04, consoleTopY + 0.0025, 0.14);
+  anchorGroup.rotation.y = 0.09;
+  consoleGroup.add(anchorGroup);
+
+  const sheetHolder = new THREE.Group();
+  anchorGroup.add(sheetHolder);
 
   // Subtly curled paper geometry so corners gently lift 1-2mm off the oak console
   const geo = new THREE.PlaneGeometry(sheetW, sheetH, 12, 10);
@@ -172,14 +175,14 @@ export function buildRadioFrequencySheet({
     geo,
     new THREE.MeshStandardMaterial({
       map: sheetTex,
-      roughness: 0.96,
+      roughness: 1.0,
       metalness: 0.0,
-      envMapIntensity: 0.15,
+      envMapIntensity: 0.12,
     })
   );
   sheetMesh.receiveShadow = true;
   sheetMesh.castShadow = true;
-  sheetGroup.add(sheetMesh);
+  sheetHolder.add(sheetMesh);
 
   // 5 individually clickable invisible row hitboxes aligned directly to the handwritten frequency lines!
   const hitMat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false });
@@ -190,7 +193,7 @@ export function buildRadioFrequencySheet({
     const hit = new THREE.Mesh(new THREE.PlaneGeometry(sheetW * 0.92, rowStepZ * 0.92), hitMat);
     hit.rotation.x = -Math.PI / 2;
     hit.position.set(0, 0.006, rowStartZ + idx * rowStepZ);
-    sheetGroup.add(hit);
+    sheetHolder.add(hit);
     registerInteractive(
       `radio-freq-${st.id}`,
       hit,
@@ -205,5 +208,70 @@ export function buildRadioFrequencySheet({
     station: 'links',
   });
 
-  return { sheetGroup, stations };
+  // Smooth pick-up animation: lifts the frequency sheet into the viewer's left hand when in 4 Contact!
+  let picked = false;
+  let pickLerp = 0;
+
+  const tmpInvMat = new THREE.Matrix4();
+  const tmpInvQuat = new THREE.Quaternion();
+  const tmpCamLocalPos = new THREE.Vector3();
+  const tmpTargetWorldPos = new THREE.Vector3();
+  const tmpTargetLocalPos = new THREE.Vector3();
+  const tmpTiltEuler = new THREE.Euler();
+  const tmpTiltQuat = new THREE.Quaternion();
+  const tmpTargetLocalQuat = new THREE.Quaternion();
+  const tmpIdentityQuat = new THREE.Quaternion();
+  const tmpZeroVec = new THREE.Vector3(0, 0, 0);
+  const FLAT_TO_FACING_QUAT = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI / 2);
+
+  function setPicked(isPicked) {
+    picked = Boolean(isPicked);
+  }
+
+  function update(dt, camera, pointerSmooth) {
+    const safeDt = Math.min(dt, 0.05);
+    const goal = picked ? 1 : 0;
+    pickLerp += (goal - pickLerp) * Math.min(1, safeDt * 6.8);
+    if (Math.abs(goal - pickLerp) < 0.001) pickLerp = goal;
+
+    const ease = pickLerp * pickLerp * (3 - 2 * pickLerp);
+    if (camera && ease > 0.001) {
+      anchorGroup.updateWorldMatrix(true, false);
+      tmpInvMat.copy(anchorGroup.matrixWorld).invert();
+      anchorGroup.getWorldQuaternion(tmpInvQuat).invert();
+
+      // Hold the Sharpie frequency sheet cleanly on the LEFT side of the viewport, above #radio-hud and clear of the radio!
+      tmpCamLocalPos.set(-0.205, 0.055, -0.54);
+      tmpTargetWorldPos.copy(tmpCamLocalPos).applyMatrix4(camera.matrixWorld);
+      tmpTargetLocalPos.copy(tmpTargetWorldPos).applyMatrix4(tmpInvMat);
+
+      const liftArc = Math.sin(ease * Math.PI) * 0.05;
+      sheetHolder.position.lerpVectors(tmpZeroVec, tmpTargetLocalPos, ease);
+      sheetHolder.position.y += liftArc;
+
+      // Natural slight inward angle as if held in your left hand while tuning the radio on the right
+      const px = (pointerSmooth?.x || 0) * 0.045 * ease;
+      const py = -(pointerSmooth?.y || 0) * 0.035 * ease;
+      tmpTiltEuler.set(py, 0.14 + px, -0.025, 'YXZ');
+      tmpTiltQuat.setFromEuler(tmpTiltEuler);
+
+      tmpTargetLocalQuat
+        .copy(tmpInvQuat)
+        .multiply(camera.quaternion)
+        .multiply(tmpTiltQuat)
+        .multiply(FLAT_TO_FACING_QUAT);
+      sheetHolder.quaternion.slerpQuaternions(tmpIdentityQuat, tmpTargetLocalQuat, ease);
+    } else {
+      sheetHolder.position.set(0, 0, 0);
+      sheetHolder.quaternion.identity();
+    }
+  }
+
+  return {
+    sheetGroup: anchorGroup,
+    stations,
+    setPicked,
+    getPickAmount: () => pickLerp,
+    update,
+  };
 }
