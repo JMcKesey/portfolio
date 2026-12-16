@@ -207,18 +207,6 @@ export const PORTFOLIO_DATA = {
       accent: '#4e89c7',
     },
     {
-      id: 'whatchu-thought',
-      title: 'Whatchu Thought',
-      artist: '1oneam',
-      sharpieTitle: 'WHATCHU THOUGHT',
-      sharpieSub: '1oneam',
-      url: 'https://soundcloud.com/xx1oneam/whatchu-thought',
-      tapeKind: 'masking-cream',
-      inkColor: '#19161a',
-      shellColor: '#24212b',
-      accent: '#a78bfa',
-    },
-    {
       id: 'the-girl-is-not-mine',
       title: 'The Girl Is Not Mine',
       artist: 'Weiland',

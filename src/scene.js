@@ -2479,7 +2479,7 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, initialTa
     tapeSpecs.forEach(addCassette);
   });
 
-  // ---- PHYSICAL STACK OF 6 PHOTOREALISTIC POLY HAVEN 3D CASSETTE TAPES (DEFAULT: DIRTY BIRD) ----
+  // ---- PHYSICAL STACK OF POLY HAVEN 3D CASSETTE TAPES ----
   const tapeSpecs = PORTFOLIO_DATA.cassettes;
 
   const tapeH = 0.0165;
