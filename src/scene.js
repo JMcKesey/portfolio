@@ -10,6 +10,7 @@ import {
 import { populateCuratedBookshelf } from './bookshelf.js';
 import { buildDetectiveWorkBoard } from './detective-board.js';
 import { buildAboutPostcard } from './about-postcard.js';
+import { buildRadioFrequencySheet } from './contact-sheet.js';
 import {
   createWoolRugPBR,
   createLinenCurtainPBR,
@@ -3475,7 +3476,25 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
         actionType: 'morse-tap',
       });
     }
+
+    // Make the real 3D rotating tuning dial wheel independently interactive (drag or scroll to tune!)
+    if (radioDialMesh) {
+      tagInteractive(radioDialMesh, {
+        id: 'radio-dial',
+        label: 'TUNING DIAL · DRAG OR SCROLL TO TUNE',
+        actionType: 'radio-dial',
+      });
+    }
   }
+
+  // Taped handwritten Sharpie frequency cheat-sheet sitting right beside the shortwave radio!
+  buildRadioFrequencySheet({
+    consoleGroup,
+    consoleTopY,
+    portfolioData: PORTFOLIO_DATA,
+    maxAnisotropy,
+    registerInteractive,
+  });
 
   // Real Poly Haven Vintage CRT TV (left side of console -> LIVE YOUTUBE ANIME + REAL SPINNING 3D KNOBS!)
   let crtScreenMat = null;
@@ -3977,6 +3996,16 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
   aboutReadLight.position.set(-1.12, 2.38, -0.78);
   scene.add(aboutReadLight);
 
+  // Subtle warm fill for the shortwave radio & Sharpie frequency sheet when tuning in 4 Contact
+  consoleGroup.updateMatrixWorld(true);
+  const radioReadLight = new THREE.PointLight('#ffdfb8', 0, 2.2, 1.45);
+  radioReadLight.position.copy(
+    new THREE.Vector3(0.24, consoleTopY + 0.65, 0.56).applyMatrix4(consoleGroup.matrixWorld)
+  );
+  scene.add(radioReadLight);
+  let radioFocusGoal = 0;
+  let radioFocusCurr = 0;
+
   // =========================================================================
   // 11. CURATED CAMERA PRESETS (INCLUDING CRT TV & CASSETTE DECK!)
   // =========================================================================
@@ -4005,8 +4034,9 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
       target: new THREE.Vector3(0.42, deskSurfaceY + blotterH + 0.24, 0.06).applyMatrix4(benchGroup.matrixWorld),
     },
     links: {
-      pos: new THREE.Vector3(2.45, consoleTopY + 0.46, -1.85),
-      target: new THREE.Vector3(3.15, consoleTopY + 0.24, -3.32),
+      // Centered full-screen view framing the Sharpie frequency sheet on the left & the Poly Haven shortwave transceiver on the right, cleanly above #radio-hud!
+      pos: new THREE.Vector3(0.28, consoleTopY + 0.44, 1.06).applyMatrix4(consoleGroup.matrixWorld),
+      target: new THREE.Vector3(0.32, consoleTopY + 0.04, 0.08).applyMatrix4(consoleGroup.matrixWorld),
     },
     tv: {
       // Centered straight-on close-up of the vintage CRT TV & physical dials (no sidebar!)
@@ -4390,6 +4420,8 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
       radioFaceLight.intensity = 0.32 + lockBoost + morseFlash + Math.sin(elapsed * 4.5) * 0.04;
       radioFaceLight.color.setHex(morseKeyLerp > 0.2 ? 0xff4d2e : radioSignalStrength > 0.7 ? 0xffb852 : 0x8fb8de);
     }
+    radioFocusCurr += (radioFocusGoal - radioFocusCurr) * Math.min(1, safeDt * 6);
+    radioReadLight.intensity = radioFocusCurr * 0.85;
     // (CRT TV YouTube stream + backing updated from main animation loop)
 
     // 7b. Smoothly lift & tilt the cassette player toward the viewer when picked up (while keeping the tape stack on the left!)
@@ -4693,6 +4725,9 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
     boardEndDrag: (cbs) => detectiveBoardCtrl.endDrag(cbs),
     isBoardDragging: () => detectiveBoardCtrl.isDragging(),
     setRadioFrequency,
+    setRadioInspectFocus: (focused) => {
+      radioFocusGoal = focused ? 1 : 0;
+    },
     setMorseKeyPressed,
     selectTape,
     cycleNextTape,

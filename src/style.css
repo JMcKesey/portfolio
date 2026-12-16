@@ -1649,3 +1649,175 @@ kbd {
 .mixer-now-link:hover {
   text-decoration: underline;
 }
+
+/* =========================================================================
+   FLOATING SHORTWAVE SIGNAL DECODER & ANALOG DIAL (4 CONTACT — ZERO SIDEBAR)
+   ========================================================================= */
+.hud-bottom {
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.radio-hud {
+  pointer-events: auto;
+  width: min(610px, calc(100vw - 36px));
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px 11px;
+  border-radius: 16px;
+  border: 1px solid rgba(242, 166, 90, 0.3);
+  background: rgba(14, 10, 8, 0.88);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  box-shadow: 0 22px 54px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 224, 178, 0.08);
+}
+
+.radio-hud[hidden] {
+  display: none;
+}
+
+.radio-signal-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.radio-sig-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.radio-sig-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.radio-sig-led {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: rgba(242, 166, 90, 0.35);
+  box-shadow: 0 0 6px rgba(242, 166, 90, 0.25);
+  transition: background 0.18s ease, box-shadow 0.18s ease;
+}
+
+.radio-sig-led.is-locked {
+  background: #6ee7b7;
+  box-shadow: 0 0 10px rgba(110, 231, 183, 0.85);
+}
+
+.radio-sig-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.radio-hud-smeter {
+  width: 82px;
+}
+
+.radio-stream-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 36px;
+  padding: 7px 11px;
+  border-radius: 9px;
+  border: 1px solid rgba(255, 224, 178, 0.1);
+  background: rgba(8, 6, 5, 0.72);
+  font-family: var(--font-mono);
+}
+
+.radio-stream-row.is-locked {
+  border-color: rgba(110, 231, 183, 0.32);
+  background: rgba(14, 24, 20, 0.56);
+}
+
+.radio-stream-text {
+  font-size: 12.5px;
+  letter-spacing: 0.04em;
+  color: rgba(245, 228, 202, 0.62);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.radio-stream-row.is-locked .radio-stream-text {
+  color: var(--text);
+}
+
+.radio-stream-label {
+  color: var(--amber-bright);
+  font-weight: 700;
+  margin-right: 8px;
+}
+
+.radio-stream-cursor {
+  display: inline-block;
+  width: 7px;
+  height: 13px;
+  margin-left: 3px;
+  vertical-align: -2px;
+  background: #6ee7b7;
+  animation: radioBlink 0.75s steps(2, start) infinite;
+}
+
+@keyframes radioBlink {
+  0%, 49% { opacity: 1; }
+  50%, 100% { opacity: 0; }
+}
+
+.radio-stream-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.radio-open-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  border: 1px solid rgba(242, 166, 90, 0.55);
+  background: rgba(242, 166, 90, 0.16);
+  color: var(--amber-bright);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: background 0.16s ease, border-color 0.16s ease, transform 0.14s ease;
+}
+
+.radio-open-link:hover {
+  background: rgba(242, 166, 90, 0.28);
+  border-color: var(--amber-bright);
+  color: #fff;
+  transform: translateY(-1px);
+}
+
+.radio-dial-bar {
+  position: relative;
+  border-radius: 9px;
+  overflow: hidden;
+  border: 1px solid rgba(242, 166, 90, 0.28);
+  cursor: ew-resize;
+  user-select: none;
+  touch-action: none;
+}
+
+.radio-hud-canvas {
+  display: block;
+  width: 100%;
+  height: 70px;
+}

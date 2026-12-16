@@ -43,6 +43,12 @@ const journalBottomNav = document.getElementById('journal-bottom-nav');
 const btnJournalPrevPill = document.getElementById('btn-journal-prev-pill');
 const btnJournalNextPill = document.getElementById('btn-journal-next-pill');
 const journalPageIndicator = document.getElementById('journal-page-indicator');
+const radioHud = document.getElementById('radio-hud');
+const radioSigLed = document.getElementById('radio-sig-led');
+const radioStreamRow = document.getElementById('radio-stream-row');
+const radioStreamText = document.getElementById('radio-stream-text');
+const radioStreamActions = document.getElementById('radio-stream-actions');
+const radioTunerCanvas = document.getElementById('radio-tuner-canvas');
 const overviewHint = document.getElementById('overview-hint');
 
 // =========================================================================
@@ -299,6 +305,8 @@ const ALL_RADIO_STATIONS = [
   ...PORTFOLIO_DATA.socials.map((s) => ({
     mhz: parseFloat(s.freq),
     id: s.id,
+    title: s.label,
+    handle: s.handle,
     label: `${s.label} · ${s.handle}`,
     shortLabel: s.label.toUpperCase(),
     type: 'social',
@@ -307,12 +315,73 @@ const ALL_RADIO_STATIONS = [
   {
     mhz: parseFloat(PORTFOLIO_DATA.webring.freq),
     id: 'otu',
+    title: PORTFOLIO_DATA.webring.name,
+    handle: 'otu-ring.com · Ontario Tech CS Webring',
     label: PORTFOLIO_DATA.webring.name,
     shortLabel: 'OTU RING',
     type: 'webring',
     url: PORTFOLIO_DATA.webring.homeUrl,
   },
 ];
+
+let streamStationId = null;
+let streamLockedAt = 0;
+let streamLastKey = '';
+let lastStaticTick = 0;
+
+function updateRadioSignalStream(station, mhz, elapsed) {
+  if (!radioStreamRow || !radioStreamText || !radioStreamActions) return;
+
+  if (radioSigLed) radioSigLed.classList.toggle('is-locked', Boolean(station));
+  radioStreamRow.classList.toggle('is-locked', Boolean(station));
+
+  if (!station) {
+    if (streamStationId !== null) {
+      streamStationId = null;
+      streamLastKey = '';
+      radioStreamActions.innerHTML = '';
+    }
+    if (elapsed - lastStaticTick > 0.11) {
+      lastStaticTick = elapsed;
+      const glyphs = '░▒▓·:∙';
+      let noise = '';
+      for (let i = 0; i < 6; i++) {
+        noise += glyphs[Math.floor((Math.sin(elapsed * 29 + i * 7.3) * 0.5 + 0.5) * glyphs.length) % glyphs.length];
+      }
+      radioStreamText.textContent = `${noise}  SCANNING ${mhz.toFixed(1)} MHz · SPIN DIAL OR CLICK A FREQ  ${noise}`;
+    }
+    return;
+  }
+
+  if (streamStationId !== station.id) {
+    streamStationId = station.id;
+    streamLockedAt = elapsed;
+    streamLastKey = '';
+
+    if (station.type === 'webring') {
+      radioStreamActions.innerHTML = `
+        <a class="radio-open-link" href="${esc(PORTFOLIO_DATA.webring.prevUrl)}" target="_blank" rel="noopener noreferrer">← Prev</a>
+        <a class="radio-open-link" href="${esc(PORTFOLIO_DATA.webring.homeUrl)}" target="_blank" rel="noopener noreferrer">OTU Ring ↗</a>
+        <a class="radio-open-link" href="${esc(PORTFOLIO_DATA.webring.nextUrl)}" target="_blank" rel="noopener noreferrer">Next →</a>
+      `;
+    } else {
+      const targetAttr = station.id === 'email' ? '' : 'target="_blank" rel="noopener noreferrer"';
+      radioStreamActions.innerHTML = `
+        <a class="radio-open-link" href="${esc(station.url)}" ${targetAttr}>Open ${esc(station.title)} ↗</a>
+      `;
+    }
+  }
+
+  const fullText = station.handle;
+  const shownChars = Math.min(fullText.length, Math.max(1, Math.floor((elapsed - streamLockedAt) * 40)));
+  const key = `${station.id}:${shownChars}`;
+  if (key !== streamLastKey) {
+    streamLastKey = key;
+    const partial = fullText.slice(0, shownChars);
+    const cursor = shownChars < fullText.length ? '<span class="radio-stream-cursor"></span>' : '';
+    radioStreamText.innerHTML = `<span class="radio-stream-label">${esc(station.title.toUpperCase())}</span>${esc(partial)}${cursor}`;
+  }
+}
 
 function computeRadioSignal(mhz) {
   let best = null;
@@ -414,7 +483,7 @@ function drawAnalogTunerCanvas(elapsed) {
   ctx.stroke();
   ctx.shadowBlur = 0;
 
-  // Readout header updates (frequency + signal bars + station lock)
+  // Readout header updates (frequency + signal bars + station lock + live decoded teletype stream!)
   const freqEl = document.getElementById('tuner-mhz-readout');
   const lockEl = document.getElementById('tuner-lock-badge');
   const barEl = document.getElementById('tuner-smeter-fill');
@@ -422,12 +491,41 @@ function drawAnalogTunerCanvas(elapsed) {
   if (barEl) barEl.style.width = `${Math.round(12 + strength * 88)}%`;
   if (lockEl) {
     if (station) {
-      lockEl.textContent = `LOCK · ${station.shortLabel}`;
+      lockEl.textContent = `SIGNAL LOCKED · ${station.shortLabel}`;
       lockEl.classList.add('is-locked');
     } else {
       lockEl.textContent = 'STATIC · SCANNING';
       lockEl.classList.remove('is-locked');
     }
+  }
+  updateRadioSignalStream(station, radioDisplayMhz, elapsed);
+}
+
+function scrubRadioMhz(mhzRaw, { playScrubAudio = true } = {}) {
+  const mhz = Math.max(86.0, Math.min(110.0, mhzRaw));
+  targetRadioMhz = mhz;
+  currentRadioMhz = mhz;
+  const { strength } = computeRadioSignal(mhz);
+  if (cabin) cabin.setRadioFrequency(mhz, strength);
+  audio.updateRadioSignal(mhz, strength);
+  if (playScrubAudio) {
+    if (!audio.enabled) enableSoundUI();
+    const nowMs = performance.now();
+    if (nowMs - lastScrubAudioTime > 55) {
+      lastScrubAudioTime = nowMs;
+      audio.playRadioScrub(mhz, strength);
+    }
+  }
+}
+
+function snapRadioToNearestIfClose() {
+  const { nearest } = computeRadioSignal(targetRadioMhz);
+  if (nearest && Math.abs(nearest.mhz - targetRadioMhz) <= 0.45) {
+    targetRadioMhz = nearest.mhz;
+    currentRadioMhz = nearest.mhz;
+    const { strength } = computeRadioSignal(targetRadioMhz);
+    if (cabin) cabin.setRadioFrequency(targetRadioMhz, strength);
+    audio.updateRadioSignal(targetRadioMhz, strength);
   }
 }
 
@@ -920,8 +1018,18 @@ function setStation(stationId, { silent = false } = {}) {
   }
 
   // Fade in live Freesound shortwave receiver static/scan ambiance while focused on 4 Contact
+  const enteringRadio = stationId === 'links';
+  if (cabin.setRadioInspectFocus) cabin.setRadioInspectFocus(enteringRadio);
+  if (radioHud) radioHud.hidden = !enteringRadio;
+  if (enteringRadio) {
+    // Sweep smoothly into 88.5 MHz (Email) on entry so the needle glides & streams the first contact signal live!
+    radioDisplayMhz = 86.4;
+    streamStationId = null;
+    streamLastKey = '';
+    tuneRadioTo(88.5, { playAudio: !silent && audio.enabled });
+  }
   const { strength: radioStr } = computeRadioSignal(targetRadioMhz);
-  audio.setRadioFocus(stationId === 'links', targetRadioMhz, radioStr);
+  audio.setRadioFocus(enteringRadio, targetRadioMhz, radioStr);
 
   // Swing the leather engineering journal physically OPEN when entering 3 Projects, and close it when leaving!
   const openingJournal = stationId === 'projects';
@@ -974,6 +1082,22 @@ function setStation(stationId, { silent = false } = {}) {
     cabin.setSelectedDevice(-1);
     cabin.setSelectedMapNode(null);
     if (!silent) audio.playFocusChime('about');
+    return;
+  }
+
+  if (stationId === 'links') {
+    // Full-screen interactive shortwave radio + Sharpie frequency sheet + floating signal decoder — no sidebar!
+    inspectorPanel.classList.remove('is-open');
+    inspectorPanel.setAttribute('aria-hidden', 'true');
+    overviewHint.hidden = true;
+    btnBack.hidden = false;
+    tooltipEl.classList.remove('is-visible');
+    currentHoverMeta = null;
+    cabin.setHoveredId(null);
+    canvas.style.cursor = 'default';
+    cabin.setSelectedDevice(-1);
+    cabin.setSelectedMapNode(null);
+    if (!silent) audio.playFocusChime('links');
     return;
   }
 
@@ -1357,6 +1481,20 @@ window.addEventListener('keydown', (e) => {
     }
   }
 
+  // Fine-tune shortwave radio frequency with Left/Right arrows while in 4 Contact
+  if (activeStation === 'links') {
+    if (key === 'arrowleft' || key === 'a') {
+      e.preventDefault();
+      scrubRadioMhz(targetRadioMhz - 0.3, { playScrubAudio: true });
+      return;
+    }
+    if (key === 'arrowright' || key === 'd') {
+      e.preventDefault();
+      scrubRadioMhz(targetRadioMhz + 0.3, { playScrubAudio: true });
+      return;
+    }
+  }
+
   // Flip CRT TV channels with Left/Right arrows while focused on the TV
   if (activeStation === 'tv') {
     if (key === 'arrowleft' || key === '[') {
@@ -1406,7 +1544,51 @@ window.addEventListener('keydown', (e) => {
 const raycaster = new THREE.Raycaster();
 let currentHoverMeta = null;
 let pendingBoardDrag = null;
+let radioDialDrag = null;
+let tunerBarDragging = false;
 const dragPlaneHit = new THREE.Vector3();
+
+// Direct click/drag scrubbing on the glowing backlit analog frequency glass!
+if (radioTunerCanvas) {
+  const mhzFromTunerEvent = (e) => {
+    const rect = radioTunerCanvas.getBoundingClientRect();
+    const padRatioL = 22 / radioTunerCanvas.width;
+    const padRatioR = 22 / radioTunerCanvas.width;
+    const u = ((e.clientX - rect.left) / Math.max(1, rect.width) - padRatioL) / (1 - padRatioL - padRatioR);
+    return 86 + Math.max(0, Math.min(1, u)) * 24;
+  };
+  radioTunerCanvas.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return;
+    tunerBarDragging = true;
+    try {
+      radioTunerCanvas.setPointerCapture(e.pointerId);
+    } catch {}
+    scrubRadioMhz(mhzFromTunerEvent(e), { playScrubAudio: true });
+  });
+  radioTunerCanvas.addEventListener('pointermove', (e) => {
+    if (!tunerBarDragging) return;
+    scrubRadioMhz(mhzFromTunerEvent(e), { playScrubAudio: true });
+  });
+  const endTunerBarDrag = () => {
+    if (!tunerBarDragging) return;
+    tunerBarDragging = false;
+    snapRadioToNearestIfClose();
+  };
+  radioTunerCanvas.addEventListener('pointerup', endTunerBarDrag);
+  radioTunerCanvas.addEventListener('pointercancel', endTunerBarDrag);
+}
+
+// Smooth mouse-wheel tuning anywhere over the canvas while focused on the shortwave radio!
+canvas.addEventListener(
+  'wheel',
+  (e) => {
+    if (activeStation !== 'links') return;
+    e.preventDefault();
+    const delta = Math.sign(e.deltaY || e.deltaX) * 0.25;
+    scrubRadioMhz(targetRadioMhz + delta, { playScrubAudio: true });
+  },
+  { passive: false }
+);
 
 function finishBoardDrag() {
   if (!pendingBoardDrag) return false;
@@ -1439,6 +1621,15 @@ canvas.addEventListener('pointermove', (e) => {
   pointerClientY = e.clientY;
   pointerNdc.x = (e.clientX / window.innerWidth) * 2 - 1;
   pointerNdc.y = -(e.clientY / window.innerHeight) * 2 + 1;
+
+  if (radioDialDrag && activeStation === 'links') {
+    const dx = e.clientX - radioDialDrag.startX;
+    const dy = e.clientY - radioDialDrag.startY;
+    if (Math.hypot(dx, dy) > 3) radioDialDrag.moved = true;
+    scrubRadioMhz(radioDialDrag.startMhz + dx * 0.045 - dy * 0.035, { playScrubAudio: true });
+    canvas.style.cursor = 'ew-resize';
+    return;
+  }
 
   if (pendingBoardDrag && cabin && activeStation === 'work') {
     const moved = Math.hypot(e.clientX - pendingBoardDrag.startX, e.clientY - pendingBoardDrag.startY);
@@ -1477,7 +1668,26 @@ canvas.addEventListener('pointerleave', () => {
 
 canvas.addEventListener('pointerdown', (e) => {
   pointerDownPos = { x: e.clientX, y: e.clientY };
-  if (!cabin || activeStation !== 'work' || e.button !== 0) return;
+  if (!cabin || e.button !== 0) return;
+  if (activeStation === 'links') {
+    pointerNdc.x = (e.clientX / window.innerWidth) * 2 - 1;
+    pointerNdc.y = -(e.clientY / window.innerHeight) * 2 + 1;
+    raycaster.setFromCamera(pointerNdc, camera);
+    const hits = raycaster.intersectObjects(cabin.interactiveTargets, true);
+    if (hits.length) {
+      const meta = findInteractiveMeta(hits[0].object);
+      if (meta && meta.actionType === 'radio-dial') {
+        radioDialDrag = { startX: e.clientX, startY: e.clientY, startMhz: targetRadioMhz, moved: false };
+        try {
+          canvas.setPointerCapture(e.pointerId);
+        } catch {}
+        canvas.style.cursor = 'ew-resize';
+        return;
+      }
+    }
+    return;
+  }
+  if (activeStation !== 'work') return;
   if (cabin.getInspectedWorkPaper()) return;
   pointerNdc.x = (e.clientX / window.innerWidth) * 2 - 1;
   pointerNdc.y = -(e.clientY / window.innerHeight) * 2 + 1;
@@ -1496,17 +1706,30 @@ canvas.addEventListener('pointerdown', (e) => {
 });
 
 window.addEventListener('pointerup', () => {
+  if (radioDialDrag) {
+    radioDialDrag = null;
+    snapRadioToNearestIfClose();
+    canvas.style.cursor = 'default';
+  }
   if (pendingBoardDrag?.active) {
     finishBoardDrag();
   }
 });
 
 window.addEventListener('blur', () => {
+  if (radioDialDrag) radioDialDrag = null;
   if (pendingBoardDrag) finishBoardDrag();
 });
 
 canvas.addEventListener('pointerup', (e) => {
   if (!cabin) return;
+  if (radioDialDrag) {
+    const didMove = radioDialDrag.moved;
+    radioDialDrag = null;
+    snapRadioToNearestIfClose();
+    canvas.style.cursor = 'default';
+    if (didMove) return;
+  }
   if (pendingBoardDrag) {
     const wasDrag = finishBoardDrag();
     if (wasDrag) return;
@@ -1524,7 +1747,7 @@ canvas.addEventListener('pointerup', (e) => {
   raycaster.setFromCamera(pointerNdc, camera);
   const hits = raycaster.intersectObjects(cabin.interactiveTargets, true);
   if (!hits.length) {
-    if (activeStation === 'projects' || activeStation === 'work' || activeStation === 'tv' || activeStation === 'cassette' || activeStation === 'about') {
+    if (activeStation === 'projects' || activeStation === 'work' || activeStation === 'tv' || activeStation === 'cassette' || activeStation === 'about' || activeStation === 'links') {
       setStation('overview');
     } else if (activeStation === 'bookshelf') {
       if (cabin.getInspectedBook()) selectBookshelfBook(null);
@@ -1535,7 +1758,7 @@ canvas.addEventListener('pointerup', (e) => {
 
   const meta = findInteractiveMeta(hits[0].object);
   if (!meta) {
-    if (activeStation === 'projects' || activeStation === 'work' || activeStation === 'tv' || activeStation === 'cassette' || activeStation === 'about') {
+    if (activeStation === 'projects' || activeStation === 'work' || activeStation === 'tv' || activeStation === 'cassette' || activeStation === 'about' || activeStation === 'links') {
       setStation('overview');
     } else if (activeStation === 'bookshelf') {
       if (cabin.getInspectedBook()) selectBookshelfBook(null);
@@ -1586,6 +1809,7 @@ canvas.addEventListener('pointerup', (e) => {
     if (meta.station === 'window' && activeStation === 'window') return;
     if (meta.station === 'work' && activeStation === 'work') return;
     if (meta.station === 'tv' && activeStation === 'tv') return;
+    if (meta.station === 'links' && activeStation === 'links') return;
     if (meta.station === 'bookshelf' && activeStation === 'bookshelf') {
       if (cabin.getInspectedBook()) selectBookshelfBook(null);
       return;
@@ -1682,6 +1906,20 @@ canvas.addEventListener('pointerup', (e) => {
     toggleLanternOnly();
   } else if (meta.actionType === 'desk-lamp') {
     toggleDeskLamp();
+  } else if (meta.actionType === 'radio-freq-preset') {
+    if (activeStation !== 'links') {
+      setStation('links');
+    }
+    tuneRadioTo(meta.mhz, { playAudio: true });
+  } else if (meta.actionType === 'radio-dial') {
+    if (activeStation !== 'links') {
+      setStation('links');
+    } else {
+      // Short click on the 3D metal tuning wheel hops cleanly to the next live station!
+      const curIdx = ALL_RADIO_STATIONS.findIndex((s) => Math.abs(s.mhz - targetRadioMhz) <= 0.55);
+      const nextSt = ALL_RADIO_STATIONS[(curIdx + 1) % ALL_RADIO_STATIONS.length];
+      if (nextSt) tuneRadioTo(nextSt.mhz, { playAudio: true });
+    }
   } else if (meta.actionType === 'morse-tap') {
     if (!audio.enabled) enableSoundUI();
     cabin.setMorseKeyPressed(true);
@@ -1739,12 +1977,12 @@ function animate() {
     desiredPos.y += pointerSmooth.y * 0.09;
     desiredTarget.z += pointerSmooth.x * 0.18;
     desiredTarget.y += pointerSmooth.y * 0.12;
-  } else if (activeStation === 'projects' || activeStation === 'cassette' || activeStation === 'about') {
-    // Super subtle parallax so picked-up journal, cassette player & About postcard stay rock-steady
+  } else if (activeStation === 'projects' || activeStation === 'cassette' || activeStation === 'about' || (activeStation === 'links' && !radioDialDrag)) {
+    // Super subtle parallax so picked-up journal, cassette player, About postcard & radio sheet stay rock-steady
     desiredPos.x += pointerSmooth.x * 0.014;
     desiredPos.y += pointerSmooth.y * 0.01;
-  } else if (activeStation === 'work' && (cabin?.isBoardDragging() || cabin?.getInspectedWorkPaper())) {
-    // Keep camera rock-steady while dragging papers or reading a flipped work experience sheet
+  } else if ((activeStation === 'work' && (cabin?.isBoardDragging() || cabin?.getInspectedWorkPaper())) || (activeStation === 'links' && radioDialDrag)) {
+    // Keep camera rock-steady while dragging papers, reading a flipped sheet, or turning the 3D radio dial
   } else {
     desiredPos.x += pointerSmooth.x * 0.035;
     desiredPos.y += pointerSmooth.y * 0.02;
@@ -1756,7 +1994,7 @@ function animate() {
   camera.position.copy(camCurrentPos);
   camera.lookAt(camCurrentTarget);
 
-  if (cabin && pointerOnCanvas && !cabin.isBoardDragging()) {
+  if (cabin && pointerOnCanvas && !cabin.isBoardDragging() && !radioDialDrag) {
     raycaster.setFromCamera(pointerNdc, camera);
     const hits = raycaster.intersectObjects(cabin.interactiveTargets, true);
     let hitMeta = hits.length ? findInteractiveMeta(hits[0].object) : null;
@@ -1776,6 +2014,7 @@ function animate() {
         (hitMeta.id === 'cabin-bookshelf' && activeStation === 'bookshelf') ||
         (hitMeta.id === 'work-board' && activeStation === 'work') ||
         (hitMeta.id === 'cassette-deck' && activeStation === 'cassette') ||
+        ((hitMeta.id === 'radio' || hitMeta.id === 'radio-sheet') && activeStation === 'links') ||
         ((hitMeta.id === 'journal-blotter' || hitMeta.id === 'journal-cover') && activeStation === 'projects'))
     ) {
       hitMeta = null;

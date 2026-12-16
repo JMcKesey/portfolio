@@ -100,6 +100,29 @@
 
   <!-- Context-Aware Bottom Bar -->
   <footer class="hud-bottom">
+    <!-- Compact Floating Shortwave Signal Decoder & Interactive Analog Dial (4 Contact — Zero Sidebar!) -->
+    <div id="radio-hud" class="radio-hud" hidden>
+      <div id="radio-signal-card" class="radio-signal-card">
+        <div class="radio-sig-top">
+          <div class="radio-sig-status">
+            <span id="radio-sig-led" class="radio-sig-led" aria-hidden="true"></span>
+            <span id="tuner-lock-badge" class="tuner-lock-badge">STATIC · SCANNING</span>
+          </div>
+          <div class="radio-sig-right">
+            <span id="tuner-mhz-readout" class="tuner-mhz">88.5 MHz</span>
+            <div class="smeter-track radio-hud-smeter"><div id="tuner-smeter-fill" class="smeter-fill"></div></div>
+          </div>
+        </div>
+        <div id="radio-stream-row" class="radio-stream-row">
+          <div id="radio-stream-text" class="radio-stream-text"></div>
+          <div id="radio-stream-actions" class="radio-stream-actions"></div>
+        </div>
+      </div>
+      <div class="radio-dial-bar" title="Drag across the analog dial, spin the 3D radio wheel, or scroll to tune">
+        <canvas id="radio-tuner-canvas" class="tuner-canvas radio-hud-canvas" width="580" height="72"></canvas>
+      </div>
+    </div>
+
     <div id="overview-hint" class="overview-hint">
       <span>Click props, the CRT TV, cassette deck, or forest window</span>
       <span class="hint-sep">·</span>

@@ -1,0 +1,209 @@
+import * as THREE from 'three';
+
+function hash2(x, y) {
+  const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453123;
+  return s - Math.floor(s);
+}
+
+/**
+ * Draws a tactile torn yellow/cream Sharpie frequency cheat-sheet taped next to the shortwave radio,
+ * listing all 5 live frequencies (Email, GitHub, LinkedIn, X, OTU Ring) so visitors know where to tune
+ * without any sidebar UI.
+ */
+function createFrequencySheetTexture(stations, maxAniso) {
+  const w = 640;
+  const h = 512;
+  const cv = document.createElement('canvas');
+  cv.width = w;
+  cv.height = h;
+  const ctx = cv.getContext('2d');
+
+  const tex = new THREE.CanvasTexture(cv);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = maxAniso;
+
+  function render() {
+    // 1. Warm aged yellow notepad / index-card scrap base
+    const g = ctx.createLinearGradient(0, 0, w, h);
+    g.addColorStop(0, '#f0dea0');
+    g.addColorStop(0.55, '#e8cf83');
+    g.addColorStop(1, '#dac06e');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, w, h);
+
+    // Organic paper fiber speckles
+    for (let i = 0; i < 1600; i++) {
+      ctx.fillStyle = i % 2 === 0 ? 'rgba(84, 60, 20, 0.05)' : 'rgba(255, 252, 228, 0.08)';
+      ctx.fillRect(hash2(i, 2.1) * w, hash2(i, 7.9) * h, 2, 1.5);
+    }
+
+    // Subtle faint ruled notepad lines
+    ctx.strokeStyle = 'rgba(104, 118, 138, 0.24)';
+    ctx.lineWidth = 1.4;
+    const rowStart = 138;
+    const rowStep = 66;
+    ctx.beginPath();
+    for (let i = 0; i < 5; i++) {
+      const y = rowStart + i * rowStep + 14;
+      ctx.moveTo(32, y);
+      ctx.lineTo(w - 32, y);
+    }
+    ctx.stroke();
+
+    // Translucent piece of masking tape across top-center holding the scrap to the console
+    ctx.save();
+    ctx.translate(w * 0.5, 22);
+    ctx.rotate(-0.03);
+    ctx.fillStyle = 'rgba(248, 242, 224, 0.62)';
+    ctx.fillRect(-98, -18, 196, 38);
+    ctx.strokeStyle = 'rgba(140, 120, 86, 0.2)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(-98, -18, 196, 38);
+    ctx.restore();
+
+    // Handwritten Sharpie header: "FREQUENCIES"
+    ctx.save();
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#1f1814';
+    ctx.font = '700 46px "Caveat", "Permanent Marker", cursive';
+    ctx.fillText('SHORTWAVE FREQS', w * 0.5, 86);
+    // Quick Sharpie underline
+    ctx.strokeStyle = '#9e211b';
+    ctx.lineWidth = 3.2;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(148, 98);
+    ctx.quadraticCurveTo(w * 0.5, 102, w - 148, 96);
+    ctx.stroke();
+    ctx.restore();
+
+    // 5 handwritten frequency rows (MHz in crimson Sharpie on left, station name in dark Sharpie on right)
+    stations.forEach((st, idx) => {
+      const y = rowStart + idx * rowStep;
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#9c201a';
+      ctx.font = '700 40px "Caveat", "Shadows Into Light", cursive';
+      ctx.fillText(`${st.mhz.toFixed(1)}`, 44, y + 6);
+
+      ctx.fillStyle = 'rgba(42, 32, 24, 0.5)';
+      ctx.font = '600 24px ui-monospace, Menlo, monospace';
+      ctx.fillText('MHz', 132, y + 4);
+
+      ctx.fillStyle = '#201915';
+      ctx.font = '700 42px "Caveat", "Shadows Into Light", cursive';
+      ctx.fillText(`→  ${st.sheetLabel}`, 196, y + 6);
+    });
+
+    // Subtle bottom scribble hint
+    ctx.textAlign = 'right';
+    ctx.fillStyle = 'rgba(44, 34, 24, 0.58)';
+    ctx.font = '600 26px "Caveat", cursive';
+    ctx.fillText('(click freq or spin dial)', w - 34, h - 18);
+
+    // Gentle edge patina
+    const vig = ctx.createRadialGradient(w * 0.5, h * 0.5, h * 0.3, w * 0.5, h * 0.5, w * 0.66);
+    vig.addColorStop(0, 'rgba(0,0,0,0)');
+    vig.addColorStop(1, 'rgba(72, 48, 16, 0.16)');
+    ctx.fillStyle = vig;
+    ctx.fillRect(0, 0, w, h);
+
+    tex.needsUpdate = true;
+  }
+
+  render();
+  if (typeof document !== 'undefined' && document.fonts) {
+    Promise.all([document.fonts.load('700 44px "Caveat"'), document.fonts.ready])
+      .then(() => render())
+      .catch(() => {});
+  }
+
+  return tex;
+}
+
+/**
+ * Places a realistic taped Sharpie frequency cheat-sheet right on the wooden console beside
+ * the Poly Haven shortwave transceiver, with 5 individually clickable 3D frequency rows!
+ */
+export function buildRadioFrequencySheet({
+  consoleGroup,
+  consoleTopY,
+  portfolioData,
+  maxAnisotropy,
+  registerInteractive,
+}) {
+  const stations = [
+    ...portfolioData.socials.map((s) => ({
+      id: s.id,
+      mhz: parseFloat(s.freq),
+      sheetLabel: s.id === 'x' ? 'X / Twitter' : s.label,
+    })),
+    {
+      id: 'otu',
+      mhz: parseFloat(portfolioData.webring.freq),
+      sheetLabel: 'OTU Webring',
+    },
+  ];
+
+  const sheetW = 0.22;
+  const sheetH = 0.176;
+
+  // Positioned cleanly on the console tabletop right beside the left side of the shortwave radio!
+  const sheetGroup = new THREE.Group();
+  sheetGroup.position.set(0.04, consoleTopY + 0.0025, 0.14);
+  sheetGroup.rotation.y = 0.09;
+  consoleGroup.add(sheetGroup);
+
+  // Subtly curled paper geometry so corners gently lift 1-2mm off the oak console
+  const geo = new THREE.PlaneGeometry(sheetW, sheetH, 12, 10);
+  geo.rotateX(-Math.PI / 2);
+  const pos = geo.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    const z = pos.getZ(i);
+    const u = x / sheetW + 0.5;
+    const v = z / sheetH + 0.5; // 0 = top taped edge, 1 = bottom edge
+    const curl = Math.pow(Math.max(0, v - 0.25), 2.1) * (0.0022 + Math.pow(Math.abs(u - 0.5) * 2, 1.8) * 0.0042);
+    pos.setY(i, curl);
+  }
+  geo.computeVertexNormals();
+
+  const sheetTex = createFrequencySheetTexture(stations, maxAnisotropy);
+  const sheetMesh = new THREE.Mesh(
+    geo,
+    new THREE.MeshStandardMaterial({
+      map: sheetTex,
+      roughness: 0.96,
+      metalness: 0.0,
+      envMapIntensity: 0.15,
+    })
+  );
+  sheetMesh.receiveShadow = true;
+  sheetMesh.castShadow = true;
+  sheetGroup.add(sheetMesh);
+
+  // 5 individually clickable invisible row hitboxes aligned directly to the handwritten frequency lines!
+  const hitMat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false });
+  const rowStepZ = (66 / 512) * sheetH;
+  const rowStartZ = (138 / 512 - 0.5) * sheetH;
+
+  stations.forEach((st, idx) => {
+    const hit = new THREE.Mesh(new THREE.PlaneGeometry(sheetW * 0.92, rowStepZ * 0.92), hitMat);
+    hit.rotation.x = -Math.PI / 2;
+    hit.position.set(0, 0.006, rowStartZ + idx * rowStepZ);
+    sheetGroup.add(hit);
+    registerInteractive(
+      `radio-freq-${st.id}`,
+      hit,
+      `TUNE ${st.mhz.toFixed(1)} MHz · ${st.sheetLabel.toUpperCase()}`,
+      'radio-freq-preset',
+      { mhz: st.mhz, stationId: st.id }
+    );
+  });
+
+  // Base sheet click enters Contact radio station if clicked from Cabin Overview
+  registerInteractive('radio-sheet', sheetMesh, 'FREQUENCY SHEET · SHORTWAVE CONTACT', 'station', {
+    station: 'links',
+  });
+
+  return { sheetGroup, stations };
+}
