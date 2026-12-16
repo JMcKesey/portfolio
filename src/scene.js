@@ -2983,8 +2983,12 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
   });
   const turnFrontMesh = new THREE.Mesh(turnFrontGeo, turnFrontMat);
   const turnBackMesh = new THREE.Mesh(turnBackGeo, turnBackMat);
-  turnFrontMesh.castShadow = true;
-  turnBackMesh.castShadow = true;
+  turnFrontMesh.castShadow = false;
+  turnBackMesh.castShadow = false;
+  turnFrontMesh.frustumCulled = false;
+  turnBackMesh.frustumCulled = false;
+  turnFrontMesh.renderOrder = 2;
+  turnBackMesh.renderOrder = 2;
   turnFrontMesh.visible = false;
   turnBackMesh.visible = false;
   bookRoot.add(turnFrontMesh, turnBackMesh);
@@ -2999,25 +3003,34 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
     const bUv = turnBackGeo.attributes.uv;
     const sinSweep = Math.max(0, Math.sin(sweep * Math.PI));
     const baseTheta = sweep * Math.PI;
+    const dirSign = journalFlipAnim?.dir >= 0 ? 1 : -1;
 
     let idx = 0;
     for (let iz = 0; iz <= turnSegZ; iz++) {
-      const vz = iz / turnSegZ;
+      const vz = iz / turnSegZ; // 0 = top edge (-pageH/2), 1 = bottom edge (+pageH/2)
       const z = (vz - 0.5) * pageH;
       for (let ix = 0; ix <= turnSegX; ix++) {
-        const u = ix / turnSegX;
-        const lag = sinSweep * 0.48 * u * u;
-        const theta = Math.max(0, Math.min(Math.PI, baseTheta - lag * (journalFlipAnim?.dir >= 0 ? 1 : -1)));
+        const u = ix / turnSegX; // 0 = spine, 1 = outer edge
+        // Gentle, natural paper curl lag + subtle bottom-corner thumb lead (guaranteed strictly within [0, PI] — zero kinks!)
+        const cornerLead = (vz - 0.35) * 0.14 * sinSweep * u;
+        const lag = sinSweep * 0.28 * u * u;
+        const theta = Math.max(0, Math.min(Math.PI, baseTheta - (lag - cornerLead) * dirSign));
+
         const r = u * pageW;
         const x = Math.cos(theta) * r;
-        const restY = bookArchY(u) + 0.0022;
-        const liftY = coverH + 0.008 + Math.sin(theta) * r * 0.82 + sinSweep * 0.025 * Math.sin(u * Math.PI);
-        const y = THREE.MathUtils.lerp(restY, liftY, Math.pow(sinSweep, 0.55));
-        const cornerLift = sinSweep * 0.012 * u * vz;
+        // Strictly >= bookArchY(u) + 0.0024 at EVERY angle in [0, PI] so the turning sheet NEVER clips under either page!
+        const archBase = bookArchY(u) + 0.0024;
+        const sinT = Math.sin(theta);
+        const y = archBase + sinT * (r * 0.84 + 0.015 * Math.sin(u * Math.PI));
 
-        fPos.setXYZ(idx, x, y + cornerLift, z);
+        // Offset front & back along the true page normal so there is zero Z-fighting even vertical at 90°!
+        const nx = -sinT;
+        const ny = Math.cos(theta);
+        const halfThick = 0.00035;
+
+        fPos.setXYZ(idx, x + nx * halfThick, y + ny * halfThick, z);
         fUv.setXY(idx, u, 1 - vz);
-        bPos.setXYZ(idx, x, y + cornerLift - 0.0005, z);
+        bPos.setXYZ(idx, x - nx * halfThick, y - ny * halfThick, z);
         bUv.setXY(idx, 1 - u, 1 - vz);
         idx++;
       }
@@ -3091,7 +3104,7 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
     leftPageMat.needsUpdate = true;
     rightPageMat.needsUpdate = true;
 
-    journalFlipAnim = { fromIdx: currentJournalIdx, toIdx: nextIdx, dir, t: 0, dur: 0.62 };
+    journalFlipAnim = { fromIdx: currentJournalIdx, toIdx: nextIdx, dir, t: 0, dur: 0.72 };
     deformTurningPage(dir > 0 ? 0 : 1);
     turnFrontMesh.visible = true;
     turnBackMesh.visible = true;
