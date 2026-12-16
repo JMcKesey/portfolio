@@ -1065,7 +1065,7 @@ function setStation(stationId, { silent = false } = {}) {
     inspectorPanel.classList.remove('is-open');
     inspectorPanel.setAttribute('aria-hidden', 'true');
     btnBack.hidden = true;
-    overviewHint.hidden = false;
+    if (overviewHint) overviewHint.hidden = false;
     cabin.setSelectedDevice(-1);
     cabin.setSelectedMapNode(null);
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
@@ -1077,7 +1077,7 @@ function setStation(stationId, { silent = false } = {}) {
     // Full-screen propped-up vintage postcard pickup — no right-hand sidebar!
     inspectorPanel.classList.remove('is-open');
     inspectorPanel.setAttribute('aria-hidden', 'true');
-    overviewHint.hidden = true;
+    if (overviewHint) overviewHint.hidden = true;
     btnBack.hidden = false;
     tooltipEl.classList.remove('is-visible');
     currentHoverMeta = null;
@@ -1093,7 +1093,7 @@ function setStation(stationId, { silent = false } = {}) {
     // Full-screen interactive shortwave radio + Sharpie frequency sheet + floating signal decoder — no sidebar!
     inspectorPanel.classList.remove('is-open');
     inspectorPanel.setAttribute('aria-hidden', 'true');
-    overviewHint.hidden = true;
+    if (overviewHint) overviewHint.hidden = true;
     btnBack.hidden = false;
     tooltipEl.classList.remove('is-visible');
     currentHoverMeta = null;
@@ -1109,7 +1109,7 @@ function setStation(stationId, { silent = false } = {}) {
     // Full-screen organic bookshelf exploration — no sidebar!
     inspectorPanel.classList.remove('is-open');
     inspectorPanel.setAttribute('aria-hidden', 'true');
-    overviewHint.hidden = true;
+    if (overviewHint) overviewHint.hidden = true;
     btnBack.hidden = false;
     tooltipEl.classList.remove('is-visible');
     currentHoverMeta = null;
@@ -1125,7 +1125,7 @@ function setStation(stationId, { silent = false } = {}) {
     // Full-screen interactive detective corkboard — no right-hand sidebar!
     inspectorPanel.classList.remove('is-open');
     inspectorPanel.setAttribute('aria-hidden', 'true');
-    overviewHint.hidden = true;
+    if (overviewHint) overviewHint.hidden = true;
     btnBack.hidden = false;
     tooltipEl.classList.remove('is-visible');
     currentHoverMeta = null;
@@ -1141,7 +1141,7 @@ function setStation(stationId, { silent = false } = {}) {
     // Full-screen picked-up journal view — no right-hand sidebar!
     inspectorPanel.classList.remove('is-open');
     inspectorPanel.setAttribute('aria-hidden', 'true');
-    overviewHint.hidden = true;
+    if (overviewHint) overviewHint.hidden = true;
     btnBack.hidden = false;
     tooltipEl.classList.remove('is-visible');
     currentHoverMeta = null;
@@ -1157,7 +1157,7 @@ function setStation(stationId, { silent = false } = {}) {
   if (stationId === 'window') {
     inspectorPanel.classList.remove('is-open');
     inspectorPanel.setAttribute('aria-hidden', 'true');
-    overviewHint.hidden = true;
+    if (overviewHint) overviewHint.hidden = true;
     btnBack.hidden = false;
     cabin.setSelectedDevice(-1);
     cabin.setSelectedMapNode(null);
@@ -1169,7 +1169,7 @@ function setStation(stationId, { silent = false } = {}) {
     // Full-screen picked-up cassette player with the tape stack visible on the left — no sidebar!
     inspectorPanel.classList.remove('is-open');
     inspectorPanel.setAttribute('aria-hidden', 'true');
-    overviewHint.hidden = true;
+    if (overviewHint) overviewHint.hidden = true;
     btnBack.hidden = false;
     tooltipEl.classList.remove('is-visible');
     currentHoverMeta = null;
@@ -1185,7 +1185,7 @@ function setStation(stationId, { silent = false } = {}) {
     // Full-screen CRT TV view — no sidebar; user controls channel, volume & power directly on the TV dials!
     inspectorPanel.classList.remove('is-open');
     inspectorPanel.setAttribute('aria-hidden', 'true');
-    overviewHint.hidden = true;
+    if (overviewHint) overviewHint.hidden = true;
     btnBack.hidden = false;
     tooltipEl.classList.remove('is-visible');
     currentHoverMeta = null;
@@ -1201,7 +1201,7 @@ function setStation(stationId, { silent = false } = {}) {
     // Intimate close-up of the working mantel clock face — no sidebar or popups!
     inspectorPanel.classList.remove('is-open');
     inspectorPanel.setAttribute('aria-hidden', 'true');
-    overviewHint.hidden = true;
+    if (overviewHint) overviewHint.hidden = true;
     btnBack.hidden = false;
     tooltipEl.classList.remove('is-visible');
     currentHoverMeta = null;
@@ -1216,7 +1216,7 @@ function setStation(stationId, { silent = false } = {}) {
   if (stationId === 'photo') {
     inspectorPanel.classList.remove('is-open');
     inspectorPanel.setAttribute('aria-hidden', 'true');
-    overviewHint.hidden = true;
+    if (overviewHint) overviewHint.hidden = true;
     btnBack.hidden = false;
     tooltipEl.classList.remove('is-visible');
     currentHoverMeta = null;
@@ -1228,7 +1228,7 @@ function setStation(stationId, { silent = false } = {}) {
     return;
   }
 
-  overviewHint.hidden = true;
+  if (overviewHint) overviewHint.hidden = true;
   btnBack.hidden = false;
   inspectorPanel.classList.add('is-open');
   inspectorPanel.setAttribute('aria-hidden', 'false');
@@ -1268,7 +1268,7 @@ function setStation(stationId, { silent = false } = {}) {
 function enableSoundUI() {
   const on = audio.enable();
   btnSound.classList.toggle('is-active', on);
-  soundLabel.textContent = on ? 'Sound · On' : 'Sound · Off';
+  soundLabel.textContent = on ? 'Sound On' : 'Sound Off';
   if (on) {
     cassettePlaying = true;
     cassettePaused = false;
@@ -1373,7 +1373,7 @@ function switchCassetteTape(tapeId) {
 function toggleSound() {
   const on = audio.toggle();
   btnSound.classList.toggle('is-active', on);
-  soundLabel.textContent = on ? 'Sound · On' : 'Sound · Off';
+  soundLabel.textContent = on ? 'Sound On' : 'Sound Off';
   const track = getTapeById(currentTapeId);
   if (on) {
     cassettePlaying = true;

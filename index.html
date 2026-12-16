@@ -35,31 +35,23 @@
     </div>
 
     <nav class="hud-nav" aria-label="Cabin stations">
-      <button class="nav-pill" data-station="about" type="button">
-        <span class="nav-key">1</span><span>About</span>
-      </button>
-      <button class="nav-pill" data-station="work" type="button">
-        <span class="nav-key">2</span><span>Work</span>
-      </button>
-      <button class="nav-pill" data-station="projects" type="button">
-        <span class="nav-key">3</span><span>Projects</span>
-      </button>
-      <button class="nav-pill" data-station="links" type="button">
-        <span class="nav-key">4</span><span>Contact</span>
-      </button>
+      <button class="nav-pill" data-station="about" type="button">About</button>
+      <button class="nav-pill" data-station="work" type="button">Work</button>
+      <button class="nav-pill" data-station="projects" type="button">Projects</button>
+      <button class="nav-pill" data-station="links" type="button">Contact</button>
     </nav>
-
-    <div class="hud-actions">
-      <button id="btn-sound" class="action-pill" type="button" title="Toggle 4-layer ambient audio &amp; music (M)">
-        <span class="status-led" aria-hidden="true"></span>
-        <span id="sound-label">Sound · Off</span>
-      </button>
-      <button id="btn-mixer" class="action-pill" type="button" title="Open 4-layer ambient sound mixer" aria-expanded="false" aria-controls="mixer-popover">
-        <span class="status-led" aria-hidden="true"></span>
-        <span>Mixer</span>
-      </button>
-    </div>
   </header>
+
+  <!-- Subtle Bottom-Right Audio Controls -->
+  <div class="hud-audio-corner" aria-label="Audio controls">
+    <button id="btn-sound" class="audio-link" type="button" title="Toggle cabin soundscape &amp; cassette music (M)">
+      <span id="sound-label">Sound Off</span>
+    </button>
+    <span class="audio-sep" aria-hidden="true">/</span>
+    <button id="btn-mixer" class="audio-link" type="button" title="Open 4-layer ambient sound mixer" aria-expanded="false" aria-controls="mixer-popover">
+      <span>Mixer</span>
+    </button>
+  </div>
 
   <!-- Compact Floating 4-Layer Ambient Sound Mixer Popover -->
   <div id="mixer-popover" class="mixer-popover" role="dialog" aria-label="4-Layer Ambient Sound Mixer" hidden>
@@ -118,18 +110,6 @@
       </div>
     </div>
 
-    <div id="overview-hint" class="overview-hint">
-      <span>Click props, the CRT TV, cassette deck, or forest window</span>
-      <span class="hint-sep">·</span>
-      <span><kbd>1</kbd>–<kbd>4</kbd> Stations</span>
-      <span class="hint-sep">·</span>
-      <span><kbd>O</kbd> Look Outside</span>
-      <span class="hint-sep">·</span>
-      <span><kbd>F</kbd> Fire</span>
-      <span class="hint-sep">·</span>
-      <span><kbd>M</kbd> Sound</span>
-    </div>
-
     <div id="journal-bottom-nav" class="journal-bottom-nav" hidden>
       <button id="btn-journal-prev-pill" class="back-pill journal-pill" type="button">← Prev</button>
       <span id="journal-page-indicator" class="journal-pill-counter">1 / 4</span>
@@ -138,7 +118,6 @@
 
     <button id="btn-back" class="back-pill" type="button" hidden>
       <span>← Back to Cabin</span>
-      <kbd>ESC</kbd>
     </button>
   </footer>
 
