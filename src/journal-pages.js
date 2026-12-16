@@ -237,59 +237,64 @@ export function createJournalSpreadTextures(project, idx, total, maxAnisotropy =
       }
     }
 
-    // 2. CLICKABLE LINK SECTION (pinned cleanly at rows 9..13 so the 3D clickable hitbox aligns 100% accurately!)
+    // 2. INLINE CLICKABLE LINK SECTION (no box — clean penciled "Click to open links" cue above inline GitHub / Demo Link!)
     const linkStartRow = Math.max(row + 2, 9);
-    const linksHeadingY = RULE_START_Y + linkStartRow * RULE_STEP_Y - 10;
-    const linkSectionTitle = project.linkKind === 'YouTube Demo' ? 'Demo Link' : 'GitHub';
-    drawPencilText(rctx, linkSectionTitle, rightTextX, linksHeadingY, 50, { alpha: 0.96 });
-    rctx.save();
-    rctx.font = '400 50px "Shadows Into Light", "Caveat", cursive';
-    const linkHW = rctx.measureText(linkSectionTitle).width + 14;
-    rctx.restore();
-    drawPencilUnderline(rctx, rightTextX, linksHeadingY + 14, linkHW);
-
-    // Hand-drawn pencil highlight box around the clickable URL (rows 11..13)
-    const urlRow = linkStartRow + 2;
-    const urlText = `${project.linkDisplay || project.url.replace(/^https?:\/\/(www\.)?/, '')} ↗`;
-    const urlFontSize = urlText.length > 36 ? 34 : 38;
-    rctx.save();
-    rctx.font = `400 ${urlFontSize}px "Shadows Into Light", "Caveat", cursive`;
-    const urlLines = wrapParagraphs(rctx, urlText, rightMaxW - 24);
-    rctx.restore();
-
-    // Subtle hand-sketched graphite callout border around the link
-    const boxTop = RULE_START_Y + (urlRow - 1) * RULE_STEP_Y + 6;
-    const boxH = Math.max(1, urlLines.length) * RULE_STEP_Y + 26;
-    rctx.save();
-    rctx.strokeStyle = 'rgba(54, 72, 108, 0.36)';
-    rctx.fillStyle = 'rgba(72, 102, 148, 0.055)';
-    rctx.lineWidth = 2.0;
-    rctx.fillRect(rightTextX - 10, boxTop, rightMaxW + 10, boxH);
-    rctx.strokeRect(rightTextX - 10, boxTop, rightMaxW + 10, boxH);
-    rctx.restore();
-
-    urlLines.forEach((ul, i) => {
-      const uy = RULE_START_Y + (urlRow + i) * RULE_STEP_Y - 10;
-      drawPencilText(rctx, ul, rightTextX + 6, uy, urlFontSize, { color: 'rgba(34, 58, 98, 0.95)' });
-      rctx.save();
-      rctx.font = `400 ${urlFontSize}px "Shadows Into Light", "Caveat", cursive`;
-      const lw = Math.min(rightMaxW - 12, rctx.measureText(ul).width);
-      rctx.restore();
-      drawPencilUnderline(rctx, rightTextX + 6, uy + 10, lw, 'rgba(34, 58, 98, 0.55)');
+    drawPencilText(rctx, 'Click to open links', rightTextX, RULE_START_Y + linkStartRow * RULE_STEP_Y - 10, 34, {
+      alpha: 0.62,
     });
 
-    // Small penciled "(click to open)" margin cue right under the link box
-    const cueRow = urlRow + urlLines.length;
-    if (cueRow < RULE_COUNT) {
-      drawPencilText(rctx, '(click link to open)', rightTextX + 6, RULE_START_Y + cueRow * RULE_STEP_Y - 10, 32, {
-        alpha: 0.62,
+    const inlineRow = linkStartRow + 1;
+    const prefix = project.linkKind === 'YouTube Demo' ? 'Demo Link: ' : 'GitHub: ';
+    const urlText = `${project.linkDisplay || project.url.replace(/^https?:\/\/(www\.)?/, '')} ↗`;
+    const fullLine = `${prefix}${urlText}`;
+    const linkFontSize = fullLine.length > 44 ? 33 : 37;
+
+    rctx.save();
+    rctx.font = `400 ${linkFontSize}px "Shadows Into Light", "Caveat", cursive`;
+    const prefixW = rctx.measureText(prefix).width;
+    const urlW = rctx.measureText(urlText).width;
+    rctx.restore();
+
+    const lineY = RULE_START_Y + inlineRow * RULE_STEP_Y - 10;
+    // Penciled label ("Demo Link: " or "GitHub: ") inline at left margin
+    drawPencilText(rctx, prefix, rightTextX, lineY, linkFontSize, { alpha: 0.96 });
+
+    let nextRowAfterLink = inlineRow + 1;
+    if (prefixW + urlW <= rightMaxW) {
+      // Fits cleanly inline on the exact same ruled line!
+      drawPencilText(rctx, urlText, rightTextX + prefixW, lineY, linkFontSize, {
+        color: 'rgba(34, 58, 98, 0.96)',
       });
+      drawPencilUnderline(rctx, rightTextX + prefixW, lineY + 10, urlW, 'rgba(34, 58, 98, 0.55)');
+    } else {
+      // Long repo URL: split cleanly at '/' so host stays inline with "GitHub: " and repo path continues neatly on next line!
+      const slashIdx = urlText.indexOf('/');
+      const part1 = slashIdx > 0 ? urlText.slice(0, slashIdx + 1) : urlText;
+      const part2 = slashIdx > 0 ? urlText.slice(slashIdx + 1) : '';
+      rctx.save();
+      rctx.font = `400 ${linkFontSize}px "Shadows Into Light", "Caveat", cursive`;
+      const p1W = rctx.measureText(part1).width;
+      const p2W = rctx.measureText(part2).width;
+      rctx.restore();
+
+      drawPencilText(rctx, part1, rightTextX + prefixW, lineY, linkFontSize, {
+        color: 'rgba(34, 58, 98, 0.96)',
+      });
+      drawPencilUnderline(rctx, rightTextX + prefixW, lineY + 10, p1W, 'rgba(34, 58, 98, 0.55)');
+      if (part2) {
+        const line2Y = RULE_START_Y + (inlineRow + 1) * RULE_STEP_Y - 10;
+        drawPencilText(rctx, part2, rightTextX + 16, line2Y, linkFontSize, {
+          color: 'rgba(34, 58, 98, 0.96)',
+        });
+        drawPencilUnderline(rctx, rightTextX + 16, line2Y + 10, Math.min(rightMaxW - 16, p2W), 'rgba(34, 58, 98, 0.55)');
+        nextRowAfterLink = inlineRow + 2;
+      }
     }
 
     // Any extra custom right-page notes below if Jonathan adds them later
     const rightRaw = project.journalPages?.right || '';
     if (rightRaw.trim()) {
-      let extraRow = cueRow + 2;
+      let extraRow = nextRowAfterLink + 1;
       rctx.font = '400 38px "Shadows Into Light", "Caveat", cursive';
       const extraLines = wrapParagraphs(rctx, rightRaw, rightMaxW);
       for (const el of extraLines) {

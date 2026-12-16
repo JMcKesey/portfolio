@@ -3091,13 +3091,13 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, onProgres
   tagInteractive(leftBoard, { id: 'journal-cover', label: 'ENGINEERING LOG · OPEN PROJECTS', actionType: 'station', station: 'projects' });
   tagInteractive(frontCoverPlate, { id: 'journal-cover', label: 'ENGINEERING LOG · OPEN PROJECTS', actionType: 'station', station: 'projects' });
   tagInteractive(leftPageMesh, { id: 'journal-left', label: 'ENGINEERING JOURNAL · PREV PAGE (←)', actionType: 'journal-prev' });
-  // Invisible clickable 3D hitbox right over the penciled GitHub / YouTube link box on the right page (rows 9..13)
+  // Invisible clickable 3D hitbox right over the inline GitHub / Demo Link on the right page (rows 9..12)
   const journalLinkHit = new THREE.Mesh(
-    new THREE.PlaneGeometry(pageW * 0.84, pageH * 0.26),
+    new THREE.PlaneGeometry(pageW * 0.86, pageH * 0.22),
     new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })
   );
   journalLinkHit.rotation.x = -Math.PI / 2;
-  journalLinkHit.position.set(pageW * 0.52, bookArchY(0.52) + 0.0045, pageH * 0.14);
+  journalLinkHit.position.set(pageW * 0.52, bookArchY(0.52) + 0.0045, pageH * 0.08);
   journalLinkHit.visible = false;
   bookRoot.add(journalLinkHit);
 
