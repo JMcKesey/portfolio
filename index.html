@@ -88,19 +88,21 @@
 
   <!-- On phones the ink sits on the right leaf of the open 3D journal. -->
   <article id="project-page" aria-labelledby="project-title" hidden>
-    <div class="project-writing" tabindex="0" role="region" aria-label="Project notes">
-      <h2 id="project-title" aria-live="polite"></h2>
-      <a id="project-link" target="_blank" rel="noopener noreferrer"></a>
-      <div class="project-lines">
-        <div id="project-notes"></div>
-        <p class="project-stack"><strong>Stack</strong> <span></span></p>
+    <div class="project-sheet">
+      <div class="project-writing" tabindex="0" role="region" aria-label="Project notes">
+        <h2 id="project-title" aria-live="polite"></h2>
+        <a id="project-link" target="_blank" rel="noopener noreferrer"></a>
+        <div class="project-lines">
+          <div id="project-notes" class="project-notes"></div>
+          <p class="project-stack"><strong>Stack</strong> <span></span></p>
+        </div>
       </div>
+      <nav class="page-turns" aria-label="Project journal">
+        <button id="project-prev" type="button" aria-label="Previous project">← Prev</button>
+        <span id="project-number"></span>
+        <button id="project-next" type="button" aria-label="Next project">Next →</button>
+      </nav>
     </div>
-    <nav class="page-turns" aria-label="Project journal">
-      <button id="project-prev" type="button" aria-label="Previous project">← Prev</button>
-      <span id="project-number"></span>
-      <button id="project-next" type="button" aria-label="Next project">Next →</button>
-    </nav>
   </article>
 
   <!-- Context-Aware Bottom Bar -->

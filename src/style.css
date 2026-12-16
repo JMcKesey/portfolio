@@ -2027,23 +2027,25 @@ html, body {
 /* Live handwriting on the open journal. Leave the paper and its binding to WebGL. */
 #project-page:not([hidden]) {
   position: fixed;
-  left: 50%;
-  transform: translateX(-50%);
+  left: 0;
+  top: 0;
+  transform-origin: 0 0;
   z-index: 8;
+  touch-action: pan-y pinch-zoom;
+}
+.project-sheet {
+  position: absolute;
+  inset: 0;
+  transform-origin: 0 0;
   display: flex;
   flex-direction: column;
   padding: clamp(12px, 3vh, 30px) 4.5vw 8px 6vw;
   font: 600 clamp(19px, 5.3vw, 23px)/1.27 'Caveat', cursive;
   color: #2b221f;
-  opacity: 0;
-  touch-action: pan-y pinch-zoom;
 }
-#project-page:not(.is-readable) > * { pointer-events: none; }
-#project-page.is-readable {
-  opacity: 1;
-  transition: opacity 140ms ease-out;
-}
-#project-page::before {
+#project-page:not(.is-readable) .project-sheet,
+.project-sheet[inert] { pointer-events: none; }
+.project-sheet::before {
   content: '';
   position: absolute;
   inset: 4% auto 4% 4.5%;
@@ -2079,13 +2081,13 @@ html, body {
   flex: 1 0 auto;
   background: repeating-linear-gradient(transparent 0 calc(1lh - 1px), rgba(55, 76, 104, 0.21) calc(1lh - 1px) 1lh);
 }
-#project-title {
+.project-writing h2 {
   flex-shrink: 0;
   font: 700 1.35em/1.05 'Caveat', cursive;
   text-wrap: balance;
   color: #372321;
 }
-#project-link {
+.project-writing a {
   flex-shrink: 0;
   align-self: flex-start;
   display: flex;
@@ -2095,7 +2097,7 @@ html, body {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
-#project-notes { white-space: pre-line; }
+.project-notes { white-space: pre-line; }
 .project-stack { padding-block: 1.27em 0.5em; }
 .project-stack strong { color: #78392d; margin-right: 5px; }
 .page-turns {
@@ -2108,7 +2110,7 @@ html, body {
 .page-turns button {
   color: #442820;
   font: inherit;
-  min-height: 44px;
+  min-height: 48px;
   min-width: 68px;
   border: 0;
   background: none;
@@ -2117,7 +2119,7 @@ html, body {
 }
 .page-turns button:active { color: #933d2b; }
 @media (orientation: landscape) {
-  #project-page:not([hidden]) {
+  .project-sheet {
     font-size: 20px;
     padding: 10px min(4vw, 30px) 3px min(7vw, 50px);
   }

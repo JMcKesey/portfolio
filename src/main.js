@@ -823,6 +823,7 @@ function renderProjectsPanel() {
 }
 
 function flipJournalTo(nextIndex) {
+  if (mobileJournal?.turning) return;
   const count = PORTFOLIO_DATA.projects.length;
   const wrapped = ((nextIndex % count) + count) % count;
   const dir = nextIndex >= selectedDeviceIndex ? 1 : -1;
@@ -831,7 +832,7 @@ function flipJournalTo(nextIndex) {
     const turned = cabin.turnJournalTo(wrapped);
     if (turned) audio.playPageFlip(dir);
   }
-  mobileJournal?.write(wrapped);
+  mobileJournal?.turnTo(wrapped);
 }
 
 function renderLinksPanel() {
@@ -2344,7 +2345,7 @@ function animate(now) {
     const targetExp = count === 2 ? 1.24 : count === 1 ? 1.38 : 1.54;
     renderer.toneMappingExposure += (targetExp - renderer.toneMappingExposure) * Math.min(1, dt * 1.1);
     cabin.update(dt, elapsed);
-    if (mobileJournal && activeStation === 'projects') mobileJournal.setReadable(cabin.isJournalReadable());
+    mobileJournal?.update(cabin, camera);
     cabin.updateDetails(dt, camera, pointerSmooth, activeStation);
     cabin.updateDetectiveBoard(dt, camera, pointerSmooth);
     cabin.updateAboutPostcard(dt, camera, pointerSmooth);

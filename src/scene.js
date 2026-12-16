@@ -2985,6 +2985,8 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, prepareSh
   // REAL 3D CURLING TURNING PAGE SHEET (animates dynamically 0° -> 180° across the center spine!)
   const turnSegX = 24;
   const turnSegZ = 10;
+  const turnClearance = 0.0024;
+  const turnHalfThick = 0.00035;
   const turnFrontGeo = new THREE.PlaneGeometry(pageW, pageH, turnSegX, turnSegZ);
   const turnBackGeo = new THREE.PlaneGeometry(pageW, pageH, turnSegX, turnSegZ);
   const turnFrontMat = new THREE.MeshStandardMaterial({
@@ -3030,6 +3032,45 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, prepareSh
     );
   }
 
+  // Project the writing plane with the same camera and book transform as the
+  // paper. The outer vertices of the curling sheet also define the reveal edge.
+  const journalProjection = new THREE.Matrix4();
+  const journalEye = new THREE.Vector3();
+  const edgeHeight = bookArchY(1) + turnClearance + turnHalfThick;
+  const journalFrame = {
+    origin: new THREE.Vector4(), across: new THREE.Vector4(), down: new THREE.Vector4(),
+    topEdge: new THREE.Vector3(), bottomEdge: new THREE.Vector3(),
+    open: 0, direction: 0,
+  };
+  // Intersect a ray through a curled corner with the resting sheet. Using
+  // page coordinates keeps the two layers aligned even during a camera move.
+  function projectCorner(point, index) {
+    point.fromBufferAttribute(turnFrontGeo.attributes.position, index);
+    const scale = (journalEye.y - edgeHeight) / (journalEye.y - point.y);
+    point.sub(journalEye).multiplyScalar(scale).add(journalEye);
+    point.set(point.x / pageW, point.z / pageH + 0.5, 0);
+  }
+
+  function projectJournal(camera) {
+    const frame = journalFrame;
+    frame.open = journalOpenCurr;
+    frame.direction = journalFlipAnim?.dir ?? 0;
+    bookRoot.updateWorldMatrix(true, false);
+    journalProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
+      .multiply(bookRoot.matrixWorld);
+
+    // Keep the homogeneous coordinates so the browser can apply perspective.
+    frame.origin.set(0, bookArchY(0.5), -pageH / 2, 1).applyMatrix4(journalProjection);
+    frame.across.set(pageW, 0, 0, 0).applyMatrix4(journalProjection);
+    frame.down.set(0, 0, pageH, 0).applyMatrix4(journalProjection);
+    if (journalFlipAnim) {
+      bookRoot.worldToLocal(journalEye.copy(camera.position));
+      projectCorner(frame.topEdge, turnSegX);
+      projectCorner(frame.bottomEdge, turnFrontGeo.attributes.position.count - 1);
+    }
+    return frame;
+  }
+
   function deformTurningPage(sweepRaw /* 0 = flat on right, 1 = flat on left */) {
     const sweep = Math.max(0, Math.min(1, sweepRaw));
     const fPos = turnFrontGeo.attributes.position;
@@ -3054,18 +3095,16 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, prepareSh
         const r = u * pageW;
         const x = Math.cos(theta) * r;
         // Strictly >= bookArchY(u) + 0.0024 at EVERY angle in [0, PI] so the turning sheet NEVER clips under either page!
-        const archBase = bookArchY(u) + 0.0024;
+        const archBase = bookArchY(u) + turnClearance;
         const sinT = Math.sin(theta);
         const y = archBase + sinT * (r * 0.84 + 0.015 * Math.sin(u * Math.PI));
 
         // Offset front & back along the true page normal so there is zero Z-fighting even vertical at 90°!
         const nx = -sinT;
         const ny = Math.cos(theta);
-        const halfThick = 0.00035;
-
-        fPos.setXYZ(idx, x + nx * halfThick, y + ny * halfThick, z);
+        fPos.setXYZ(idx, x + nx * turnHalfThick, y + ny * turnHalfThick, z);
         fUv.setXY(idx, u, 1 - vz);
-        bPos.setXYZ(idx, x - nx * halfThick, y - ny * halfThick, z);
+        bPos.setXYZ(idx, x - nx * turnHalfThick, y - ny * turnHalfThick, z);
         bUv.setXY(idx, 1 - u, 1 - vz);
         idx++;
       }
@@ -4625,7 +4664,9 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, prepareSh
     if (journalFlipAnim) {
       journalFlipAnim.t = Math.min(1, journalFlipAnim.t + safeDt / journalFlipAnim.dur);
       const t = journalFlipAnim.t;
-      const easeT = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+      // A gentler midpoint keeps the shorter mobile turn legible at low FPS.
+      const easeT = touchDevice ? t * t * (3 - 2 * t)
+        : t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
       const sweep = journalFlipAnim.dir > 0 ? easeT : 1 - easeT;
       deformTurningPage(sweep);
       if (t >= 1) {
@@ -4831,9 +4872,7 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, prepareSh
     setSelectedDevice,
     setJournalOpen,
     fitJournalPage,
-    // A forward turn clears the right page as soon as the sheet passes the spine.
-    isJournalReadable: () => journalOpenCurr > 0.98 &&
-      (!journalFlipAnim || (journalFlipAnim.dir > 0 && journalFlipAnim.t > 0.58)),
+    projectJournal,
     turnJournalTo,
     getJournalIndex: () => currentJournalIdx,
     toggleCigarBox: () => {

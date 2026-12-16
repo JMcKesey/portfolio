@@ -36,6 +36,10 @@ try {
         window.cabinContext = this;
         this.suspend();
       }
+      suspend() {
+        this.lastSuspend = super.suspend();
+        return this.lastSuspend;
+      }
       resume() {
         return activated ? super.resume() : new Promise(() => {});
       }
@@ -130,6 +134,9 @@ try {
   await page.waitForFunction(() => window.cabinContext.state === 'running');
   await changeVisibility(true);
   await changeVisibility(false);
+  // WebKit can still report the pre-switch 'running' state until the
+  // asynchronous suspend completes. Wait for the actual resume before M.
+  await page.evaluate(() => window.cabinContext.lastSuspend);
   await page.waitForFunction(() => window.cabinContext.state === 'running' &&
     document.getElementById('sound-label').textContent === 'Sound On');
   await page.keyboard.press('m');
@@ -185,6 +192,10 @@ try {
 
   async function checkProject(index) {
     await page.waitForSelector('#project-page.is-readable');
+    // Touches work during the last bit of camera travel. Measure layout once
+    // the sheet is flat so its opposite corners share the same baseline.
+    await page.waitForFunction(() => document.getElementById('project-page').style.transform.startsWith('translate('));
+    assert.equal(await page.locator('.project-sheet').count(), 1);
     const project = PORTFOLIO_DATA.projects[index];
     const paper = await inView('#project-page');
     const title = await inView('#project-title');
@@ -198,6 +209,33 @@ try {
       assert((await inView(selector)).height >= 44);
     }
   }
+  // Observe intermediate frames too. The final text alone cannot tell us if
+  // the journal opened blank or the old entry disappeared before it turned.
+  await page.evaluate(() => {
+    const journal = document.querySelector('#project-page');
+    const sheet = journal.querySelector('.project-sheet');
+    const motion = window.journalMotion = { opening: false, next: false, prev: false, blank: false };
+    let firstTitle;
+    const observer = new MutationObserver(() => {
+      if (journal.hidden) return;
+      const old = journal.querySelector('.project-sheet[inert]');
+      if (!old) {
+        if (motion.opening || journal.classList.contains('is-readable') || +journal.style.opacity <= 0) return;
+        // The camera may approach from the desk or pull back from a close-up.
+        const title = journal.querySelector('h2').getBoundingClientRect();
+        if (title.top < innerHeight && title.left < innerWidth && title.bottom > 0 && title.right > 0) {
+          firstTitle ??= title;
+          motion.opening = Math.hypot(title.x - firstTitle.x, title.y - firstTitle.y) > 8;
+        }
+        return;
+      }
+      if (+getComputedStyle(sheet).opacity === 0 && +getComputedStyle(old).opacity === 0) motion.blank = true;
+      if (old.style.transform && sheet.style.clipPath) motion.next = true;
+      if (sheet.style.transform && old.style.clipPath) motion.prev = true;
+      if (motion.next && motion.prev) observer.disconnect();
+    });
+    observer.observe(journal, { attributes: true, attributeFilter: ['style'], subtree: true });
+  });
   await tap('[data-station="projects"]');
   assert.equal(await page.locator('#journal-bottom-nav').count(), 0);
   for (let i = 0; i < PORTFOLIO_DATA.projects.length; i++) {
@@ -205,6 +243,14 @@ try {
     await tap('#project-next');
   }
   await checkProject(0);
+  assert.equal(await page.evaluate(() => window.journalMotion.opening), true);
+  await tap('#project-prev');
+  await checkProject(PORTFOLIO_DATA.projects.length - 1);
+  assert.deepEqual(await page.evaluate(() => window.journalMotion),
+    { opening: true, next: true, prev: true, blank: false });
+  await tap('#project-next');
+  await checkProject(0);
+  console.log('Project ink followed opening and both page turns');
   await tap('#btn-home');
 
   for (const [width, height] of [[320, 568], [568, 320], [812, 375]]) {

@@ -2,9 +2,15 @@
 // scale drops. Only the ink and touch targets are HTML. The paper is 3D.
 export function createMobileJournal(projects, turn) {
   const page = document.querySelector('#project-page');
+  const sheet = page.querySelector('.project-sheet');
   const writing = page.querySelector('.project-writing');
   const link = page.querySelector('#project-link');
   const header = document.querySelector('.hud-top');
+  let viewportWidth, viewportHeight;
+  let width, height, left, top;
+  let active = false;
+  let moving = false;
+  let previous = null;
 
   // Long entries can scroll on shorter phones. Recheck after rotation and
   // font loading as well as when the user reaches the bottom of the page.
@@ -34,15 +40,97 @@ export function createMobileJournal(projects, turn) {
 
   function fit(cabin, fov) {
     if (page.hidden) return;
-    const top = header.offsetHeight + 14;
-    const bottom = innerHeight <= 480 ? 18 : 36;
-    const width = Math.min(innerWidth * 0.91, 660);
-    const height = Math.max(1, Math.min(innerHeight - top - bottom, width * 1.86, 960));
-    const offset = (top - bottom) / 2;
+    viewportWidth = innerWidth;
+    viewportHeight = innerHeight;
+    const margin = header.offsetHeight + 14;
+    const bottom = viewportHeight <= 480 ? 18 : 36;
+    width = Math.min(viewportWidth * 0.91, 660);
+    height = Math.max(1, Math.min(viewportHeight - margin - bottom, width * 1.86, 960));
+    const offset = (margin - bottom) / 2;
+    left = (viewportWidth - width) / 2;
+    top = (viewportHeight - height) / 2 + offset;
     page.style.width = width + 'px';
     page.style.height = height + 'px';
-    page.style.top = (innerHeight - height) / 2 + offset + 'px';
     cabin.fitJournalPage(width, height, offset, fov);
+    moving = true;
+  }
+
+  // Keep the previous entry, including its scroll position, on the other
+  // sheet during a turn. Only the live entry has IDs or interactive controls.
+  function turnTo(index) {
+    const scroll = writing.scrollTop;
+    previous = sheet.cloneNode(true);
+    previous.inert = true;
+    previous.setAttribute('aria-hidden', 'true');
+    for (const node of previous.querySelectorAll('[id]')) node.removeAttribute('id');
+    page.append(previous);
+    previous.querySelector('.project-writing').scrollTop = scroll;
+    sheet.style.opacity = '0';
+    write(index);
+    moving = true;
+  }
+
+  function finishTurn() {
+    if (!previous) return;
+    previous.remove();
+    previous = null;
+    sheet.removeAttribute('style');
+  }
+
+  // Map the fixed spine and the two projected outer corners to a perspective
+  // transform. Clip the ink underneath along the same edge to avoid overlap.
+  function curl({ direction, topEdge: { x: x1, y: y1 }, bottomEdge: { x: x2, y: y2 } }) {
+    const turning = direction > 0 ? previous : sheet;
+    const under = direction > 0 ? sheet : previous;
+    under.style.opacity = '1';
+    const slope = (x2 - x1) / (y2 - y1);
+    const clip = x => Math.max(0, Math.min(1, x)) * 100;
+    under.style.clipPath = `polygon(${clip(x1 - y1 * slope)}% 0, 100% 0, 100% 100%, ${clip(x2 + (1 - y2) * slope)}% 100%)`;
+
+    // The front of the sheet is no longer visible once it passes the spine.
+    if (Math.min(x1, x2) <= 0.01) {
+      turning.style.opacity = '0';
+      return;
+    }
+    const ratio = x1 / x2;
+    const depth = 1 / (1 - y1 + ratio * (y2 - 1));
+    const skew = depth * (ratio - 1);
+    // Feather the last few pixels instead of stretching ink around the fold.
+    turning.style.opacity = String(Math.min(1, Math.min(x1, x2) * 8));
+    turning.style.transform = `matrix3d(
+      ${x1 * depth}, ${y1 * depth * height / width}, 0, ${(depth - 1) / width},
+      0, ${1 + skew}, 0, ${skew / height},
+      0, 0, 1, 0, 0, 0, 0, 1)`;
+  }
+
+  function update(cabin, camera) {
+    if (!moving) return;
+    const frame = cabin.projectJournal(camera);
+    const { open, origin, across, down } = frame;
+    if (open <= 0.5 || origin.w <= 0) {
+      page.style.opacity = '0';
+      if (!active) {
+        page.hidden = true;
+        moving = false;
+      }
+      return;
+    }
+    // Convert camera clip space to CSS pixels as the book lifts off the desk.
+    // At rest, return to unscaled, natively scrollable text and stop updating.
+    const sx = viewportWidth / (2 * origin.w);
+    const sy = viewportHeight / (2 * origin.w);
+    const x = (origin.x + origin.w) * sx;
+    const y = (origin.w - origin.y) * sy;
+    const settled = active && open === 1 && Math.abs(x - left) < 0.5 && Math.abs(y - top) < 0.5;
+    page.style.transform = settled ? `translate(${left}px, ${top}px)` : `matrix3d(
+      ${(across.x + across.w) * sx / width}, ${(across.w - across.y) * sy / width}, 0, ${across.w / origin.w / width},
+      ${(down.x + down.w) * sx / height}, ${(down.w - down.y) * sy / height}, 0, ${down.w / origin.w / height},
+      0, 0, 1, 0, ${x}, ${y}, 0, 1)`;
+    page.style.opacity = String(Math.min(1, (open - 0.5) * 3));
+    if (previous && frame.direction) curl(frame);
+    else finishTurn();
+    page.classList.toggle('is-readable', active && !previous && open > 0.99);
+    if (settled && !previous) moving = false;
   }
 
   page.querySelector('#project-prev').addEventListener('click', () => turn(-1));
@@ -66,13 +154,22 @@ export function createMobileJournal(projects, turn) {
 
   return {
     fit,
-    write,
+    update,
+    turnTo,
+    get turning() { return Boolean(previous); },
     show(open, index) {
-      page.hidden = !open;
-      if (open) write(index);
-    },
-    setReadable(visible) {
-      page.classList.toggle('is-readable', visible);
+      if (active === open) return;
+      active = open;
+      moving = true;
+      page.inert = !open;
+      finishTurn();
+      if (open) {
+        page.hidden = false;
+        page.style.opacity = '0';
+        write(index);
+      } else {
+        page.classList.remove('is-readable');
+      }
     },
   };
 }
