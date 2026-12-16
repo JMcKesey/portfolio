@@ -79,6 +79,11 @@ export const PORTFOLIO_DATA = {
       linkLabel: 'Watch Demo on YouTube',
       summary: 'An AI-native video editing experience inspired by Cursor — bringing prompt-driven editing workflows to video timelines.',
       accent: '#ff6b6b',
+      // Fill in your own notes below (\n starts a new lined row on the notebook page):
+      journalPages: {
+        left: '',
+        right: '',
+      },
     },
     {
       id: 'ai-workflows',
@@ -91,6 +96,10 @@ export const PORTFOLIO_DATA = {
       linkLabel: 'Watch Demo on YouTube',
       summary: 'Chameleon-branded automated AI pipelines built to supercharge creative production workflows.',
       accent: '#2ec4b6',
+      journalPages: {
+        left: '',
+        right: '',
+      },
     },
     {
       id: 'cpp-encryptor',
@@ -103,6 +112,10 @@ export const PORTFOLIO_DATA = {
       linkLabel: 'View Source on GitHub',
       summary: 'High-throughput concurrent file encryption utility engineered in C++ with parallel worker threads.',
       accent: '#6495ed',
+      journalPages: {
+        left: '',
+        right: '',
+      },
     },
     {
       id: 'black-scholes',
@@ -115,6 +128,10 @@ export const PORTFOLIO_DATA = {
       linkLabel: 'View Source on GitHub',
       summary: 'Interactive Python visualizer for Black-Scholes options pricing surfaces, volatility sensitivity, and Greeks.',
       accent: '#f4c95d',
+      journalPages: {
+        left: '',
+        right: '',
+      },
     },
   ],
   socials: [

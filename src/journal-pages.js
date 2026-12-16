@@ -1,92 +1,53 @@
 import * as THREE from 'three';
 
-const PROJECT_NOTES = {
-  'cursor-video': {
-    fig: 'FIG. 01 · TIMELINE ENGINE',
-    stamp: 'YOUTUBE DEMO',
-    highlights: [
-      'Prompt-driven edits applied directly to video timelines',
-      'Cursor-inspired inline command palette for cuts & pacing',
-      'Fast iterative preview loop designed for video creators',
-    ],
-    stack: ['TypeScript', 'FFmpeg', 'AI Agents', 'Timeline UI'],
-    caption: 'Prompt-to-cut timeline architecture & audio waveform sync.',
-  },
-  'ai-workflows': {
-    fig: 'FIG. 02 · CREATOR PIPELINES',
-    stamp: 'YOUTUBE DEMO',
-    highlights: [
-      'Chameleon-branded automated end-to-end content workflows',
-      'Modular stages chaining transcription, editing & formatting',
-      'Built to remove repetitive production bottlenecks at scale',
-    ],
-    stack: ['Python', 'LLMs', 'Automation', 'Media Pipelines'],
-    caption: 'Directed multi-stage creator automation graph.',
-  },
-  'cpp-encryptor': {
-    fig: 'FIG. 03 · CONCURRENT CIPHER',
-    stamp: 'GITHUB SOURCE',
-    highlights: [
-      'Parallel worker thread pool encrypting file chunks concurrently',
-      'Lock-free work queue minimizing synchronization overhead',
-      'High-throughput native C++ systems engineering & I/O',
-    ],
-    stack: ['C++17', 'Multithreading', 'Systems', 'Cryptography'],
-    caption: 'Worker thread pool fanning file blocks across CPU cores.',
-  },
-  'black-scholes': {
-    fig: 'FIG. 04 · QUANT SURFACE',
-    stamp: 'GITHUB SOURCE',
-    highlights: [
-      'Interactive 3D options pricing surfaces across strike & expiry',
-      'Live implied volatility & Greeks sensitivity (Δ, Γ, Θ, ν)',
-      'Clean analytical visual explorer built in Python',
-    ],
-    stack: ['Python', 'NumPy', 'Quant Finance', 'Visualization'],
-    caption: 'Call/Put pricing manifold & Greeks sensitivity contours.',
-  },
-};
+const RULE_START_Y = 160;
+const RULE_STEP_Y = 44;
+const RULE_COUNT = 19;
 
-function drawArchivalPaperBase(ctx, w, h, side /* 'left' | 'right' */) {
-  // Warm aged cream engineering paper base
+/**
+ * Draws authentic warm cream college-ruled lined notebook paper (no images, no grid clutter)
+ * with delicate slate-blue horizontal rules, a soft crimson vertical margin rule,
+ * subtle paper fiber grain, and a realistic bound center-gutter crease shadow.
+ */
+function drawLinedNotebookPaper(ctx, w, h, side /* 'left' | 'right' */) {
+  // Warm cream archival notebook paper base
   const bg = ctx.createLinearGradient(0, 0, w, h);
-  bg.addColorStop(0, '#efe5d1');
-  bg.addColorStop(0.55, '#e8dcc3');
-  bg.addColorStop(1, '#dfd0b3');
+  bg.addColorStop(0, '#f2e8d4');
+  bg.addColorStop(0.55, '#ebdec4');
+  bg.addColorStop(1, '#e1d1b3');
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, w, h);
 
   // Subtle organic paper fiber grain speckles
-  ctx.fillStyle = 'rgba(110, 86, 56, 0.035)';
-  for (let i = 0; i < 650; i++) {
+  ctx.fillStyle = 'rgba(110, 86, 56, 0.038)';
+  for (let i = 0; i < 720; i++) {
     const px = ((i * 197.3) % 1) * w;
     const py = ((i * 353.7) % 1) * h;
     const r = 0.8 + (i % 3) * 0.7;
     ctx.fillRect(px, py, r, r);
   }
 
-  // Classic 5mm sepia/slate engineering graph-paper grid inside margins
-  const padX = 64;
-  const padTop = 84;
-  const padBot = 76;
-  const gridStep = 28;
-  ctx.strokeStyle = 'rgba(84, 72, 56, 0.11)';
-  ctx.lineWidth = 1;
+  // Classic horizontal college-ruled lines across the full page width
+  const lineLeft = side === 'left' ? 42 : 34;
+  const lineRight = side === 'left' ? w - 34 : w - 42;
+  ctx.strokeStyle = 'rgba(88, 118, 152, 0.30)';
+  ctx.lineWidth = 1.35;
   ctx.beginPath();
-  for (let x = padX; x <= w - padX; x += gridStep) {
-    ctx.moveTo(x, padTop);
-    ctx.lineTo(x, h - padBot);
-  }
-  for (let y = padTop; y <= h - padBot; y += gridStep) {
-    ctx.moveTo(padX, y);
-    ctx.lineTo(w - padX, y);
+  for (let r = 0; r < RULE_COUNT; r++) {
+    const ry = RULE_START_Y + r * RULE_STEP_Y;
+    ctx.moveTo(lineLeft, ry);
+    ctx.lineTo(lineRight, ry);
   }
   ctx.stroke();
 
-  // Outer fine rule border
-  ctx.strokeStyle = 'rgba(72, 58, 42, 0.28)';
+  // Faint crimson vertical left margin rule
+  const marginX = side === 'left' ? 116 : 124;
+  ctx.strokeStyle = 'rgba(176, 82, 78, 0.28)';
   ctx.lineWidth = 1.6;
-  ctx.strokeRect(padX, padTop, w - padX * 2, h - padTop - padBot);
+  ctx.beginPath();
+  ctx.moveTo(marginX, 34);
+  ctx.lineTo(marginX, h - 34);
+  ctx.stroke();
 
   // Realistic soft spine-gutter crease shadow along the bound inner edge
   const gutterW = 92;
@@ -111,419 +72,164 @@ function drawArchivalPaperBase(ctx, w, h, side /* 'left' | 'right' */) {
   // Soft outer deckled-edge warmth
   const edgeGrad = ctx.createRadialGradient(w * 0.5, h * 0.5, w * 0.34, w * 0.5, h * 0.5, w * 0.78);
   edgeGrad.addColorStop(0, 'rgba(0,0,0,0)');
-  edgeGrad.addColorStop(1, 'rgba(92, 64, 34, 0.14)');
+  edgeGrad.addColorStop(1, 'rgba(92, 64, 34, 0.13)');
   ctx.fillStyle = edgeGrad;
   ctx.fillRect(0, 0, w, h);
 }
 
-function drawTapedPrintSchematic(ctx, project, x, y, w, h) {
+/**
+ * Draws text in a realistic #2 HB graphite pencil style with soft lead grain & slight stroke texture.
+ */
+function drawPencilText(ctx, text, x, y, size = 34, { align = 'left', alpha = 0.86 } = {}) {
   ctx.save();
-  ctx.translate(x + w / 2, y + h / 2);
-  ctx.rotate(-0.018);
-
-  // Subtle paper drop shadow under the taped dark photographic print
-  ctx.fillStyle = 'rgba(28, 18, 10, 0.24)';
-  ctx.fillRect(-w / 2 + 6, -h / 2 + 10, w, h);
-
-  // Matte photo print border
-  ctx.fillStyle = '#f6f0e4';
-  ctx.fillRect(-w / 2, -h / 2, w, h);
-
-  // Deep charcoal darkroom schematic canvas inside the print
-  const inset = 16;
-  const iw = w - inset * 2;
-  const ih = h - inset * 2;
-  const ox = -iw / 2;
-  const oy = -ih / 2;
-
-  const pbg = ctx.createLinearGradient(ox, oy, ox, oy + ih);
-  pbg.addColorStop(0, '#14191e');
-  pbg.addColorStop(1, '#0d1014');
-  ctx.fillStyle = pbg;
-  ctx.fillRect(ox, oy, iw, ih);
-
-  // Subtle dark blueprint grid inside the print
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.05)';
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  for (let gx = ox + 28; gx < ox + iw; gx += 28) {
-    ctx.moveTo(gx, oy);
-    ctx.lineTo(gx, oy + ih);
-  }
-  for (let gy = oy + 28; gy < oy + ih; gy += 28) {
-    ctx.moveTo(ox, gy);
-    ctx.lineTo(ox + iw, gy);
-  }
-  ctx.stroke();
-
-  const accent = project.accent || '#f2a65a';
-
-  if (project.id === 'cursor-video') {
-    // AI-native video timeline + waveform + prompt command bar
-    ctx.fillStyle = 'rgba(255, 107, 107, 0.14)';
-    ctx.fillRect(ox + 26, oy + 28, iw - 52, 46);
-    ctx.strokeStyle = accent;
-    ctx.lineWidth = 1.6;
-    ctx.strokeRect(ox + 26, oy + 28, iw - 52, 46);
-    ctx.fillStyle = '#f8ece0';
-    ctx.font = '600 18px ui-monospace, Menlo, monospace';
-    ctx.fillText('> trim dead air & match warm 35mm grade', ox + 42, oy + 57);
-
-    // Multi-track timeline clips
-    const tracks = [
-      { y: 112, h: 48, clips: [[26, 175, '#e85d5d'], [212, 220, '#d97b43'], [444, 140, '#e85d5d']] },
-      { y: 176, h: 42, clips: [[64, 240, '#3a8fb7'], [316, 268, '#2ec4b6']] },
-      { y: 234, h: 52, clips: [[26, 558, '#273540']] },
-    ];
-    for (const tr of tracks) {
-      for (const [cx, cw, col] of tr.clips) {
-        ctx.fillStyle = col;
-        ctx.globalAlpha = 0.85;
-        ctx.fillRect(ox + cx, oy + tr.y, Math.min(cw, iw - cx - 26), tr.h);
-        ctx.globalAlpha = 1;
-        ctx.strokeStyle = 'rgba(255,255,255,0.22)';
-        ctx.strokeRect(ox + cx, oy + tr.y, Math.min(cw, iw - cx - 26), tr.h);
-      }
-    }
-    // Audio waveform on bottom track
-    ctx.strokeStyle = '#ffd166';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    for (let sx = 34; sx < iw - 34; sx += 5) {
-      const amp = 4 + Math.abs(Math.sin(sx * 0.14) * Math.cos(sx * 0.043)) * 20;
-      ctx.moveTo(ox + sx, oy + 260 - amp);
-      ctx.lineTo(ox + sx, oy + 260 + amp);
-    }
-    ctx.stroke();
-
-    // Glowing razor playhead
-    const px = ox + iw * 0.44;
-    ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = 2.4;
-    ctx.beginPath();
-    ctx.moveTo(px, oy + 94);
-    ctx.lineTo(px, oy + ih - 24);
-    ctx.stroke();
-    ctx.fillStyle = accent;
-    ctx.beginPath();
-    ctx.moveTo(px - 10, oy + 92);
-    ctx.lineTo(px + 10, oy + 92);
-    ctx.lineTo(px, oy + 108);
-    ctx.closePath();
-    ctx.fill();
-  } else if (project.id === 'ai-workflows') {
-    // Connected Chameleon AI creator automation node graph
-    const nodes = [
-      { x: 96, y: 112, title: 'RAW FOOTAGE', sub: 'Ingest' },
-      { x: 310, y: 84, title: 'WHISPER ASR', sub: 'Transcript' },
-      { x: 310, y: 214, title: 'SCENE DETECT', sub: 'Vision' },
-      { x: 515, y: 150, title: 'CREATOR CUT', sub: 'Export 4K' },
-    ];
-    const edges = [[0, 1], [0, 2], [1, 3], [2, 3]];
-    ctx.strokeStyle = accent;
-    ctx.lineWidth = 2.6;
-    for (const [a, b] of edges) {
-      const na = nodes[a], nb = nodes[b];
-      ctx.beginPath();
-      ctx.moveTo(ox + na.x + 68, oy + na.y);
-      ctx.bezierCurveTo(
-        ox + (na.x + nb.x) / 2, oy + na.y,
-        ox + (na.x + nb.x) / 2, oy + nb.y,
-        ox + nb.x - 68, oy + nb.y
-      );
-      ctx.stroke();
-    }
-    for (const n of nodes) {
-      ctx.fillStyle = '#1b262c';
-      ctx.fillRect(ox + n.x - 68, oy + n.y - 32, 136, 64);
-      ctx.strokeStyle = accent;
-      ctx.lineWidth = 1.8;
-      ctx.strokeRect(ox + n.x - 68, oy + n.y - 32, 136, 64);
-      ctx.fillStyle = '#f2f7f6';
-      ctx.font = '700 13px ui-monospace, Menlo, monospace';
-      ctx.textAlign = 'center';
-      ctx.fillText(n.title, ox + n.x, oy + n.y - 4);
-      ctx.fillStyle = accent;
-      ctx.font = '500 12px ui-monospace, Menlo, monospace';
-      ctx.fillText(n.sub, ox + n.x, oy + n.y + 16);
-    }
-    ctx.textAlign = 'left';
-    ctx.fillStyle = 'rgba(46, 196, 182, 0.72)';
-    ctx.font = '600 14px ui-monospace, Menlo, monospace';
-    ctx.fillText('CHAMELEON ENGINE · AUTOMATED PIPELINE', ox + 28, oy + ih - 24);
-  } else if (project.id === 'cpp-encryptor') {
-    // Parallel worker thread pool cipher schematic
-    ctx.fillStyle = '#9bb8f5';
-    ctx.font = '700 15px ui-monospace, Menlo, monospace';
-    ctx.fillText('C++ WORKER THREAD POOL · CHUNKED CIPHER', ox + 26, oy + 40);
-
-    for (let t = 0; t < 6; t++) {
-      const ty = oy + 68 + t * 38;
-      ctx.fillStyle = 'rgba(100, 149, 237, 0.16)';
-      ctx.fillRect(ox + 26, ty, 96, 26);
-      ctx.strokeStyle = accent;
-      ctx.lineWidth = 1.3;
-      ctx.strokeRect(ox + 26, ty, 96, 26);
-      ctx.fillStyle = '#dce8ff';
-      ctx.font = '600 13px ui-monospace, Menlo, monospace';
-      ctx.fillText(`THREAD 0${t}`, ox + 36, ty + 18);
-
-      // Animated-style progress bar segments
-      const segW = 240 + ((t * 53) % 140);
-      ctx.fillStyle = 'rgba(100, 149, 237, 0.65)';
-      ctx.fillRect(ox + 144, ty + 4, segW, 18);
-      ctx.fillStyle = '#f2a65a';
-      ctx.fillRect(ox + 144 + segW + 6, ty + 4, 22, 18);
-    }
-    ctx.fillStyle = '#74e8b4';
-    ctx.font = '700 15px ui-monospace, Menlo, monospace';
-    ctx.fillText('LOCK-FREE QUEUE · ZERO-COPY FILE I/O', ox + 26, oy + ih - 22);
-  } else {
-    // Black-Scholes 3D Implied Volatility & Call Price Wireframe Manifold
-    ctx.fillStyle = '#f4c95d';
-    ctx.font = '700 16px Georgia, serif';
-    ctx.fillText('C(S,t) = S·N(d₁) − K·e⁻ʳᵀ·N(d₂)', ox + 28, oy + 42);
-
-    const rows = 10;
-    const cols = 14;
-    const projPt = (u, v) => {
-      const zVal = Math.exp(-Math.pow((u - 0.52) * 2.3, 2)) * (0.28 + 0.72 * v) + u * 0.35;
-      const px = ox + iw * 0.16 + u * iw * 0.56 + v * iw * 0.2;
-      const py = oy + ih * 0.78 - v * ih * 0.24 - zVal * ih * 0.44;
-      return [px, py];
-    };
-    ctx.strokeStyle = 'rgba(244, 201, 93, 0.72)';
-    ctx.lineWidth = 1.4;
-    for (let r = 0; r <= rows; r++) {
-      ctx.beginPath();
-      for (let c = 0; c <= cols; c++) {
-        const [px, py] = projPt(c / cols, r / rows);
-        if (c === 0) ctx.moveTo(px, py);
-        else ctx.lineTo(px, py);
-      }
-      ctx.stroke();
-    }
-    ctx.strokeStyle = 'rgba(242, 166, 90, 0.35)';
-    for (let c = 0; c <= cols; c++) {
-      ctx.beginPath();
-      for (let r = 0; r <= rows; r++) {
-        const [px, py] = projPt(c / cols, r / rows);
-        if (r === 0) ctx.moveTo(px, py);
-        else ctx.lineTo(px, py);
-      }
-      ctx.stroke();
-    }
-    ctx.fillStyle = '#e8dcc3';
-    ctx.font = '600 14px ui-monospace, Menlo, monospace';
-    ctx.fillText('Δ 0.624   Γ 0.041   Θ −0.118   ν 0.285', ox + 28, oy + ih - 22);
-  }
-
-  // Translucent archival masking tape strips holding the top-left & bottom-right corners!
-  const drawTape = (tx, ty, rot) => {
-    ctx.save();
-    ctx.translate(tx, ty);
-    ctx.rotate(rot);
-    ctx.fillStyle = 'rgba(232, 214, 174, 0.72)';
-    ctx.fillRect(-52, -16, 104, 32);
-    ctx.strokeStyle = 'rgba(140, 114, 76, 0.28)';
-    ctx.lineWidth = 1;
-    ctx.strokeRect(-52, -16, 104, 32);
-    ctx.restore();
-  };
-  drawTape(-w / 2 + 24, -h / 2 + 12, -0.58);
-  drawTape(w / 2 - 22, h / 2 - 12, -0.52);
-
+  ctx.textAlign = align;
+  ctx.font = `400 ${size}px "Shadows Into Light", "Caveat", "Bradley Hand", cursive`;
+  // Main graphite lead stroke
+  ctx.fillStyle = `rgba(58, 54, 49, ${alpha})`;
+  ctx.fillText(text, x, y);
+  // Subtle dry-graphite tooth offset for authentic pencil feel
+  ctx.fillStyle = `rgba(88, 82, 74, ${alpha * 0.28})`;
+  ctx.fillText(text, x + 0.8, y + 0.5);
   ctx.restore();
 }
 
-function wrapLines(ctx, text, maxWidth) {
-  const words = text.split(' ');
-  const lines = [];
-  let cur = '';
-  for (const word of words) {
-    const test = cur ? `${cur} ${word}` : word;
-    if (ctx.measureText(test).width > maxWidth && cur) {
-      lines.push(cur);
-      cur = word;
-    } else {
-      cur = test;
+/**
+ * Wraps user-authored multi-line notes (preserving explicit blank lines & paragraphs) onto the ruled lines.
+ */
+function wrapParagraphs(ctx, rawText, maxWidth) {
+  if (!rawText || !rawText.trim()) return [];
+  const paragraphs = String(rawText).split('\n');
+  const out = [];
+  for (const para of paragraphs) {
+    const trimmed = para.trim();
+    if (!trimmed) {
+      out.push('');
+      continue;
     }
+    const words = trimmed.split(/\s+/);
+    let cur = '';
+    for (const word of words) {
+      const test = cur ? `${cur} ${word}` : word;
+      if (ctx.measureText(test).width > maxWidth && cur) {
+        out.push(cur);
+        cur = word;
+      } else {
+        cur = test;
+      }
+    }
+    if (cur) out.push(cur);
   }
-  if (cur) lines.push(cur);
-  return lines;
+  return out;
 }
 
+/**
+ * Renders a clean 2-page lined notebook spread for a project — zero diagrams, zero AI-generated text.
+ * Writes the project's title in graphite pencil at the top of the left page and renders whatever
+ * personal notes Jonathan adds in `project.journalPages.left` / `project.journalPages.right`
+ * directly onto the college-ruled lines in pencil handwriting!
+ */
 export function createJournalSpreadTextures(project, idx, total, maxAnisotropy = 8) {
   const w = 840;
   const h = 1080;
-  const meta = PROJECT_NOTES[project.id] || {
-    fig: `FIG. 0${idx + 1}`,
-    stamp: 'PROJECT LINK',
-    highlights: [project.summary],
-    stack: [project.tag],
-    caption: project.displayTitle,
-  };
 
-  // ---- LEFT PAGE: VISUAL SCHEMATIC & TAPED PRINT ----
   const leftCv = document.createElement('canvas');
   leftCv.width = w;
   leftCv.height = h;
   const lctx = leftCv.getContext('2d');
-  drawArchivalPaperBase(lctx, w, h, 'left');
 
-  // Running header
-  lctx.fillStyle = '#5a4736';
-  lctx.font = '700 19px ui-monospace, Menlo, monospace';
-  lctx.fillText('JONATHAN MCKESEY · FIELD LOG', 66, 62);
-  lctx.textAlign = 'right';
-  lctx.fillStyle = '#8b6a47';
-  lctx.fillText(meta.fig, w - 66, 62);
-  lctx.textAlign = 'left';
-
-  // Taped-in matte blueprint schematic print
-  drawTapedPrintSchematic(lctx, project, 82, 134, w - 164, 410);
-
-  // Caption & hand-inked schematic divider
-  lctx.fillStyle = '#4a3a2b';
-  lctx.font = 'italic 23px Georgia, serif';
-  const capLines = wrapLines(lctx, meta.caption, w - 168);
-  capLines.forEach((line, i) => lctx.fillText(line, 86, 608 + i * 32));
-
-  // Tech stack inked stamps on lower-left page
-  lctx.fillStyle = '#7b5e42';
-  lctx.font = '700 18px ui-monospace, Menlo, monospace';
-  lctx.fillText('STACK & TOOLING', 86, 720);
-
-  let sx = 86;
-  let sy = 750;
-  lctx.font = '600 20px ui-monospace, Menlo, monospace';
-  for (const tag of meta.stack) {
-    const tw = lctx.measureText(tag).width + 32;
-    if (sx + tw > w - 86) {
-      sx = 86;
-      sy += 52;
-    }
-    lctx.fillStyle = 'rgba(72, 52, 34, 0.08)';
-    lctx.fillRect(sx, sy, tw, 38);
-    lctx.strokeStyle = 'rgba(72, 52, 34, 0.42)';
-    lctx.lineWidth = 1.6;
-    lctx.strokeRect(sx, sy, tw, 38);
-    lctx.fillStyle = '#2d2118';
-    lctx.fillText(tag, sx + 16, sy + 26);
-    sx += tw + 14;
-  }
-
-  // Subtle corner page navigation cue on bottom-left
-  lctx.fillStyle = '#7b5e42';
-  lctx.font = '700 19px ui-monospace, Menlo, monospace';
-  lctx.fillText(`← PREV PAGE`, 66, h - 34);
-  lctx.textAlign = 'right';
-  lctx.fillStyle = 'rgba(90, 71, 54, 0.65)';
-  lctx.fillText(`P. ${idx * 2 + 1}`, w - 66, h - 34);
-
-  // ---- RIGHT PAGE: EDITORIAL SPEC SHEET & NOTES ----
   const rightCv = document.createElement('canvas');
   rightCv.width = w;
   rightCv.height = h;
   const rctx = rightCv.getContext('2d');
-  drawArchivalPaperBase(rctx, w, h, 'right');
 
-  // Top index header
-  rctx.fillStyle = '#8b6a47';
-  rctx.font = '700 19px ui-monospace, Menlo, monospace';
-  rctx.fillText(`PROJECT 0${idx + 1} / 0${total}`, 66, 62);
-  rctx.textAlign = 'right';
-  rctx.fillStyle = '#5a4736';
-  rctx.fillText(project.tag.toUpperCase(), w - 66, 62);
-  rctx.textAlign = 'left';
+  const leftTex = new THREE.CanvasTexture(leftCv);
+  leftTex.colorSpace = THREE.SRGBColorSpace;
+  leftTex.anisotropy = maxAnisotropy;
 
-  // Bold inked serif title
-  rctx.fillStyle = '#1e1610';
-  rctx.font = '700 50px Georgia, serif';
-  const titleLines = wrapLines(rctx, project.displayTitle, w - 168);
-  let cursorY = 176;
-  for (const line of titleLines) {
-    rctx.fillText(line, 86, cursorY);
-    cursorY += 58;
-  }
+  const rightTex = new THREE.CanvasTexture(rightCv);
+  rightTex.colorSpace = THREE.SRGBColorSpace;
+  rightTex.anisotropy = maxAnisotropy;
 
-  // Hand-drawn fountain-pen double rule under title
-  rctx.strokeStyle = project.accent || '#8c4b27';
-  rctx.lineWidth = 4;
-  rctx.beginPath();
-  rctx.moveTo(86, cursorY - 12);
-  rctx.lineTo(w - 110, cursorY - 12);
-  rctx.stroke();
+  function render() {
+    // ---- LEFT LINED PAGE ----
+    drawLinedNotebookPaper(lctx, w, h, 'left');
 
-  // Overview paragraph
-  cursorY += 34;
-  rctx.fillStyle = '#33261c';
-  rctx.font = '400 27px Georgia, serif';
-  const descLines = wrapLines(rctx, project.summary, w - 172);
-  for (const line of descLines) {
-    rctx.fillText(line, 86, cursorY);
-    cursorY += 40;
-  }
+    const leftTextX = 136;
+    const leftMaxW = w - leftTextX - 96;
 
-  // Engineering notes bullets
-  cursorY += 30;
-  rctx.fillStyle = '#7b5e42';
-  rctx.font = '700 19px ui-monospace, Menlo, monospace';
-  rctx.fillText('ENGINEERING NOTES', 86, cursorY);
-  cursorY += 38;
+    // Penciled project title resting cleanly on Line 1 with a light hand-sketched graphite underline
+    const titleY = RULE_START_Y - 8;
+    drawPencilText(lctx, project.displayTitle, leftTextX, titleY, 46, { alpha: 0.9 });
 
-  rctx.fillStyle = '#291e16';
-  rctx.font = '400 24px Georgia, serif';
-  for (const item of meta.highlights) {
-    rctx.fillStyle = project.accent || '#9c4d24';
-    rctx.fillText('◆', 86, cursorY);
-    rctx.fillStyle = '#291e16';
-    const bLines = wrapLines(rctx, item, w - 208);
-    for (const bl of bLines) {
-      rctx.fillText(bl, 120, cursorY);
-      cursorY += 35;
+    // Light hand-drawn pencil underline beneath the title
+    lctx.save();
+    lctx.font = '400 46px "Shadows Into Light", "Caveat", cursive';
+    const titleW = Math.min(leftMaxW, lctx.measureText(project.displayTitle).width + 14);
+    lctx.strokeStyle = 'rgba(62, 58, 52, 0.52)';
+    lctx.lineWidth = 2.2;
+    lctx.lineCap = 'round';
+    lctx.beginPath();
+    lctx.moveTo(leftTextX - 2, RULE_START_Y + 4);
+    lctx.quadraticCurveTo(leftTextX + titleW * 0.5, RULE_START_Y + 7, leftTextX + titleW, RULE_START_Y + 3);
+    lctx.stroke();
+    lctx.restore();
+
+    // Render Jonathan's own left-page penciled notes (if filled in portfolio-data.js) starting on Line 3
+    const leftRaw = project.journalPages?.left || '';
+    if (leftRaw.trim()) {
+      lctx.font = '400 34px "Shadows Into Light", "Caveat", cursive';
+      const lines = wrapParagraphs(lctx, leftRaw, leftMaxW);
+      lines.forEach((line, i) => {
+        const row = 2 + i;
+        if (row >= RULE_COUNT) return;
+        if (line) drawPencilText(lctx, line, leftTextX, RULE_START_Y + row * RULE_STEP_Y - 8, 34);
+      });
     }
-    cursorY += 14;
+
+    // Subtle penciled page number & prev-page cue at bottom
+    drawPencilText(lctx, '← prev', 52, h - 36, 26, { alpha: 0.55 });
+    drawPencilText(lctx, `${idx * 2 + 1}`, w - 82, h - 36, 26, { align: 'right', alpha: 0.5 });
+
+    // ---- RIGHT LINED PAGE ----
+    drawLinedNotebookPaper(rctx, w, h, 'right');
+
+    const rightTextX = 144;
+    const rightMaxW = w - rightTextX - 72;
+
+    // Subtle penciled spread index at top-right margin
+    drawPencilText(rctx, `0${idx + 1} / 0${total}`, w - 68, 108, 28, { align: 'right', alpha: 0.52 });
+
+    // Render Jonathan's own right-page penciled notes (if filled in portfolio-data.js) starting on Line 1
+    const rightRaw = project.journalPages?.right || '';
+    if (rightRaw.trim()) {
+      rctx.font = '400 34px "Shadows Into Light", "Caveat", cursive';
+      const lines = wrapParagraphs(rctx, rightRaw, rightMaxW);
+      lines.forEach((line, i) => {
+        if (i >= RULE_COUNT) return;
+        if (line) drawPencilText(rctx, line, rightTextX, RULE_START_Y + i * RULE_STEP_Y - 8, 34);
+      });
+    }
+
+    // Subtle penciled page number & next-page cue at bottom
+    drawPencilText(rctx, `${idx * 2 + 2}`, 96, h - 36, 26, { alpha: 0.5 });
+    drawPencilText(rctx, 'next →', w - 54, h - 36, 26, { align: 'right', alpha: 0.55 });
+
+    leftTex.needsUpdate = true;
+    rightTex.needsUpdate = true;
   }
 
-  // Rubber-ink reference stamp near bottom
-  const stampY = h - 186;
-  rctx.save();
-  rctx.translate(226, stampY);
-  rctx.rotate(-0.045);
-  rctx.strokeStyle = '#8e2d24';
-  rctx.lineWidth = 3.2;
-  rctx.strokeRect(-138, -32, 276, 64);
-  rctx.strokeStyle = 'rgba(142, 45, 36, 0.45)';
-  rctx.lineWidth = 1.2;
-  rctx.strokeRect(-132, -26, 264, 52);
-  rctx.fillStyle = '#8e2d24';
-  rctx.font = '700 22px ui-monospace, Menlo, monospace';
-  rctx.textAlign = 'center';
-  rctx.fillText(`${meta.stamp} ↗`, 0, 8);
-  rctx.restore();
+  render();
+  if (typeof document !== 'undefined' && document.fonts) {
+    Promise.all([
+      document.fonts.load('400 46px "Shadows Into Light"'),
+      document.fonts.load('400 34px "Shadows Into Light"'),
+      document.fonts.ready,
+    ])
+      .then(() => render())
+      .catch(() => {});
+  }
 
-  // Bottom-right page turn cue
-  rctx.textAlign = 'left';
-  rctx.fillStyle = 'rgba(90, 71, 54, 0.65)';
-  rctx.font = '700 19px ui-monospace, Menlo, monospace';
-  rctx.fillText(`P. ${idx * 2 + 2}`, 66, h - 34);
-  rctx.textAlign = 'right';
-  rctx.fillStyle = '#7b5e42';
-  rctx.fillText('NEXT PAGE →', w - 66, h - 34);
-
-  const makeTex = (cv) => {
-    const tex = new THREE.CanvasTexture(cv);
-    tex.colorSpace = THREE.SRGBColorSpace;
-    tex.anisotropy = maxAnisotropy;
-    tex.needsUpdate = true;
-    return tex;
-  };
-
-  return {
-    leftTex: makeTex(leftCv),
-    rightTex: makeTex(rightCv),
-  };
+  return { leftTex, rightTex };
 }
 
 /**
