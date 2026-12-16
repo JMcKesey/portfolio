@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Jonathan McKesey — Software &amp; Computer Science</title>
+  <meta name="description" content="Interactive photorealistic 3D fireside cabin portfolio of Jonathan McKesey — Software Engineer at Lyft, SWE Intern at Notion, and CS student at Ontario Tech University." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Caveat:wght@600;700&family=Cormorant+Garamond:wght@600;700&family=Great+Vibes&display=swap" />
+  <link rel="stylesheet" href="/src/style.css" />
+</head>
+<body>
+  <canvas id="scene-canvas" aria-label="Interactive Photorealistic 3D Fireside Cabin Portfolio"></canvas>
+  <div id="css3d-layer" class="css3d-layer" aria-hidden="false"></div>
+  <div id="vignette-overlay" aria-hidden="true"></div>
+
+  <!-- Progressive Asset Loader Veil (Felix-inspired smooth entrance) -->
+  <div id="loader-veil" class="loader-veil" role="status" aria-live="polite">
+    <div class="loader-inner">
+      <div class="loader-eyebrow">JONATHAN MCKESEY · ALPINE STUDY</div>
+      <div class="loader-bar-track">
+        <div id="loader-bar-fill" class="loader-bar-fill"></div>
+      </div>
+      <div id="loader-status" class="loader-status">Loading cabin assets · 0%</div>
+    </div>
+  </div>
+
+  <!-- Minimal Persistent Top HUD -->
+  <header class="hud-top">
+    <div class="hud-left">
+      <button id="btn-home" class="brand-mark" type="button" title="Return to cabin overview (Esc)">
+        <span class="brand-dot" aria-hidden="true"></span>
+        <span class="brand-name">jonathan mckesey</span>
+      </button>
+    </div>
+
+    <nav class="hud-nav" aria-label="Cabin stations">
+      <button class="nav-pill" data-station="about" type="button">
+        <span class="nav-key">1</span><span>About</span>
+      </button>
+      <button class="nav-pill" data-station="work" type="button">
+        <span class="nav-key">2</span><span>Work</span>
+      </button>
+      <button class="nav-pill" data-station="projects" type="button">
+        <span class="nav-key">3</span><span>Projects</span>
+      </button>
+      <button class="nav-pill" data-station="links" type="button">
+        <span class="nav-key">4</span><span>Contact</span>
+      </button>
+    </nav>
+
+    <div class="hud-actions">
+      <button id="btn-lantern" class="action-pill is-active" type="button" title="Toggle warm cabin lamps (L)">
+        <span class="status-led" aria-hidden="true"></span>
+        <span id="lantern-label">Lamps · On</span>
+      </button>
+      <button id="btn-sound" class="action-pill" type="button" title="Toggle 4-layer ambient audio &amp; music (M)">
+        <span class="status-led" aria-hidden="true"></span>
+        <span id="sound-label">Sound · Off</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Hover Micro-Tooltip -->
+  <div id="hover-tooltip" class="hover-tooltip" role="status" aria-live="polite"></div>
+
+  <!-- Subtle Environmental Feedback Toast -->
+  <div id="cabin-toast" class="cabin-toast" role="status" aria-live="polite"></div>
+
+  <!-- Refined Editorial Glass Inspector Drawer -->
+  <aside id="inspector-panel" class="inspector-panel" aria-hidden="true">
+    <div class="inspector-card">
+      <div class="inspector-header">
+        <div>
+          <div id="panel-kicker" class="panel-kicker"></div>
+          <h2 id="panel-title" class="panel-title"></h2>
+        </div>
+        <button id="btn-close-panel" class="panel-close" type="button" aria-label="Close panel">✕</button>
+      </div>
+      <div id="panel-body" class="panel-body"></div>
+    </div>
+  </aside>
+
+  <!-- Context-Aware Bottom Bar -->
+  <footer class="hud-bottom">
+    <div id="overview-hint" class="overview-hint">
+      <span>Click props, the CRT TV, cassette deck, or forest window</span>
+      <span class="hint-sep">·</span>
+      <span><kbd>1</kbd>–<kbd>4</kbd> Stations</span>
+      <span class="hint-sep">·</span>
+      <span><kbd>O</kbd> Look Outside</span>
+      <span class="hint-sep">·</span>
+      <span><kbd>F</kbd> Fire</span>
+      <span class="hint-sep">·</span>
+      <span><kbd>M</kbd> Sound</span>
+    </div>
+
+    <button id="btn-back" class="back-pill" type="button" hidden>
+      <span>← Back to Cabin</span>
+      <kbd>ESC</kbd>
+    </button>
+  </footer>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>

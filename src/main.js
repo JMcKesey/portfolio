@@ -1,0 +1,1556 @@
+import * as THREE from 'three';
+import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import { CSS3DRenderer } from 'three/examples/jsm/renderers/CSS3DRenderer.js';
+import { PORTFOLIO_DATA } from './portfolio-data.js';
+import { buildCabinScene } from './scene.js';
+import { CabinAudio } from './audio.js';
+import { CabinCrtTv } from './crt-tv.js';
+import { SoundCloudCassettePlayer } from './soundcloud-player.js';
+
+// =========================================================================
+// DOM REFERENCES
+// =========================================================================
+const canvas = document.getElementById('scene-canvas');
+const css3dLayer = document.getElementById('css3d-layer');
+const loaderVeil = document.getElementById('loader-veil');
+const loaderBarFill = document.getElementById('loader-bar-fill');
+const loaderStatus = document.getElementById('loader-status');
+const btnHome = document.getElementById('btn-home');
+const navPills = Array.from(document.querySelectorAll('.nav-pill'));
+const btnLantern = document.getElementById('btn-lantern');
+const lanternLabel = document.getElementById('lantern-label');
+const btnSound = document.getElementById('btn-sound');
+const soundLabel = document.getElementById('sound-label');
+const tooltipEl = document.getElementById('hover-tooltip');
+const toastEl = document.getElementById('cabin-toast');
+const inspectorPanel = document.getElementById('inspector-panel');
+const panelKicker = document.getElementById('panel-kicker');
+const panelTitle = document.getElementById('panel-title');
+const panelBody = document.getElementById('panel-body');
+const btnClosePanel = document.getElementById('btn-close-panel');
+const btnBack = document.getElementById('btn-back');
+const overviewHint = document.getElementById('overview-hint');
+
+// =========================================================================
+// RENDERER, HDRI ENVIRONMENT & CINEMATIC POST-PROCESSING
+// =========================================================================
+const renderer = new THREE.WebGLRenderer({
+  canvas,
+  antialias: false,
+  powerPreference: 'high-performance',
+});
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.AgXToneMapping;
+renderer.toneMappingExposure = 1.24;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+const initialPR = Math.min(window.devicePixelRatio || 1, 2);
+renderer.setPixelRatio(initialPR);
+renderer.setSize(window.innerWidth, window.innerHeight, false);
+
+const scene = new THREE.Scene();
+const cssScene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 45);
+const maxAniso = Math.min(renderer.capabilities.getMaxAnisotropy(), 16);
+
+const cssRenderer = new CSS3DRenderer();
+cssRenderer.setSize(window.innerWidth, window.innerHeight);
+cssRenderer.domElement.style.position = 'absolute';
+cssRenderer.domElement.style.inset = '0';
+cssRenderer.domElement.style.pointerEvents = 'none';
+css3dLayer.appendChild(cssRenderer.domElement);
+
+// Load real Poly Haven fireplace_1k.hdr for photorealistic reflections (fallback to RoomEnvironment)
+const pmrem = new THREE.PMREMGenerator(renderer);
+pmrem.compileEquirectangularShader();
+new RGBELoader().load(
+  '/assets/hdri/fireplace_1k.hdr',
+  (hdrTex) => {
+    const envRT = pmrem.fromEquirectangular(hdrTex);
+    scene.environment = envRT.texture;
+    scene.environmentIntensity = 0.44;
+    hdrTex.dispose();
+    pmrem.dispose();
+  },
+  undefined,
+  () => {
+    const envRT = pmrem.fromScene(new RoomEnvironment(), 0.04);
+    scene.environment = envRT.texture;
+    scene.environmentIntensity = 0.3;
+    pmrem.dispose();
+  }
+);
+
+// 4x MSAA Half-Float RenderTarget for crisp AgX HDR post-processing
+const composerRT = new THREE.WebGLRenderTarget(
+  Math.floor(window.innerWidth * initialPR),
+  Math.floor(window.innerHeight * initialPR),
+  { type: THREE.HalfFloatType, samples: 4 }
+);
+const composer = new EffectComposer(renderer, composerRT);
+composer.setPixelRatio(initialPR);
+composer.setSize(window.innerWidth, window.innerHeight);
+composer.addPass(new RenderPass(scene, camera));
+
+// Half-res soft cinema bloom (creamy AgX highlight rolloff)
+const bloomPass = new UnrealBloomPass(
+  new THREE.Vector2(Math.floor(window.innerWidth / 2), Math.floor(window.innerHeight / 2)),
+  0.22,
+  0.5,
+  0.88
+);
+composer.addPass(bloomPass);
+
+// Pre-tonemap Optical Camera Lens Pass (subtle -2% barrel curve, radial CA, linear quadratic vignette)
+const LensOpticsShader = {
+  uniforms: {
+    tDiffuse: { value: null },
+  },
+  vertexShader: `
+    varying vec2 vUv;
+    void main() {
+      vUv = uv;
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    }
+  `,
+  fragmentShader: `
+    uniform sampler2D tDiffuse;
+    varying vec2 vUv;
+    void main() {
+      vec2 e = vUv - 0.5;
+      float r2 = dot(e, e);
+      // Subtle vintage 35mm barrel distortion
+      vec2 uv = 0.5 + e * (1.0 - 0.02 * r2);
+      // Delicate radial chromatic aberration toward outer frame corners
+      vec2 ca = e * 0.0075 * r2;
+      float r = texture2D(tDiffuse, clamp(uv + ca, 0.001, 0.999)).r;
+      float g = texture2D(tDiffuse, clamp(uv,      0.001, 0.999)).g;
+      float b = texture2D(tDiffuse, clamp(uv - ca, 0.001, 0.999)).b;
+      vec3 col = vec3(r, g, b);
+      // Guard against any NaN/Inf spikes
+      col = max(col, vec3(0.0));
+      // Smooth linear-space optical vignette before AgX tone mapping
+      col *= (1.0 - r2 * 0.72);
+      gl_FragColor = vec4(col, 1.0);
+    }
+  `,
+};
+const lensPass = new ShaderPass(LensOpticsShader);
+composer.addPass(lensPass);
+
+// Native AgX Tone Mapping + sRGB Encoding
+composer.addPass(new OutputPass());
+
+// Post-Tonemap Luminance-Shaped Bell-Curve 35mm Film Grain Pass (in display sRGB space)
+const FilmGrainShader = {
+  uniforms: {
+    tDiffuse: { value: null },
+    uTime: { value: 0 },
+    uResolution: { value: new THREE.Vector2(window.innerWidth * initialPR, window.innerHeight * initialPR) },
+    uAmount: { value: 1.0 },
+  },
+  vertexShader: `
+    varying vec2 vUv;
+    void main() {
+      vUv = uv;
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    }
+  `,
+  fragmentShader: `
+    uniform sampler2D tDiffuse;
+    uniform float uTime;
+    uniform vec2 uResolution;
+    uniform float uAmount;
+    varying vec2 vUv;
+
+    float hash12(vec2 p) {
+      vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+      p3 += dot(p3, p3.yzx + 33.33);
+      return fract((p3.x + p3.y) * p3.z);
+    }
+
+    void main() {
+      vec4 base = texture2D(tDiffuse, vUv);
+      vec3 d = base.rgb;
+      // Triangular/bell-shaped animated fine film grain
+      float g1 = hash12(vUv * uResolution + fract(uTime) * 97.0) - 0.5;
+      float g2 = hash12(gl_FragCoord.yx * 1.37 + fract(uTime * 1.31) * 83.1) - 0.5;
+      float n = g1 + g2;
+      // Luminance-shaped amplitude: anti-banding in shadows, peaks in cozy lower-midtones, tapers in highlights
+      float l = dot(d, vec3(0.3, 0.59, 0.11));
+      float amp = uAmount * (0.006 + 0.052 * l * (1.0 - l) * (1.0 - l));
+      gl_FragColor = vec4(clamp(d + n * amp, 0.0, 1.0), base.a);
+    }
+  `,
+};
+const filmGrainPass = new ShaderPass(FilmGrainShader);
+composer.addPass(filmGrainPass);
+
+function handleResize() {
+  const w = window.innerWidth;
+  const h = window.innerHeight;
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+  const pr = Math.min(window.devicePixelRatio || 1, 2);
+  renderer.setPixelRatio(pr);
+  renderer.setSize(w, h, false);
+  cssRenderer.setSize(w, h);
+  composer.setPixelRatio(pr);
+  composer.setSize(w, h);
+  bloomPass.resolution.set(Math.floor(w / 2), Math.floor(h / 2));
+  filmGrainPass.uniforms.uResolution.value.set(w * pr, h * pr);
+}
+window.addEventListener('resize', handleResize);
+
+// =========================================================================
+// AUDIO & LIVE YOUTUBE ANIME CRT TELEVISION
+// =========================================================================
+const audio = new CabinAudio();
+const crtTv = new CabinCrtTv({
+  onClickFocus: () => {
+    if (activeStation !== 'tv') setStation('tv');
+  },
+  onHoverChange: (hovered) => {
+    if (activeStation === 'tv') return;
+    if (cabin) cabin.setHoveredId(hovered ? 'cabin-tv' : null);
+    if (hovered) {
+      audio.playHoverTick();
+      tooltipEl.textContent = 'VINTAGE CRT TV · WATCH ANIME';
+      tooltipEl.classList.add('is-visible');
+    } else {
+      tooltipEl.classList.remove('is-visible');
+    }
+  },
+});
+cssScene.add(crtTv.cssObject);
+
+let currentTapeId = PORTFOLIO_DATA.cassettes[0].id; // Default: dirty-bird (dazegxd)
+let cassettePlaying = false;
+let cassettePaused = false;
+const getTapeById = (id) =>
+  PORTFOLIO_DATA.cassettes.find((c) => c.id === id) || PORTFOLIO_DATA.cassettes[0];
+
+const scPlayer = new SoundCloudCassettePlayer(PORTFOLIO_DATA.cassettes[0].url, () => {
+  // Auto-advance to the next cassette on top of the stack when a song finishes!
+  if (cabin && audio.enabled && cassettePlaying) {
+    const nextId = cabin.cycleNextTape();
+    const track = getTapeById(nextId);
+    currentTapeId = track.id;
+    audio.playCassetteSwap();
+    cabin.setCassetteTransport({ playing: true, paused: false, pulseButton: 'next' });
+    scPlayer.loadTrack(track.url, true);
+    showToast(`Auto-swapped tape: ${track.title} — ${track.artist}`);
+    if (activeStation === 'cassette') renderCassettePanel();
+  }
+});
+
+let toastTimeout = null;
+function showToast(msg) {
+  toastEl.textContent = msg;
+  toastEl.classList.add('is-visible');
+  if (toastTimeout) clearTimeout(toastTimeout);
+  toastTimeout = setTimeout(() => {
+    toastEl.classList.remove('is-visible');
+  }, 3000);
+}
+
+function esc(str) {
+  return String(str)
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;');
+}
+
+const workEntries = [
+  PORTFOLIO_DATA.currently[0], // Notion
+  PORTFOLIO_DATA.currently[1], // Lyft
+  ...PORTFOLIO_DATA.previously, // Verily, Intuit, 42 Macros
+];
+
+// =========================================================================
+// BOOTSTRAP PHOTOREALISTIC CABIN SCENE
+// =========================================================================
+let cabin = null;
+let activeStation = 'overview';
+let selectedDeviceIndex = 0;
+let selectedWorkId = 'notion';
+let currentRadioMhz = 88.5;
+let targetRadioMhz = 88.5;
+let radioDisplayMhz = 88.5;
+let lastScrubAudioTime = 0;
+
+// Shortwave contact & webring frequencies along the dial (86..110 MHz)
+const ALL_RADIO_STATIONS = [
+  ...PORTFOLIO_DATA.socials.map((s) => ({
+    mhz: parseFloat(s.freq),
+    id: s.id,
+    label: `${s.label} · ${s.handle}`,
+    shortLabel: s.label.toUpperCase(),
+    type: 'social',
+    url: s.url,
+  })),
+  {
+    mhz: parseFloat(PORTFOLIO_DATA.webring.freq),
+    id: 'otu',
+    label: PORTFOLIO_DATA.webring.name,
+    shortLabel: 'OTU RING',
+    type: 'webring',
+    url: PORTFOLIO_DATA.webring.homeUrl,
+  },
+];
+
+function computeRadioSignal(mhz) {
+  let best = null;
+  let bestDist = Infinity;
+  for (const st of ALL_RADIO_STATIONS) {
+    const d = Math.abs(mhz - st.mhz);
+    if (d < bestDist) {
+      bestDist = d;
+      best = st;
+    }
+  }
+  const strength = Math.max(0, 1 - bestDist / 1.35);
+  return { station: bestDist <= 0.55 ? best : null, nearest: best, strength };
+}
+
+function drawAnalogTunerCanvas(elapsed) {
+  const cv = document.getElementById('radio-tuner-canvas');
+  if (!cv) return;
+  const ctx = cv.getContext('2d');
+  const w = cv.width;
+  const h = cv.height;
+
+  // Smooth dial needle physics
+  radioDisplayMhz += (targetRadioMhz - radioDisplayMhz) * 0.22;
+  const { station, strength } = computeRadioSignal(radioDisplayMhz);
+
+  // Warm backlit amber analog glass background
+  const bg = ctx.createRadialGradient(w / 2, h * 0.45, 16, w / 2, h / 2, w * 0.58);
+  bg.addColorStop(0, strength > 0.65 ? '#3c2612' : '#231b15');
+  bg.addColorStop(1, '#110d0b');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, w, h);
+
+  // Subtle horizontal scale rail
+  const padL = 22;
+  const padR = w - 22;
+  const span = padR - padL;
+  const mhzToX = (m) => padL + ((m - 86) / 24) * span;
+
+  ctx.strokeStyle = 'rgba(242, 198, 128, 0.22)';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(padL, 52);
+  ctx.lineTo(padR, 52);
+  ctx.stroke();
+
+  // MHz graduation ticks (86..110)
+  for (let m = 86; m <= 110; m++) {
+    const x = mhzToX(m);
+    const major = (m - 86) % 4 === 0;
+    ctx.strokeStyle = major ? 'rgba(245, 206, 140, 0.72)' : 'rgba(245, 206, 140, 0.26)';
+    ctx.lineWidth = major ? 2 : 1;
+    ctx.beginPath();
+    ctx.moveTo(x, major ? 42 : 46);
+    ctx.lineTo(x, 58);
+    ctx.stroke();
+    if (major) {
+      ctx.fillStyle = 'rgba(245, 206, 140, 0.65)';
+      ctx.font = '600 11px ui-monospace, Menlo, monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(String(m), x, 72);
+    }
+  }
+
+  // Station pip markers along the band
+  for (const st of ALL_RADIO_STATIONS) {
+    const sx = mhzToX(st.mhz);
+    ctx.fillStyle = '#f2a65a';
+    ctx.beginPath();
+    ctx.arc(sx, 52, 3.0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Live animated RF oscilloscope / static trace across the upper glass
+  ctx.beginPath();
+  const noiseAmp = (1 - strength * 0.85) * 9.5 + 1.2;
+  ctx.strokeStyle = strength > 0.65 ? 'rgba(116, 232, 180, 0.75)' : 'rgba(242, 166, 90, 0.45)';
+  ctx.lineWidth = 1.4;
+  for (let x = padL; x <= padR; x += 3) {
+    const norm = (x - padL) / span;
+    const wave =
+      Math.sin(norm * 28 + elapsed * 14) * (strength * 5.2) +
+      (Math.sin(x * 1.9 + elapsed * 47) * Math.cos(x * 0.7 - elapsed * 31)) * noiseAmp;
+    const py = 22 + wave;
+    if (x === padL) ctx.moveTo(x, py);
+    else ctx.lineTo(x, py);
+  }
+  ctx.stroke();
+
+  // Glowing Red Tuning Needle
+  const nx = Math.max(padL, Math.min(padR, mhzToX(radioDisplayMhz)));
+  ctx.strokeStyle = '#ff4d2e';
+  ctx.lineWidth = 2.6;
+  ctx.shadowColor = '#ff4d2e';
+  ctx.shadowBlur = 10;
+  ctx.beginPath();
+  ctx.moveTo(nx, 8);
+  ctx.lineTo(nx, 80);
+  ctx.stroke();
+  ctx.shadowBlur = 0;
+
+  // Readout header updates (frequency + signal bars + station lock)
+  const freqEl = document.getElementById('tuner-mhz-readout');
+  const lockEl = document.getElementById('tuner-lock-badge');
+  const barEl = document.getElementById('tuner-smeter-fill');
+  if (freqEl) freqEl.textContent = `${radioDisplayMhz.toFixed(1)} MHz`;
+  if (barEl) barEl.style.width = `${Math.round(12 + strength * 88)}%`;
+  if (lockEl) {
+    if (station) {
+      lockEl.textContent = `LOCK · ${station.shortLabel}`;
+      lockEl.classList.add('is-locked');
+    } else {
+      lockEl.textContent = 'STATIC · SCANNING';
+      lockEl.classList.remove('is-locked');
+    }
+  }
+}
+
+function tuneRadioTo(mhz, { isSecret = false, playAudio = true } = {}) {
+  const prev = targetRadioMhz;
+  targetRadioMhz = mhz;
+  currentRadioMhz = mhz;
+  const { strength } = computeRadioSignal(mhz);
+  if (cabin) cabin.setRadioFrequency(mhz, strength);
+  audio.updateRadioSignal(mhz, strength);
+  const slider = document.getElementById('radio-freq-slider');
+  if (slider) slider.value = String(mhz.toFixed(1));
+  if (playAudio) {
+    if (!audio.enabled) enableSoundUI();
+    audio.playRadioSweep(prev, mhz, isSecret);
+  }
+}
+
+const camCurrentPos = new THREE.Vector3(-0.35, 2.15, 4.28);
+const camCurrentTarget = new THREE.Vector3(0.32, 1.38, -2.05);
+const camGoalPos = camCurrentPos.clone();
+const camGoalTarget = camCurrentTarget.clone();
+camera.position.copy(camCurrentPos);
+camera.lookAt(camCurrentTarget);
+
+const pointerNdc = new THREE.Vector2(0, 0);
+const pointerSmooth = new THREE.Vector2(0, 0);
+let pointerClientX = -999;
+let pointerClientY = -999;
+let pointerOnCanvas = false;
+let pointerDownPos = { x: 0, y: 0 };
+
+// =========================================================================
+// INSPECTOR RENDERERS
+// =========================================================================
+function renderAboutPanel() {
+  panelKicker.textContent = 'Fireplace Mantel · About';
+  panelTitle.textContent = PORTFOLIO_DATA.displayName;
+
+  const currentCards = PORTFOLIO_DATA.currently
+    .map(
+      (item) => `
+      <a class="entry-card" href="${esc(item.url)}" target="_blank" rel="noopener noreferrer" style="--accent:${esc(item.accent)}">
+        <div class="entry-top">
+          <span class="entry-name">${esc(item.displayOrg)}</span>
+          <span class="entry-role">${esc(item.role)}</span>
+        </div>
+        <p class="entry-desc">${esc(item.summary)}</p>
+      </a>
+    `
+    )
+    .join('');
+
+  panelBody.innerHTML = `
+    <p class="lead-copy">
+      Software engineer &amp; CS student in ${esc(PORTFOLIO_DATA.location)}.
+      Building high-craft software systems, AI creative tooling, and quantitative tools.
+    </p>
+    <div class="section-label">Currently &amp; Returning</div>
+    <div class="info-stack">${currentCards}</div>
+    <button type="button" id="btn-panel-stoke" class="world-btn">Stoke the Fireplace · F</button>
+  `;
+
+  document.getElementById('btn-panel-stoke')?.addEventListener('click', () => {
+    tossFirewoodLog();
+  });
+}
+
+function renderWorkPanel() {
+  panelKicker.textContent = 'Detective Corkboard · Experience';
+  panelTitle.textContent = 'Work & Research';
+
+  const cards = workEntries
+    .map((item) => {
+      const selected = item.id === selectedWorkId;
+      return `
+      <div class="entry-card ${selected ? 'is-selected' : ''}" data-work-id="${esc(item.id)}" style="--accent:${esc(item.accent)}">
+        <div class="entry-top">
+          <span class="entry-name">${esc(item.displayOrg)}</span>
+          <span class="entry-role">${esc(item.role)}</span>
+        </div>
+        <p class="entry-desc">${esc(item.summary)}</p>
+        <a class="entry-link" href="${esc(item.url)}" target="_blank" rel="noopener noreferrer">
+          Visit ${esc(item.displayOrg.split('—')[0].trim())} ↗
+        </a>
+      </div>
+    `;
+    })
+    .join('');
+
+  panelBody.innerHTML = `<div class="info-stack">${cards}</div>`;
+
+  panelBody.querySelectorAll('[data-work-id]').forEach((card) => {
+    const wid = card.getAttribute('data-work-id');
+    card.addEventListener('mouseenter', () => cabin.setSelectedMapNode(wid));
+    card.addEventListener('click', (e) => {
+      if (e.target.closest('a')) return;
+      selectedWorkId = wid;
+      cabin.setSelectedMapNode(wid);
+      audio.playDeviceSelect();
+      renderWorkPanel();
+    });
+  });
+}
+
+function renderProjectsPanel() {
+  panelKicker.textContent = 'Leather Field Journal · Projects';
+  panelTitle.textContent = 'Engineering Log';
+
+  const proj = PORTFOLIO_DATA.projects[selectedDeviceIndex] || PORTFOLIO_DATA.projects[0];
+  const tabs = PORTFOLIO_DATA.projects
+    .map(
+      (p, idx) => `
+      <button type="button" class="device-tab ${idx === selectedDeviceIndex ? 'is-selected' : ''}" data-proj-idx="${idx}" style="--accent:${esc(p.accent)}">
+        <span class="device-dot"></span>
+        <span class="device-tab-label">${esc(p.shortTitle)}</span>
+      </button>
+    `
+    )
+    .join('');
+
+  panelBody.innerHTML = `
+    <div class="section-label">Flip pages on the journal or pick a spread</div>
+    <div class="device-grid">${tabs}</div>
+    <div class="detail-spotlight" style="--accent:${esc(proj.accent)}">
+      <div class="detail-meta">
+        <span>PAGE 0${selectedDeviceIndex + 1} / 0${PORTFOLIO_DATA.projects.length}</span>
+        <span>${esc(proj.tag)}</span>
+      </div>
+      <h3 class="detail-title">${esc(proj.displayTitle)}</h3>
+      <p class="entry-desc">${esc(proj.summary)}</p>
+      <a class="entry-link" href="${esc(proj.url)}" target="_blank" rel="noopener noreferrer">
+        ${esc(proj.linkLabel)} ↗
+      </a>
+    </div>
+    <div class="journal-nav-row">
+      <button type="button" id="btn-journal-prev" class="cas-key-btn">← Prev Spread</button>
+      <button type="button" id="btn-journal-next" class="cas-key-btn">Next Spread →</button>
+    </div>
+  `;
+
+  panelBody.querySelectorAll('[data-proj-idx]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const nextIdx = Number(btn.getAttribute('data-proj-idx'));
+      flipJournalTo(nextIdx);
+    });
+  });
+
+  document.getElementById('btn-journal-prev')?.addEventListener('click', () => {
+    flipJournalTo(selectedDeviceIndex - 1);
+  });
+  document.getElementById('btn-journal-next')?.addEventListener('click', () => {
+    flipJournalTo(selectedDeviceIndex + 1);
+  });
+}
+
+function flipJournalTo(nextIndex) {
+  const count = PORTFOLIO_DATA.projects.length;
+  const wrapped = ((nextIndex % count) + count) % count;
+  const dir = wrapped >= selectedDeviceIndex ? 1 : -1;
+  selectedDeviceIndex = wrapped;
+  if (cabin) {
+    const turned = cabin.turnJournalTo(wrapped);
+    if (turned) audio.playPageFlip(dir);
+  }
+  if (activeStation === 'projects') renderProjectsPanel();
+}
+
+function renderLinksPanel() {
+  panelKicker.textContent = 'Vintage Transceiver · Interactive Tuner';
+  panelTitle.textContent = 'Shortwave Radio';
+
+  const rows = PORTFOLIO_DATA.socials
+    .map(
+      (b) => `
+      <a class="radio-row" data-tune-mhz="${parseFloat(b.freq)}" href="${esc(b.url)}" ${b.id === 'email' ? '' : 'target="_blank" rel="noopener noreferrer"'}>
+        <div class="radio-left">
+          <span class="radio-label">${esc(b.label)}</span>
+          <span class="radio-handle">${esc(b.handle)}</span>
+        </div>
+        <span class="radio-freq">${esc(b.freq)}</span>
+      </a>
+    `
+    )
+    .join('');
+
+  panelBody.innerHTML = `
+    <div class="tuner-deck">
+      <div class="tuner-top-row">
+        <span id="tuner-mhz-readout" class="tuner-mhz">${targetRadioMhz.toFixed(1)} MHz</span>
+        <span id="tuner-lock-badge" class="tuner-lock-badge">LOCK · EMAIL</span>
+      </div>
+      <canvas id="radio-tuner-canvas" class="tuner-canvas" width="360" height="84"></canvas>
+      <input id="radio-freq-slider" class="tuner-slider" type="range" min="86.0" max="110.0" step="0.1" value="${targetRadioMhz.toFixed(1)}" aria-label="Tune shortwave frequency" />
+      <div class="smeter-row">
+        <span>S-METER</span>
+        <div class="smeter-track"><div id="tuner-smeter-fill" class="smeter-fill"></div></div>
+      </div>
+    </div>
+
+    <div class="radio-list">${rows}</div>
+    <div class="webring-box">
+      <div class="section-label">108.0 MHz · ${esc(PORTFOLIO_DATA.webring.name)}</div>
+      <div class="webring-links">
+        <a class="webring-btn" data-tune-mhz="108.0" href="${esc(PORTFOLIO_DATA.webring.prevUrl)}" target="_blank" rel="noopener noreferrer">← Prev</a>
+        <a class="webring-btn" data-tune-mhz="108.0" href="${esc(PORTFOLIO_DATA.webring.homeUrl)}" target="_blank" rel="noopener noreferrer">OTU Ring</a>
+        <a class="webring-btn" data-tune-mhz="108.0" href="${esc(PORTFOLIO_DATA.webring.nextUrl)}" target="_blank" rel="noopener noreferrer">Next →</a>
+      </div>
+    </div>
+  `;
+
+  // Continuous interactive shortwave band scrubbing
+  const sliderEl = document.getElementById('radio-freq-slider');
+  if (sliderEl) {
+    sliderEl.addEventListener('input', () => {
+      const mhz = Number(sliderEl.value);
+      targetRadioMhz = mhz;
+      currentRadioMhz = mhz;
+      const { strength } = computeRadioSignal(mhz);
+      if (cabin) cabin.setRadioFrequency(mhz, strength);
+      if (!audio.enabled) enableSoundUI();
+      const nowMs = performance.now();
+      if (nowMs - lastScrubAudioTime > 55) {
+        lastScrubAudioTime = nowMs;
+        audio.playRadioScrub(mhz, strength);
+      }
+    });
+  }
+
+  // Hovering any frequency row smoothly tunes the 3D dial + plays real Freesound RF sweep audio
+  panelBody.querySelectorAll('[data-tune-mhz]').forEach((el) => {
+    el.addEventListener('mouseenter', () => {
+      const mhz = Number(el.getAttribute('data-tune-mhz'));
+      if (Math.abs(mhz - targetRadioMhz) > 0.05) {
+        tuneRadioTo(mhz, { playAudio: true });
+      }
+    });
+  });
+}
+
+function renderTvPanel() {
+  panelKicker.textContent = 'Cabin Study · Vintage CRT';
+  panelTitle.textContent = 'Late-Night Anime';
+
+  const chButtons = PORTFOLIO_DATA.crtChannels
+    .map((c, idx) => {
+      const sel = idx === crtTv.channelIndex && crtTv.poweredOn;
+      return `
+      <button type="button" class="crt-ch-btn ${sel ? 'is-selected' : ''}" data-crt-idx="${idx}">
+        <div class="crt-ch-meta">
+          <span class="crt-ch-title">${esc(c.title)}</span>
+          <span class="crt-ch-sub">${esc(c.subtitle)}</span>
+        </div>
+        <span class="crt-ch-tag">${esc(c.ch)}</span>
+      </button>
+    `;
+    })
+    .join('');
+
+  panelBody.innerHTML = `
+    <div class="crt-ch-list">${chButtons}</div>
+    <div class="crt-dial-hint">
+      Turn the physical dials right on the TV:<br/>
+      <strong>Top Knob</strong> · Switch Channel &nbsp;|&nbsp;
+      <strong>Bottom Knob</strong> · ${crtTv.muted ? 'Audio Muted' : 'Audio On'} &nbsp;|&nbsp;
+      <strong>Lower Button</strong> · ${crtTv.poweredOn ? 'Power On' : 'Power Off'}
+    </div>
+  `;
+
+  panelBody.querySelectorAll('[data-crt-idx]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const idx = Number(btn.getAttribute('data-crt-idx'));
+      selectTvChannel(idx);
+    });
+  });
+}
+
+function selectTvChannel(idx) {
+  crtTv.setChannel(idx, { showOsd: true, withStatic: true });
+  if (cabin) {
+    cabin.setTvKnobState({
+      channelIndex: crtTv.channelIndex,
+      poweredOn: crtTv.poweredOn,
+    });
+  }
+  audio.playTvKnobClick(true);
+  if (activeStation === 'tv') renderTvPanel();
+}
+
+function toggleTvVolumeDial() {
+  const unmuted = crtTv.toggleMute();
+  if (cabin) {
+    cabin.setTvKnobState({
+      muted: crtTv.muted,
+      poweredOn: crtTv.poweredOn,
+    });
+  }
+  audio.playTvKnobClick(false);
+  // Avoid clashing audio: pause SoundCloud cassette music while listening to TV audio
+  if (unmuted && audio.enabled) {
+    scPlayer.pause();
+  } else if (!unmuted && audio.enabled) {
+    scPlayer.play();
+  }
+  if (activeStation === 'tv') renderTvPanel();
+}
+
+function toggleTvPowerButton() {
+  const isOn = crtTv.togglePower();
+  if (cabin) {
+    cabin.setTvKnobState({ poweredOn: isOn });
+  }
+  audio.playTvPowerSwitch(isOn);
+  if (!isOn && !crtTv.muted && audio.enabled) {
+    scPlayer.play();
+  }
+  if (activeStation === 'tv') renderTvPanel();
+}
+
+function renderCassettePanel() {
+  panelKicker.textContent = '4-Layer Soundscape · Tape Deck';
+  panelTitle.textContent = 'Cabin Cassette Catalog';
+
+  const activeTrack = getTapeById(currentTapeId);
+  const tapeButtons = PORTFOLIO_DATA.cassettes
+    .map((track) => {
+      const sel = track.id === currentTapeId;
+      return `
+      <button type="button" class="tape-track-btn ${sel ? 'is-selected' : ''}" data-tape="${esc(track.id)}" style="--accent:${esc(track.accent)}">
+        <span class="tape-track-title">${esc(track.sharpieTitle)}</span>
+        <span class="tape-track-artist">${esc(track.artist)}</span>
+      </button>
+    `;
+    })
+    .join('');
+
+  const makeSlider = (key, label) => `
+    <div class="mixer-row">
+      <div class="mixer-head">
+        <span>${label}</span>
+        <span id="mix-val-${key}">${Math.round(audio.layers[key].level * 100)}%</span>
+      </div>
+      <input class="mixer-slider" type="range" min="0" max="100" value="${Math.round(audio.layers[key].level * 100)}" data-layer="${key}" />
+    </div>
+  `;
+
+  panelBody.innerHTML = `
+    <div class="now-playing-bar">
+      <div>
+        <div class="section-label">${cassettePlaying ? 'Playing in Deck' : cassettePaused ? 'Paused in Deck' : 'Loaded in Deck'}</div>
+        <div class="now-playing-title">${esc(activeTrack.title)}</div>
+        <div class="now-playing-artist">${esc(activeTrack.artist)}</div>
+      </div>
+      <a class="entry-link" href="${esc(activeTrack.url)}" target="_blank" rel="noopener noreferrer">SoundCloud ↗</a>
+    </div>
+    <div class="cassette-transport-row">
+      <button type="button" class="cas-key-btn" data-cas-btn="prev" title="Previous song (◄◄ Rewind)">◄◄ Prev</button>
+      <button type="button" class="cas-key-btn ${cassettePlaying ? 'is-latched' : ''}" data-cas-btn="play" title="Play (►)">► Play</button>
+      <button type="button" class="cas-key-btn ${cassettePaused ? 'is-latched' : ''}" data-cas-btn="pause" title="Pause (❚❚)">❚❚ Pause</button>
+      <button type="button" class="cas-key-btn" data-cas-btn="next" title="Next song (►► F/Fwd)">Next ►►</button>
+    </div>
+    <div class="section-label">Click a tape or press the 3D deck buttons</div>
+    <div class="tape-catalog-grid">${tapeButtons}</div>
+    <div class="section-label">4-Layer Ambient Mixer</div>
+    ${makeSlider('fire', '1 · Crackling Fireplace')}
+    ${makeSlider('wind', '2 · Alpine Forest Wind')}
+    ${makeSlider('snow', '3 · Snow Sleet & Night Owl')}
+    ${makeSlider('music', '4 · Cassette Music Deck')}
+  `;
+
+  panelBody.querySelectorAll('[data-cas-btn]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      handleCassetteButton(btn.getAttribute('data-cas-btn'));
+    });
+  });
+
+  panelBody.querySelectorAll('[data-tape]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      switchCassetteTape(btn.getAttribute('data-tape'));
+    });
+  });
+
+  panelBody.querySelectorAll('[data-layer]').forEach((input) => {
+    input.addEventListener('input', () => {
+      if (!audio.enabled) enableSoundUI();
+      const key = input.getAttribute('data-layer');
+      const v = Number(input.value) / 100;
+      audio.setLayerLevel(key, v);
+      if (key === 'music') {
+        scPlayer.setVolume(v * 100);
+      }
+      const valEl = document.getElementById(`mix-val-${key}`);
+      if (valEl) valEl.textContent = `${Math.round(v * 100)}%`;
+    });
+  });
+}
+
+function selectBookshelfBook(bookId) {
+  if (!cabin) return;
+  const held = cabin.pickBook(bookId);
+  audio.playPageFlip(held ? 1 : -1);
+  if (activeStation === 'bookshelf') {
+    renderBookshelfPanel();
+    if (held) panelBody.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+}
+
+function renderBookshelfPanel() {
+  panelKicker.textContent = 'Cabin Library · Personal Shelf';
+  panelTitle.textContent = 'Books & Manga';
+
+  const catalog = cabin ? cabin.getBookshelfCatalog() : [];
+  const held = cabin ? cabin.getInspectedBook() : null;
+
+  const heldHtml = held
+    ? `
+      <div class="detail-spotlight" style="--accent:${esc(held.accent)}">
+        <div class="detail-meta">
+          <span>${esc(held.category)}</span>
+          <span>${esc(held.publisher)}</span>
+        </div>
+        <h3 class="detail-title">${esc(held.title)}</h3>
+        <div class="book-author-line">${esc(held.author)}</div>
+        <p class="entry-desc">${esc(held.blurb)}</p>
+        <button type="button" id="btn-book-return" class="world-btn">Put Back on Shelf · Esc</button>
+      </div>
+    `
+    : `
+      <p class="lead-copy">
+        Click any spine on the bookshelf or pick a title below to pull it off the shelf and inspect the cover up close.
+      </p>
+    `;
+
+  const renderGroup = (label, shelfNum) => {
+    const items = catalog
+      .filter((b) => b.shelf === shelfNum)
+      .map((b) => {
+        const isHeld = held && held.id === b.id;
+        return `
+          <button type="button" class="book-list-item ${isHeld ? 'is-selected' : ''}" data-book-id="${esc(b.id)}" style="--accent:${esc(b.accent)}">
+            <span class="book-spine-swatch" style="background:${esc(b.spineBg)};border-color:${esc(b.accent)}"></span>
+            <span class="book-item-meta">
+              <span class="book-item-title">${esc(b.shortTitle)}</span>
+              <span class="book-item-sub">${esc(b.author)}</span>
+            </span>
+            <span class="book-item-state">${isHeld ? 'HOLDING' : 'INSPECT'}</span>
+          </button>
+        `;
+      })
+      .join('');
+    return `
+      <div class="section-label">${label}</div>
+      <div class="book-list">${items}</div>
+    `;
+  };
+
+  panelBody.innerHTML = `
+    ${heldHtml}
+    ${renderGroup('Top Shelf · CS & Quant', 5)}
+    ${renderGroup('Eye-Level · Manga & Anime', 4)}
+  `;
+
+  document.getElementById('btn-book-return')?.addEventListener('click', () => {
+    selectBookshelfBook(null);
+  });
+
+  panelBody.querySelectorAll('[data-book-id]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      selectBookshelfBook(btn.getAttribute('data-book-id'));
+    });
+  });
+}
+
+// =========================================================================
+// STATION NAVIGATION
+// =========================================================================
+function setStation(stationId, { silent = false } = {}) {
+  if (!cabin) return;
+  activeStation = stationId;
+
+  const preset = cabin.cameraPresets[stationId] || cabin.cameraPresets.overview;
+  camGoalPos.copy(preset.pos);
+  camGoalTarget.copy(preset.target);
+
+  navPills.forEach((pill) => {
+    pill.classList.toggle('is-active', pill.getAttribute('data-station') === stationId);
+  });
+
+  crtTv.setFocused(stationId === 'tv');
+  if (stationId !== 'tv' && !crtTv.muted) {
+    crtTv.setMuted(true, { showOsd: false });
+    if (cabin) cabin.setTvKnobState({ muted: true });
+    if (audio.enabled) scPlayer.play();
+  }
+
+  // Fade in live Freesound shortwave receiver static/scan ambiance while focused on 4 Contact
+  const { strength: radioStr } = computeRadioSignal(targetRadioMhz);
+  audio.setRadioFocus(stationId === 'links', targetRadioMhz, radioStr);
+
+  // Swing the leather engineering journal physically OPEN when entering 3 Projects, and close it when leaving!
+  const openingJournal = stationId === 'projects';
+  cabin.setJournalOpen(openingJournal);
+  if (openingJournal && !silent) audio.playPageFlip(1);
+
+  // Return any inspected book smoothly back onto the shelf when leaving the bookshelf view
+  if (stationId !== 'bookshelf' && cabin.getInspectedBook()) {
+    cabin.pickBook(null);
+  }
+
+  if (stationId === 'overview') {
+    inspectorPanel.classList.remove('is-open');
+    inspectorPanel.setAttribute('aria-hidden', 'true');
+    btnBack.hidden = true;
+    overviewHint.hidden = false;
+    cabin.setSelectedDevice(-1);
+    cabin.setSelectedMapNode(null);
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    if (!silent) audio.playBackClick();
+    return;
+  }
+
+  if (stationId === 'window') {
+    inspectorPanel.classList.remove('is-open');
+    inspectorPanel.setAttribute('aria-hidden', 'true');
+    overviewHint.hidden = true;
+    btnBack.hidden = false;
+    cabin.setSelectedDevice(-1);
+    cabin.setSelectedMapNode(null);
+    if (!silent) audio.playFocusChime('about');
+    return;
+  }
+
+  if (stationId === 'photo') {
+    inspectorPanel.classList.remove('is-open');
+    inspectorPanel.setAttribute('aria-hidden', 'true');
+    overviewHint.hidden = true;
+    btnBack.hidden = false;
+    tooltipEl.classList.remove('is-visible');
+    currentHoverMeta = null;
+    cabin.setHoveredId(null);
+    canvas.style.cursor = 'default';
+    cabin.setSelectedDevice(-1);
+    cabin.setSelectedMapNode(null);
+    if (!silent) audio.playFocusChime('about');
+    return;
+  }
+
+  overviewHint.hidden = true;
+  btnBack.hidden = false;
+  inspectorPanel.classList.add('is-open');
+  inspectorPanel.setAttribute('aria-hidden', 'false');
+  tooltipEl.classList.remove('is-visible');
+  currentHoverMeta = null;
+  cabin.setHoveredId(null);
+  canvas.style.cursor = 'default';
+  if (!silent) audio.playFocusChime(stationId);
+
+  if (stationId === 'about') {
+    cabin.setSelectedDevice(-1);
+    cabin.setSelectedMapNode(null);
+    renderAboutPanel();
+  } else if (stationId === 'work') {
+    cabin.setSelectedDevice(-1);
+    cabin.setSelectedMapNode(selectedWorkId);
+    renderWorkPanel();
+  } else if (stationId === 'projects') {
+    cabin.setSelectedMapNode(null);
+    cabin.setSelectedDevice(selectedDeviceIndex);
+    renderProjectsPanel();
+  } else if (stationId === 'links') {
+    cabin.setSelectedDevice(-1);
+    cabin.setSelectedMapNode(null);
+    renderLinksPanel();
+  } else if (stationId === 'tv') {
+    cabin.setSelectedDevice(-1);
+    cabin.setSelectedMapNode(null);
+    renderTvPanel();
+  } else if (stationId === 'cassette') {
+    cabin.setSelectedDevice(-1);
+    cabin.setSelectedMapNode(null);
+    renderCassettePanel();
+  } else if (stationId === 'bookshelf') {
+    cabin.setSelectedDevice(-1);
+    cabin.setSelectedMapNode(null);
+    renderBookshelfPanel();
+  }
+}
+
+function enableSoundUI() {
+  const on = audio.enable();
+  btnSound.classList.toggle('is-active', on);
+  soundLabel.textContent = on ? 'Sound · On' : 'Sound · Off';
+  if (on) {
+    cassettePlaying = true;
+    cassettePaused = false;
+    if (cabin) cabin.setCassetteTransport({ playing: true, paused: false });
+    scPlayer.setVolume(audio.layers.music.level * 100);
+    scPlayer.play();
+  }
+}
+
+function handleCassetteButton(btn) {
+  if (!cabin) return;
+  if (btn === 'play') {
+    if (!audio.enabled) {
+      enableSoundUI();
+    } else {
+      cassettePlaying = true;
+      cassettePaused = false;
+      scPlayer.setVolume(audio.layers.music.level * 100);
+      scPlayer.play();
+    }
+    audio.playCassetteButton('play');
+    cabin.setCassetteTransport({ playing: true, paused: false, pulseButton: 'play' });
+    const track = getTapeById(currentTapeId);
+    showToast(`► Playing: ${track.title} — ${track.artist}`);
+  } else if (btn === 'pause') {
+    if (cassettePlaying) {
+      cassettePlaying = false;
+      cassettePaused = true;
+      scPlayer.pause();
+      audio.playCassetteButton('pause');
+      cabin.setCassetteTransport({ playing: false, paused: true, pulseButton: 'pause' });
+      showToast('❚❚ Cassette paused');
+    } else {
+      // Pressing Pause again while paused releases Pause and resumes Play (like a real latching deck!)
+      if (!audio.enabled) enableSoundUI();
+      cassettePlaying = true;
+      cassettePaused = false;
+      scPlayer.setVolume(audio.layers.music.level * 100);
+      scPlayer.play();
+      audio.playCassetteButton('play');
+      cabin.setCassetteTransport({ playing: true, paused: false });
+      const track = getTapeById(currentTapeId);
+      showToast(`► Resumed: ${track.title} — ${track.artist}`);
+    }
+  } else if (btn === 'stop') {
+    cassettePlaying = false;
+    cassettePaused = false;
+    scPlayer.pause();
+    audio.playCassetteButton('stop');
+    cabin.setCassetteTransport({ playing: false, paused: false, pulseButton: 'stop' });
+    showToast('■ Cassette stopped');
+  } else if (btn === 'next') {
+    if (!audio.enabled) enableSoundUI();
+    const nextId = cabin.cycleNextTape();
+    const track = getTapeById(nextId);
+    currentTapeId = track.id;
+    cassettePlaying = true;
+    cassettePaused = false;
+    audio.playCassetteButton('skip');
+    audio.playCassetteSwap();
+    cabin.setCassetteTransport({ playing: true, paused: false, pulseButton: 'next' });
+    scPlayer.setVolume(audio.layers.music.level * 100);
+    scPlayer.loadTrack(track.url, true);
+    showToast(`►► Next: ${track.title} — ${track.artist}`);
+  } else if (btn === 'prev') {
+    if (!audio.enabled) enableSoundUI();
+    const prevId = cabin.cyclePrevTape();
+    const track = getTapeById(prevId);
+    currentTapeId = track.id;
+    cassettePlaying = true;
+    cassettePaused = false;
+    audio.playCassetteButton('skip');
+    audio.playCassetteSwap();
+    cabin.setCassetteTransport({ playing: true, paused: false, pulseButton: 'prev' });
+    scPlayer.setVolume(audio.layers.music.level * 100);
+    scPlayer.loadTrack(track.url, true);
+    showToast(`◄◄ Previous: ${track.title} — ${track.artist}`);
+  }
+  if (activeStation === 'cassette') renderCassettePanel();
+}
+
+function switchCassetteTape(tapeId) {
+  if (!cabin) return;
+  const track = getTapeById(tapeId);
+  if (!audio.enabled) enableSoundUI();
+  const changed = cabin.selectTape(track.id);
+  currentTapeId = track.id;
+  cassettePlaying = true;
+  cassettePaused = false;
+  cabin.setCassetteTransport({ playing: true, paused: false });
+  scPlayer.setVolume(audio.layers.music.level * 100);
+  scPlayer.loadTrack(track.url, true);
+  if (changed) {
+    audio.playCassetteSwap();
+    showToast(`Now Playing: ${track.title} — ${track.artist}`);
+  } else {
+    audio.playDeviceSelect();
+  }
+  if (activeStation === 'cassette') renderCassettePanel();
+}
+
+function toggleSound() {
+  const on = audio.toggle();
+  btnSound.classList.toggle('is-active', on);
+  soundLabel.textContent = on ? 'Sound · On' : 'Sound · Off';
+  const track = getTapeById(currentTapeId);
+  if (on) {
+    cassettePlaying = true;
+    cassettePaused = false;
+    if (cabin) cabin.setCassetteTransport({ playing: true, paused: false });
+    scPlayer.setVolume(audio.layers.music.level * 100);
+    scPlayer.play();
+    showToast(`Now Playing: ${track.title} — ${track.artist}`);
+  } else {
+    cassettePlaying = false;
+    cassettePaused = false;
+    if (cabin) cabin.setCassetteTransport({ playing: false, paused: false, pulseButton: 'stop' });
+    scPlayer.pause();
+    showToast('Audio Muted');
+  }
+  if (activeStation === 'cassette') renderCassettePanel();
+}
+
+function tossFirewoodLog() {
+  if (!cabin) return;
+  showToast('Tossing firewood on the hearth...');
+  cabin.triggerStokeFire({
+    onImpact: () => {
+      audio.playLogThud();
+    },
+    onFlare: () => {
+      audio.playStokeBurst();
+      showToast('Fresh log catching — fire flaring up!');
+    },
+  });
+}
+
+function syncLampsHud() {
+  if (!cabin) return;
+  const count = cabin.getActiveLampCount();
+  btnLantern.classList.toggle('is-active', count > 0);
+  lanternLabel.textContent = count === 2 ? 'Lamps · On' : count === 1 ? 'Lamps · Dim' : 'Lamps · Off';
+}
+
+function toggleLamps() {
+  if (!cabin) return;
+  const next = cabin.getActiveLampCount() === 0;
+  cabin.setLampsOn(next);
+  syncLampsHud();
+  audio.playLanternToggle(next);
+  showToast(next ? 'Warm cabin lamps on' : 'Pure firelight & blue-hour snowlight');
+}
+
+function toggleDeskLamp() {
+  if (!cabin) return;
+  const next = !cabin.isDeskLampOn();
+  cabin.setDeskLampOn(next);
+  syncLampsHud();
+  audio.playLanternToggle(next);
+  if (currentHoverMeta?.id === 'desk-lamp') {
+    tooltipEl.textContent = next ? 'DESK LAMP · SWITCH OFF' : 'DESK LAMP · SWITCH ON';
+  }
+  showToast(next ? 'Desk lamp switched on' : 'Desk lamp switched off');
+}
+
+function toggleLanternOnly() {
+  if (!cabin) return;
+  const next = !cabin.isLanternOn();
+  cabin.setLanternOn(next);
+  syncLampsHud();
+  audio.playLanternToggle(next);
+  if (currentHoverMeta?.id === 'lantern') {
+    tooltipEl.textContent = next ? 'BRASS LANTERN · SWITCH OFF' : 'BRASS LANTERN · SWITCH ON';
+  }
+  showToast(next ? 'Brass oil lantern lit' : 'Brass oil lantern extinguished');
+}
+
+function toggleBlizzard() {
+  if (!cabin) return;
+  const next = !cabin.isBlizzard();
+  cabin.setBlizzard(next);
+  audio.setBlizzard(next);
+  showToast(next ? 'Alpine blizzard rolling in' : 'Storm clearing to gentle snowfall');
+}
+
+// =========================================================================
+// HUD LISTENERS & KEYBOARD CONTROLS
+// =========================================================================
+btnHome.addEventListener('click', () => {
+  if (activeStation !== 'overview') setStation('overview');
+});
+navPills.forEach((pill) => {
+  pill.addEventListener('click', () => {
+    const target = pill.getAttribute('data-station');
+    setStation(activeStation === target ? 'overview' : target);
+  });
+});
+btnBack.addEventListener('click', () => setStation('overview'));
+btnClosePanel.addEventListener('click', () => setStation('overview'));
+btnLantern.addEventListener('click', toggleLamps);
+btnSound.addEventListener('click', toggleSound);
+
+window.addEventListener('keydown', (e) => {
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  const key = e.key.toLowerCase();
+
+  // Flip leather engineering journal pages with Left/Right arrows while in 3 Projects
+  if (activeStation === 'projects') {
+    if (key === 'arrowleft' || key === 'a') {
+      e.preventDefault();
+      flipJournalTo(selectedDeviceIndex - 1);
+      return;
+    }
+    if (key === 'arrowright' || key === 'd') {
+      e.preventDefault();
+      flipJournalTo(selectedDeviceIndex + 1);
+      return;
+    }
+  }
+
+  // Flip CRT TV channels with Left/Right arrows while focused on the TV
+  if (activeStation === 'tv') {
+    if (key === 'arrowleft' || key === '[') {
+      e.preventDefault();
+      selectTvChannel(crtTv.channelIndex - 1);
+      return;
+    }
+    if (key === 'arrowright' || key === ']') {
+      e.preventDefault();
+      selectTvChannel(crtTv.channelIndex + 1);
+      return;
+    }
+  }
+
+  if (key === 'escape') {
+    if (activeStation === 'bookshelf' && cabin?.getInspectedBook()) {
+      selectBookshelfBook(null);
+    } else if (activeStation !== 'overview') {
+      setStation('overview');
+    }
+  } else if (key === '1') {
+    setStation('about');
+  } else if (key === '2') {
+    setStation('work');
+  } else if (key === '3') {
+    setStation('projects');
+  } else if (key === '4') {
+    setStation('links');
+  } else if (key === 'l') {
+    toggleLamps();
+  } else if (key === 'm') {
+    toggleSound();
+  } else if (key === 'o') {
+    setStation(activeStation === 'window' ? 'overview' : 'window');
+  } else if (key === 'f' && cabin) {
+    tossFirewoodLog();
+  }
+});
+
+// =========================================================================
+// RAYCASTING, HOVER TOOLTIP & DIRECT 3D CLICKING
+// =========================================================================
+const raycaster = new THREE.Raycaster();
+let currentHoverMeta = null;
+
+function findInteractiveMeta(obj) {
+  let cur = obj;
+  while (cur) {
+    if (cur.userData && cur.userData.interactive) return cur.userData.interactive;
+    cur = cur.parent;
+  }
+  return null;
+}
+
+canvas.addEventListener('pointermove', (e) => {
+  pointerOnCanvas = true;
+  pointerClientX = e.clientX;
+  pointerClientY = e.clientY;
+  pointerNdc.x = (e.clientX / window.innerWidth) * 2 - 1;
+  pointerNdc.y = -(e.clientY / window.innerHeight) * 2 + 1;
+});
+
+canvas.addEventListener('pointerleave', () => {
+  pointerOnCanvas = false;
+  currentHoverMeta = null;
+  if (cabin) cabin.setHoveredId(null);
+  tooltipEl.classList.remove('is-visible');
+  canvas.style.cursor = 'default';
+});
+
+canvas.addEventListener('pointerdown', (e) => {
+  pointerDownPos = { x: e.clientX, y: e.clientY };
+});
+
+canvas.addEventListener('pointerup', (e) => {
+  if (!cabin) return;
+  if (Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y) > 8) return;
+
+  pointerNdc.x = (e.clientX / window.innerWidth) * 2 - 1;
+  pointerNdc.y = -(e.clientY / window.innerHeight) * 2 + 1;
+  raycaster.setFromCamera(pointerNdc, camera);
+  const hits = raycaster.intersectObjects(cabin.interactiveTargets, true);
+  if (!hits.length) return;
+
+  const meta = findInteractiveMeta(hits[0].object);
+  if (!meta) return;
+
+  if (meta.actionType === 'station') {
+    if (meta.station === 'window' && activeStation === 'window') return;
+    if (meta.station === 'work' && activeStation === 'work') return;
+    if (meta.station === 'bookshelf' && activeStation === 'bookshelf') {
+      if (cabin.getInspectedBook()) selectBookshelfBook(null);
+      return;
+    }
+    if (meta.station === 'cassette' && activeStation === 'cassette') {
+      const nextId = cabin.cycleNextTape();
+      const track = getTapeById(nextId);
+      currentTapeId = track.id;
+      if (!audio.enabled) enableSoundUI();
+      audio.playCassetteSwap();
+      scPlayer.setVolume(audio.layers.music.level * 100);
+      scPlayer.loadTrack(track.url, true);
+      showToast(`Playing: ${track.title} — ${track.artist}`);
+      renderCassettePanel();
+      return;
+    }
+    setStation(meta.station);
+  } else if (meta.actionType === 'pick-book') {
+    if (activeStation !== 'bookshelf') {
+      setStation('bookshelf');
+    } else {
+      selectBookshelfBook(meta.bookId);
+    }
+  } else if (meta.actionType === 'cigar-box') {
+    const isOpen = cabin.toggleCigarBox();
+    audio.playDeviceSelect();
+    showToast(isOpen ? 'Cedar humidor opened' : 'Cedar humidor closed');
+  } else if (meta.actionType === 'whisky-glass') {
+    cabin.swirlWhisky();
+    audio.playGlassClink();
+    showToast('Single-malt on the rocks');
+  } else if (meta.actionType === 'journal-prev') {
+    if (activeStation !== 'projects') {
+      setStation('projects');
+    } else {
+      flipJournalTo(selectedDeviceIndex - 1);
+    }
+  } else if (meta.actionType === 'journal-next') {
+    if (activeStation !== 'projects') {
+      setStation('projects');
+    } else {
+      flipJournalTo(selectedDeviceIndex + 1);
+    }
+  } else if (meta.actionType === 'cassette-btn') {
+    handleCassetteButton(meta.btn);
+  } else if (meta.actionType === 'cassette-tape') {
+    if (meta.tapeId === cabin.getLoadedTapeId()) {
+      handleCassetteButton('next');
+    } else {
+      switchCassetteTape(meta.tapeId);
+    }
+  } else if (meta.actionType === 'project-device') {
+    selectedDeviceIndex = meta.projectIndex;
+    if (activeStation !== 'projects') setStation('projects');
+    else {
+      cabin.setSelectedDevice(selectedDeviceIndex);
+      audio.playDeviceSelect();
+      renderProjectsPanel();
+    }
+  } else if (meta.actionType === 'work-pin') {
+    selectedWorkId = meta.workId;
+    if (activeStation !== 'work') setStation('work');
+    else {
+      cabin.setSelectedMapNode(selectedWorkId);
+      audio.playDeviceSelect();
+      renderWorkPanel();
+    }
+  } else if (meta.actionType === 'tv-channel-knob') {
+    selectTvChannel(crtTv.channelIndex + 1);
+  } else if (meta.actionType === 'tv-volume-knob') {
+    toggleTvVolumeDial();
+  } else if (meta.actionType === 'tv-power-btn') {
+    toggleTvPowerButton();
+  } else if (meta.actionType === 'stoke') {
+    tossFirewoodLog();
+  } else if (meta.actionType === 'lantern') {
+    toggleLanternOnly();
+  } else if (meta.actionType === 'desk-lamp') {
+    toggleDeskLamp();
+  } else if (meta.actionType === 'morse-tap') {
+    if (!audio.enabled) enableSoundUI();
+    cabin.setMorseKeyPressed(true);
+    audio.playMorseTap(0.11);
+    setTimeout(() => cabin.setMorseKeyPressed(false), 120);
+    showToast('CW Telegraph Key · 720 Hz');
+  } else if (meta.actionType === 'clock') {
+    const timeStr = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' });
+    audio.playFocusChime('about');
+    showToast(`Local Cabin Time · ${timeStr}`);
+  } else if (meta.actionType === 'blizzard') {
+    toggleBlizzard();
+  } else if (meta.actionType === 'easter-egg') {
+    if (meta.eggId === 'anime-shelf') {
+      showToast('Top shelf: Fate/stay night (UBW), Fate/strange Fake & Hellsing');
+    } else if (meta.eggId === 'gamepad-rank') {
+      showToast('Late-night queue: League of Legends · Valorant · Marvel Rivals');
+    } else if (meta.eggId === 'raptors-frame') {
+      showToast('We The North · Hiking, Basketball, Soccer, Skiing, Badminton & Table Tennis');
+    }
+  }
+});
+
+// =========================================================================
+// ASYNC SCENE INIT & ANIMATION LOOP
+// =========================================================================
+const clock = new THREE.Clock();
+const desiredPos = new THREE.Vector3();
+const desiredTarget = new THREE.Vector3();
+
+function animate() {
+  requestAnimationFrame(animate);
+  const dt = Math.min(clock.getDelta(), 0.05);
+  const elapsed = clock.elapsedTime;
+
+  pointerSmooth.x += (pointerNdc.x - pointerSmooth.x) * Math.min(1, dt * 4.5);
+  pointerSmooth.y += (pointerNdc.y - pointerSmooth.y) * Math.min(1, dt * 4.5);
+
+  desiredPos.copy(camGoalPos);
+  desiredTarget.copy(camGoalTarget);
+
+  if (activeStation === 'overview') {
+    desiredPos.x += pointerSmooth.x * 0.22;
+    desiredPos.y += pointerSmooth.y * 0.11 + Math.sin(elapsed * 0.45) * 0.012;
+    desiredTarget.x += pointerSmooth.x * 0.1;
+  } else if (activeStation === 'window') {
+    // Generous smooth look-around while gazing out the snowy cabin window
+    desiredPos.x += pointerSmooth.x * 0.14;
+    desiredPos.y += pointerSmooth.y * 0.08;
+    desiredTarget.x += pointerSmooth.x * 0.95;
+    desiredTarget.y += pointerSmooth.y * 0.48;
+  } else if (activeStation === 'photo') {
+    // Subtle intimate gallery look-around while inspecting the framed digicam photo & carved frame
+    desiredPos.z += pointerSmooth.x * 0.14;
+    desiredPos.y += pointerSmooth.y * 0.09;
+    desiredTarget.z += pointerSmooth.x * 0.18;
+    desiredTarget.y += pointerSmooth.y * 0.12;
+  } else {
+    desiredPos.x += pointerSmooth.x * 0.035;
+    desiredPos.y += pointerSmooth.y * 0.02;
+  }
+
+  const ease = 1 - Math.exp(-dt * 4.8);
+  camCurrentPos.lerp(desiredPos, ease);
+  camCurrentTarget.lerp(desiredTarget, ease);
+  camera.position.copy(camCurrentPos);
+  camera.lookAt(camCurrentTarget);
+
+  if (cabin && pointerOnCanvas) {
+    raycaster.setFromCamera(pointerNdc, camera);
+    const hits = raycaster.intersectObjects(cabin.interactiveTargets, true);
+    let hitMeta = hits.length ? findInteractiveMeta(hits[0].object) : null;
+    if (hitMeta && hitMeta.actionType === 'pick-book' && activeStation !== 'bookshelf') {
+      hitMeta = {
+        id: 'cabin-bookshelf',
+        label: 'CABIN BOOKSHELF · BROWSE LIBRARY',
+        actionType: 'station',
+        station: 'bookshelf',
+      };
+    }
+    if (
+      hitMeta &&
+      ((hitMeta.id === 'forest-window' && activeStation === 'window') ||
+        (hitMeta.id === 'cabin-tv' && activeStation === 'tv') ||
+        (hitMeta.id === 'wall-photo' && activeStation === 'photo') ||
+        (hitMeta.id === 'cabin-bookshelf' && activeStation === 'bookshelf') ||
+        (hitMeta.id === 'work-board' && activeStation === 'work'))
+    ) {
+      hitMeta = null;
+    }
+    if (hitMeta && hitMeta.actionType === 'pick-book') {
+      const heldBook = cabin.getInspectedBook();
+      if (heldBook && heldBook.id === hitMeta.bookId) {
+        hitMeta = { ...hitMeta, label: `${heldBook.shortTitle.toUpperCase()} · PUT BACK ON SHELF` };
+      }
+    }
+
+    if (hitMeta?.id !== currentHoverMeta?.id) {
+      currentHoverMeta = hitMeta;
+      cabin.setHoveredId(hitMeta ? hitMeta.id : null);
+      if (hitMeta) {
+        audio.playHoverTick();
+        tooltipEl.textContent = hitMeta.label;
+        tooltipEl.classList.add('is-visible');
+        canvas.style.cursor = 'pointer';
+      } else {
+        tooltipEl.classList.remove('is-visible');
+        canvas.style.cursor = 'default';
+      }
+    }
+
+    if (currentHoverMeta) {
+      const tx = Math.min(window.innerWidth - 260, pointerClientX + 16);
+      const ty = Math.max(66, pointerClientY - 28);
+      tooltipEl.style.transform = `translate3d(${tx}px, ${ty}px, 0)`;
+    }
+  }
+
+  // Slow cinematic eye-adaptation exposure when cabin lamps are switched off
+  if (cabin) {
+    const count = cabin.getActiveLampCount();
+    const targetExp = count === 2 ? 1.24 : count === 1 ? 1.38 : 1.54;
+    renderer.toneMappingExposure += (targetExp - renderer.toneMappingExposure) * Math.min(1, dt * 1.1);
+    cabin.update(dt, elapsed);
+    cabin.updateBookshelf(dt, camera, pointerSmooth, activeStation);
+    cabin.syncCrtCssObject(crtTv, camera, activeStation);
+  }
+  crtTv.update(dt, elapsed);
+  if (activeStation === 'links') {
+    drawAnalogTunerCanvas(elapsed);
+  }
+  filmGrainPass.uniforms.uTime.value = elapsed;
+  composer.render();
+  cssRenderer.render(cssScene, camera);
+}
+
+buildCabinScene(scene, crtTv, maxAniso, (pct) => {
+  loaderBarFill.style.width = `${pct}%`;
+  loaderStatus.textContent = `Loading photorealistic cabin · ${pct}%`;
+}).then((built) => {
+  cabin = built;
+  camGoalPos.copy(cabin.cameraPresets.overview.pos);
+  camGoalTarget.copy(cabin.cameraPresets.overview.target);
+  camCurrentPos.copy(camGoalPos);
+  camCurrentTarget.copy(camGoalTarget);
+  camera.position.copy(camCurrentPos);
+  camera.lookAt(camCurrentTarget);
+
+  loaderBarFill.style.width = '100%';
+  loaderStatus.textContent = 'Ready';
+  setTimeout(() => loaderVeil.classList.add('is-hidden'), 240);
+  animate();
+});
