@@ -823,8 +823,8 @@ export function buildDetectiveWorkBoard({
       const prevY = item.y;
 
       if (item.phase === 'pulling') {
-        // 1. Pull thumbtack straight out of the cork first!
-        item.pinPull += (1 - item.pinPull) * Math.min(1, safeDt * 18);
+        // 1. Pull thumbtack out of the cork cleanly in sync with pin_pull.mp3 (~0.35s)
+        item.pinPull += (1 - item.pinPull) * Math.min(1, safeDt * 12);
         if (item.pinPull > 0.35) {
           item.paperLift += (1 - item.paperLift) * Math.min(1, safeDt * 14);
         }
@@ -848,27 +848,28 @@ export function buildDetectiveWorkBoard({
         if (item.paperLift < 0.22) {
           if (item.hasPin) {
             item.phase = 'pushing';
+            // Fire real cork push-in audio right as the thumbtack begins driving into the corkboard!
+            if (item.onPinPushCb) {
+              item.onPinPushCb(true);
+              item.onPinPushCb = null;
+            }
           } else {
             item.paperLift = 0;
             item.x = item.targetX;
             item.y = item.targetY;
             item.phase = 'pinned';
             if (item.onPinPushCb) {
-              item.onPinPushCb();
+              item.onPinPushCb(false);
               item.onPinPushCb = null;
             }
           }
         }
       } else if (item.phase === 'pushing') {
-        // 3. Drive the crimson thumbtack firmly straight back into the paper & corkboard!
+        // 3. Drive the crimson thumbtack firmly straight back into the paper & corkboard in sync with pin_push.mp3!
         item.x += (item.targetX - item.x) * Math.min(1, safeDt * 20);
         item.y += (item.targetY - item.y) * Math.min(1, safeDt * 20);
         item.paperLift += (0 - item.paperLift) * Math.min(1, safeDt * 20);
-        item.pinPull += (0 - item.pinPull) * Math.min(1, safeDt * 20);
-        if (item.pinPull < 0.14 && item.onPinPushCb) {
-          item.onPinPushCb();
-          item.onPinPushCb = null;
-        }
+        item.pinPull += (0 - item.pinPull) * Math.min(1, safeDt * 9.5);
         if (item.pinPull < 0.008 && item.paperLift < 0.008) {
           item.pinPull = 0;
           item.paperLift = 0;

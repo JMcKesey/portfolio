@@ -1293,7 +1293,10 @@ function finishBoardDrag() {
   pendingBoardDrag = null;
   if (wasDragging && cabin) {
     cabin.boardEndDrag({
-      onPinPush: () => audio.playPinPush(),
+      onPinPush: (hasPin) => {
+        if (hasPin) audio.playPinPush();
+        else audio.playPageFlip(-1);
+      },
     });
     canvas.style.cursor = 'grab';
   }
@@ -1324,7 +1327,8 @@ canvas.addEventListener('pointermove', (e) => {
       const plane = cabin.getBoardDragPlane();
       if (raycaster.ray.intersectPlane(plane, dragPlaneHit)) {
         cabin.boardBeginDrag(pendingBoardDrag.itemId, dragPlaneHit);
-        audio.playPinPull();
+        if (pendingBoardDrag.hasPin) audio.playPinPull();
+        else audio.playPageFlip(1);
         tooltipEl.classList.remove('is-visible');
         currentHoverMeta = null;
         canvas.style.cursor = 'grabbing';
@@ -1360,8 +1364,9 @@ canvas.addEventListener('pointerdown', (e) => {
   if (!hits.length) return;
   const meta = findInteractiveMeta(hits[0].object);
   if (meta && (meta.actionType === 'work-pin' || meta.actionType === 'work-sticky')) {
-    const itemId = meta.actionType === 'work-pin' ? meta.workId : meta.stickyId;
-    pendingBoardDrag = { itemId, startX: e.clientX, startY: e.clientY, active: false };
+    const hasPin = meta.actionType === 'work-pin';
+    const itemId = hasPin ? meta.workId : meta.stickyId;
+    pendingBoardDrag = { itemId, hasPin, startX: e.clientX, startY: e.clientY, active: false };
     try {
       canvas.setPointerCapture(e.pointerId);
     } catch {}

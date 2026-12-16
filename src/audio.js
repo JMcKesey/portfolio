@@ -33,6 +33,8 @@ export class CabinAudio {
       nightOwl: null,
       tapeOpen: null,
       pageFlip: null,
+      pinPush: null,
+      pinPull: null,
     };
     this.fireSynthGain = null;
     this.windSynthGain = null;
@@ -210,6 +212,8 @@ export class CabinAudio {
       ['nightOwl', './assets/audio/night_owl.mp3'],
       ['tapeOpen', './assets/audio/tape_open.mp3'],
       ['pageFlip', './assets/audio/page_flip.mp3'],
+      ['pinPush', './assets/audio/pin_push.mp3'],
+      ['pinPull', './assets/audio/pin_pull.mp3'],
     ];
 
     await Promise.all(
@@ -1378,72 +1382,31 @@ export class CabinAudio {
     }
   }
 
-  // Tactile corkboard thumbtack pull-out pop + soft paper lift rustle
+  // Real Freesound (lmbubec #119798, 1.3s-end) corkboard thumbtack pull-out sound
   playPinPull() {
-    if (!this._ready()) return;
+    if (!this._ready() || !this.buffers.pinPull) return;
     const now = this.ctx.currentTime;
-    // Quick cork-pop upward pitch blip
-    const osc = this.ctx.createOscillator();
-    const g = this.ctx.createGain();
-    osc.type = 'triangle';
-    osc.frequency.setValueAtTime(210, now);
-    osc.frequency.exponentialRampToValueAtTime(520, now + 0.042);
-    g.gain.setValueAtTime(0.14, now);
-    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.055);
-    osc.connect(g);
-    g.connect(this.masterGain);
-    osc.start(now);
-    osc.stop(now + 0.06);
-
-    // Subtle paper peel rustle
     const src = this.ctx.createBufferSource();
-    src.buffer = this.whiteBuffer;
-    const bp = this.ctx.createBiquadFilter();
-    bp.type = 'bandpass';
-    bp.frequency.setValueAtTime(1600, now + 0.02);
-    bp.frequency.exponentialRampToValueAtTime(2600, now + 0.11);
-    bp.Q.value = 1.6;
-    const ng = this.ctx.createGain();
-    ng.gain.setValueAtTime(0.001, now + 0.02);
-    ng.gain.linearRampToValueAtTime(0.055, now + 0.045);
-    ng.gain.exponentialRampToValueAtTime(0.0001, now + 0.13);
-    src.connect(bp);
-    bp.connect(ng);
-    ng.connect(this.masterGain);
-    src.start(now + 0.02);
-    src.stop(now + 0.14);
+    src.buffer = this.buffers.pinPull;
+    src.playbackRate.value = 0.97 + Math.random() * 0.06;
+    const g = this.ctx.createGain();
+    g.gain.value = 0.85;
+    src.connect(g);
+    g.connect(this.masterGain);
+    src.start(now);
   }
 
-  // Satisfying firm thumbtack push-in thud into natural cork
+  // Real Freesound (lmbubec #119798, 0.0-1.3s) corkboard thumbtack push-in sound
   playPinPush() {
-    if (!this._ready()) return;
+    if (!this._ready() || !this.buffers.pinPush) return;
     const now = this.ctx.currentTime;
-    const osc = this.ctx.createOscillator();
-    const g = this.ctx.createGain();
-    osc.type = 'triangle';
-    osc.frequency.setValueAtTime(340, now);
-    osc.frequency.exponentialRampToValueAtTime(92, now + 0.055);
-    g.gain.setValueAtTime(0.22, now);
-    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.068);
-    osc.connect(g);
-    g.connect(this.masterGain);
-    osc.start(now);
-    osc.stop(now + 0.075);
-
-    // Crisp dry cork crunch burst
     const src = this.ctx.createBufferSource();
-    src.buffer = this.whiteBuffer;
-    const bp = this.ctx.createBiquadFilter();
-    bp.type = 'bandpass';
-    bp.frequency.value = 1250;
-    bp.Q.value = 1.4;
-    const ng = this.ctx.createGain();
-    ng.gain.setValueAtTime(0.11, now);
-    ng.gain.exponentialRampToValueAtTime(0.0001, now + 0.036);
-    src.connect(bp);
-    bp.connect(ng);
-    ng.connect(this.masterGain);
+    src.buffer = this.buffers.pinPush;
+    src.playbackRate.value = 0.97 + Math.random() * 0.06;
+    const g = this.ctx.createGain();
+    g.gain.value = 0.9;
+    src.connect(g);
+    g.connect(this.masterGain);
     src.start(now);
-    src.stop(now + 0.042);
   }
 }
