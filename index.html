@@ -96,7 +96,13 @@
     <button id="read-todo" type="button" disabled>Read to-do list</button>
     <button id="sip-cocoa" type="button" disabled>Take a sip of hot chocolate</button>
   </div>
-  <dialog id="todo-view" aria-label="Jonathan’s to-do list" autofocus>
+  <div class="os-reader" id="draft-shortcuts" aria-label="Discarded paper planes under the desk"></div>
+  <dialog class="paper-view" id="draft-view" aria-label="Rejected introduction" autofocus>
+    <button type="button" aria-label="Fold the draft and put it back">
+      <canvas width="0" height="0" aria-hidden="true"></canvas>
+    </button>
+  </dialog>
+  <dialog class="paper-view" id="todo-view" aria-label="Jonathan’s to-do list" autofocus>
     <button type="button" aria-label="Put the note back on the desk">
       <canvas width="0" height="0"></canvas>
     </button>

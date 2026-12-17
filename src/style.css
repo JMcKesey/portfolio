@@ -2313,14 +2313,17 @@ html, body {
 }
 .typing-mobile :is(.hud-top, #hud-audio-corner, #room-switch) { visibility: hidden; }
 
-:is(.holding-figure, html:has(#todo-view[open])) :is(.hud-top, #hud-audio-corner, #room-switch, #css3d-layer, #hover-tooltip, .os-reader, #cabin-toast) {
+:is(.holding-figure, html:has(.paper-view[open])) :is(.hud-top, #hud-audio-corner, #room-switch, #css3d-layer, #hover-tooltip, .os-reader, #cabin-toast) {
   visibility: hidden !important;
 }
-:is(.landing, .welcoming, html:not(.at-desk)) .os-reader,
+:is(.landing, .welcoming) .os-reader,
+html:not(.at-desk) .os-reader:not(#draft-shortcuts),
+.at-desk #draft-shortcuts,
+#room-switch[hidden] ~ #draft-shortcuts,
 .using-computer :is(#pick-up-figure, #read-todo, #sip-cocoa) {
   display: none;
 }
-#todo-view {
+.paper-view {
   position: fixed;
   inset: 0;
   width: 100%;
@@ -2333,13 +2336,13 @@ html, body {
   outline: 0;
   touch-action: none;
 }
-#todo-view[open] { display: grid; place-items: center; }
-#todo-view::backdrop { background: transparent; }
-#todo-view.reading {
+.paper-view[open] { display: grid; place-items: center; }
+.paper-view::backdrop { background: transparent; }
+.paper-view.reading {
   background-color: #130b0766;
   backdrop-filter: blur(7px);
 }
-#todo-view button {
+.paper-view button {
   width: min(86vw, 78dvh, 520px);
   transform: rotate(-2deg);
   background: none;
@@ -2347,10 +2350,15 @@ html, body {
   box-shadow: 3px 18px 45px #19090070, 0 1px 3px #17080055;
   cursor: pointer;
 }
-#todo-view canvas { display: block; width: 100%; height: auto; }
-#todo-view button:focus-visible { outline: 2px solid #ffedc3; outline-offset: 8px; }
+#draft-view button {
+  width: min(90vw, 104dvh, 710px);
+  opacity: 0;
+}
+#draft-view.reading button { opacity: 1; }
+.paper-view canvas { display: block; width: 100%; height: auto; }
+.paper-view button:focus-visible { outline: 2px solid #ffedc3; outline-offset: 8px; }
 @media (prefers-reduced-motion: no-preference) {
-  #todo-view { transition: background-color .3s, backdrop-filter .3s; }
+  .paper-view { transition: background-color .3s, backdrop-filter .3s; }
 }
 .figure-view {
   position: fixed;

@@ -86,7 +86,7 @@ export function foldedSheet(aspect) {
     b = new THREE.Vector3(),
     c = new THREE.Vector3();
 
-  function fold(seconds) {
+  function fold(seconds, bentWing = 0) {
     const keel = smoothstep(seconds, 0.86, 1.37);
     const wings = smoothstep(seconds, 1.1, 1.68);
     for (let i = 0; i < vertices.length; i++) {
@@ -97,7 +97,9 @@ export function foldedSheet(aspect) {
       // for thickness prevents the three layers of paper from z-fighting.
       if (mask & 1) p.applyAxisAngle(axes[0], (PI - 0.014) * smoothstep(seconds, lag, 0.46 + lag));
       if (mask & 2) p.applyAxisAngle(axes[1], -(PI - 0.035) * smoothstep(seconds, 0.46 + lag, 0.94 + lag));
-      if (mask & 4) p.applyAxisAngle(axes[2], -1.28 * wings);
+      // An abandoned draft can have one wing that never quite opened.
+      const bend = side * bentWing > 0 ? Math.abs(bentWing) : 0;
+      if (mask & 4) p.applyAxisAngle(axes[2], (bend - 1.28) * wings);
       p.applyAxisAngle(spine, 1.4 * keel);
       position.setXYZ(i, 0.5 - p.x, side * p.y, p.z);
     }

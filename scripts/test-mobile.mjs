@@ -252,6 +252,18 @@ try {
   await page.waitForSelector('html.at-desk');
   console.log('Bare desk and mat ignored taps, journal cover opened Projects');
   await exploreCabin();
+  // The three folded drafts are close together on the rug. A tap must
+  // unfold the right one without picking up the About plane on the desk.
+  for (const [number, x, y] of [[1, 244, 740], [2, 324, 722], [3, 332, 761]]) {
+    await page.touchscreen.tap(x, y);
+    await page.waitForSelector('#draft-view.reading');
+    assert.equal(await page.locator('#draft-view').getAttribute('aria-label'), 'Discarded draft ' + number);
+    await inView('#draft-view canvas');
+    if (number === 2) await page.keyboard.press('Escape');
+    else await page.touchscreen.tap(32, 195);
+    await page.waitForSelector('#draft-view', { state: 'hidden' });
+  }
+  console.log('Discarded paper planes unfolded individually and returned to the rug');
   // Only the right edge of the plaque is visible from the portrait overview.
   await page.touchscreen.tap(32, 272);
   await page.waitForSelector('#room-switch', { state: 'hidden' });

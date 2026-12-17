@@ -419,6 +419,7 @@ async function pickUpFigure() {
 }
 document.querySelector('#pick-up-figure').addEventListener('click', pickUpFigure);
 const todoView = document.querySelector('#todo-view');
+const draftView = document.querySelector('#draft-view');
 let noteBackgroundReady = false;
 function clearDeskHover() {
   pointerOnCanvas = false;
@@ -439,6 +440,15 @@ function readTodo() {
   cabin.deskDetails?.read(camera, audio);
 }
 document.querySelector('#read-todo').addEventListener('click', readTodo);
+function readDraft(index) {
+  if (!cabin?.deskDetails || activeStation !== 'overview' || atDesk || finishFlight || canvas.inert) return;
+  cabin.deskDetails.putDown();
+  clearDeskHover();
+  cabin.deskDetails.drafts.open(index, camera, audio, stillMotion.matches);
+}
+document.querySelector('#draft-shortcuts').addEventListener('click', event => {
+  if (event.target.matches('button')) readDraft(Number(event.target.value));
+});
 function openMonitor(key) {
   if (!cabin) return;
   finishFlight?.();
@@ -2360,6 +2370,7 @@ canvas.addEventListener('pointerup', (e) => {
   }
 
   if (meta.actionType === 'notion-figure') return pickUpFigure();
+  if (meta.actionType === 'draft') return readDraft(meta.draftIndex);
   if (meta.actionType === 'todo') return readTodo();
   if (meta.actionType === 'cocoa') return takeSip();
   if (meta.actionType === 'computer') {
@@ -2515,6 +2526,7 @@ canvas.addEventListener('webglcontextlost', () => {
   figureViewer?.putDown();
   cabin?.deskDetails?.putDown();
   todoView.close();
+  cabin?.deskDetails?.drafts.reset();
   finishFlight?.();
   contextLost = true;
   crtTv?.setVisibility(0);
@@ -2556,7 +2568,8 @@ const stationAspect = {
 function animate(now) {
   requestAnimationFrame(animate);
   if (document.hidden || contextLost) return;
-  const interacting = (!!finishFlight && !waitingForLanding) || cabin.deskDetails?.sipping || now - lastInput < 1500;
+  const interacting = (!!finishFlight && !waitingForLanding) || cabin.deskDetails?.sipping ||
+    (draftView.open && !noteBackgroundReady) || now - lastInput < 1500;
   const interval = 1000 / (interacting ? 60 : 24);
   const delta = now - lastFrame;
   if (delta < interval - 0.5) return;
@@ -2570,8 +2583,9 @@ function animate(now) {
   const dt = Math.min(deltaSeconds, 0.05);
   previousTime = now;
   // Once the paper has left the desk, the blurred scene behind it can rest.
-  if (todoView.open && noteBackgroundReady && !onFirstFrame) return;
-  noteBackgroundReady = todoView.open;
+  const reading = todoView.open || (draftView.open && draftView.classList.contains('reading'));
+  if (reading && noteBackgroundReady && !onFirstFrame) return;
+  noteBackgroundReady = reading;
   elapsed += deltaSeconds;
 
   pointerSmooth.x += ((touchDevice ? 0 : pointerNdc.x) - pointerSmooth.x) * Math.min(1, dt * 4.5);
@@ -2689,7 +2703,7 @@ function animate(now) {
   }
   camera.updateMatrixWorld();
   // Only throttle passive hover after the camera settles.
-  if (!finishFlight && !cabin.deskDetails?.sipping && pointerOnCanvas && (interacting || now - lastHoverCheck >= 100) &&
+  if (!finishFlight && !draftView.open && !cabin.deskDetails?.sipping && pointerOnCanvas && (interacting || now - lastHoverCheck >= 100) &&
       !cabin.isBoardDragging() && !radioDialDrag && !overviewLookDrag?.moved) {
     lastHoverCheck = now;
     const selection = pickScene();

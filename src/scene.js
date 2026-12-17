@@ -3348,7 +3348,7 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, prepareSh
 
   function update(dt, elapsed) {
     const safeDt = Math.min(dt, 0.05);
-    deskDetails?.update(elapsed);
+    deskDetails?.update(elapsed, safeDt);
     if (crtScreenMat) crtScreenMat.uniforms.uTime.value = elapsed;
 
     // Smooth delayed stoke flare-up rise & warm natural decay

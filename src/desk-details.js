@@ -2,6 +2,7 @@ import * as T from 'three';
 import { batchFixedMeshes } from './batch.js';
 import { canvasMap } from './workstation-display.js';
 import { buildTodo } from './todo.js';
+import { buildFailedPlanes } from './failed-planes.js';
 
 function part(group, geometry, material, x = 0, y = 0, z = 0) {
   const mesh = new T.Mesh(geometry, material);
@@ -249,6 +250,7 @@ export function buildDeskDetails(bench, height, register) {
   bench.add(surface);
   const { cup, cocoa, liquid, steam, shadow } = buildMug(surface, register);
   const readTodo = buildTodo(surface, register);
+  const drafts = buildFailedPlanes(bench, register);
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const rest = cup.position.clone();
   const restYaw = cup.rotation.y;
@@ -310,7 +312,8 @@ export function buildDeskDetails(bench, height, register) {
   }
 
   return {
-    update(time) {
+    update(time, dt) {
+      drafts.update(dt);
       if (!reduced.matches) steam.material.uniforms.time.value = time;
       if (sip) drink(time);
     },
@@ -323,6 +326,7 @@ export function buildDeskDetails(bench, height, register) {
       return !!sip;
     },
     putDown,
+    drafts,
     read(camera, audio) {
       readTodo(camera, audio, reduced);
     },
