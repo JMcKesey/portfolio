@@ -2049,7 +2049,8 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, prepareSh
   const stackSlots = PORTFOLIO_DATA.cassettes.map((_, idx) => ({
     pos: new THREE.Vector3(
       stackBasePos.x + Math.sin(idx * 2.1) * 0.006,
-      stackBasePos.y + tapeH / 2 + idx * (tapeH + 0.0012),
+      // Leave room for the reel hubs, which stand 1.3 mm above each shell.
+      stackBasePos.y + tapeH / 2 + idx * (tapeH + 0.0015),
       stackBasePos.z + Math.cos(idx * 1.7) * 0.005
     ),
     quat: new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), stackSlotRotY[idx % stackSlotRotY.length]),
@@ -3774,6 +3775,7 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, prepareSh
       cassetteFlapHinge.rotation.x = flapAngleCurrent;
     }
 
+    let tapeSeated = false;
     for (const [id, tape] of cassetteTapes.entries()) {
       const rest = getTapeRestPose(id);
       if (tape.anim) {
@@ -3814,9 +3816,10 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, prepareSh
         tape.group.quaternion.copy(rest.quat);
         tape.group.scale.setScalar(rest.scale);
       } else {
-        // Gentle hover lift on stacked tapes sitting on the table to the left!
+        // Slide lower tapes forward in their slot. Only the top tape can lift.
         const isHovered = hoveredId === `tape-${id}`;
-        const targetY = rest.pos.y + (isHovered ? 0.012 : 0);
+        const canLift = isHovered && id === tapeStackOrder.at(-1);
+        const targetY = rest.pos.y + (canLift ? 0.012 : 0);
         const targetZ = rest.pos.z + (isHovered ? 0.018 : 0);
         tape.group.position.x += (rest.pos.x - tape.group.position.x) * Math.min(1, safeDt * 12);
         tape.group.position.y += (targetY - tape.group.position.y) * Math.min(1, safeDt * 10);
@@ -3826,6 +3829,7 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, prepareSh
       }
 
       if (id === loadedTapeId && !tape.anim) {
+        tapeSeated = true;
         const spinSpeed = Math.abs(reelFastSpinVel) > 0.2 ? reelFastSpinVel : cassettePlaying ? -2.4 : 0;
         if (spinSpeed !== 0) {
           for (const reel of tape.reels) {
@@ -3844,8 +3848,11 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, prepareSh
     for (const [key, b] of Object.entries(cassetteButtons)) {
       if (!b.pivot) continue;
       if (b.pulse > 0) b.pulse = Math.max(0, b.pulse - safeDt);
-      const latched = (key === 'play' && cassettePlaying) || (key === 'pause' && cassettePaused);
-      const target = latched || b.pulse > 0 ? 1 : 0;
+      // Release Play on eject and latch it with the reels when the new tape seats.
+      const pressed = key === 'play'
+        ? tapeSeated && cassettePlaying
+        : b.pulse > 0 || (key === 'pause' && cassettePaused);
+      const target = pressed ? 1 : 0;
       b.curr += (target - b.curr) * Math.min(1, safeDt * 22);
       b.pivot.rotation.x = b.curr * 0.28; // Depresses front of piano key down into slot!
       b.pivot.position.y = b.baseY - b.curr * 0.0055;
