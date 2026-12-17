@@ -1,3 +1,4 @@
+import { inject } from '@vercel/analytics';
 import { PORTFOLIO_DATA as data } from './portfolio-data.js';
 
 // The HTML and these links work independently of WebGL and the model downloads.
@@ -85,3 +86,8 @@ import('./main.js')
     canvas.dispatchEvent(new Event('cabin:release-room'));
     console.warn('Could not start the 3D cabin', error);
   });
+
+// Vite's local preview serves the app HTML at Vercel's analytics script URL.
+if (import.meta.env.PROD && !['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)) {
+  inject();
+}
