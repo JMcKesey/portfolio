@@ -3025,9 +3025,12 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, prepareSh
   let crtScreenMat = null;
   let crtScreenAnchor = null;
   let tvChannelKnobPivot = null;
+  let tvVolumeKnobPivot = null;
   let tvPowerBtnPivot = null;
   let tvChannelAngleTarget = 0;
   let tvChannelAngleCurr = 0;
+  let tvVolumeAngleTarget = -0.75;
+  let tvVolumeAngleCurr = -0.75;
   let tvPowerBtnTargetZ = 0;
   let tvPowerBtnCurrZ = 0;
   const crtAnchorModelW = 0.406;
@@ -3041,7 +3044,8 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, prepareSh
       rotationY: 0.22,
       parent: consoleGroup,
     });
-    ({ tvChannelKnobPivot, tvPowerBtnPivot } = splitTelevisionControls(tvRes.model, tagInteractive, interactiveTargets));
+    ({ tvChannelKnobPivot, tvVolumeKnobPivot, tvPowerBtnPivot } = splitTelevisionControls(tvRes.model, tagInteractive, interactiveTargets));
+    if (tvVolumeKnobPivot) tvVolumeKnobPivot.rotation.z = tvVolumeAngleCurr;
 
     const builtScreen = buildCrtScreen(tv);
     crtScreenMat = builtScreen.crtScreenMat;
@@ -3050,8 +3054,8 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, prepareSh
 
     // Tag ONLY the TV casing mesh (not our separately interactive rotary knobs/power button!)
     tvRes.model.traverse((obj) => {
-      if (obj === tvChannelKnobPivot || obj === tvPowerBtnPivot) return;
-      if (obj.parent === tvChannelKnobPivot || obj.parent === tvPowerBtnPivot) return;
+      if (obj === tvChannelKnobPivot || obj === tvVolumeKnobPivot || obj === tvPowerBtnPivot) return;
+      if (obj.parent === tvChannelKnobPivot || obj.parent === tvVolumeKnobPivot || obj.parent === tvPowerBtnPivot) return;
       if (obj.isMesh) {
         obj.userData.interactive = { id: 'cabin-tv', label: 'VINTAGE CRT TV · WATCH ANIME', actionType: 'station', station: 'tv' };
       }
@@ -3897,6 +3901,10 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, prepareSh
       tvChannelAngleCurr += (tvChannelAngleTarget - tvChannelAngleCurr) * Math.min(1, safeDt * 14);
       tvChannelKnobPivot.rotation.z = tvChannelAngleCurr;
     }
+    if (tvVolumeKnobPivot) {
+      tvVolumeAngleCurr += (tvVolumeAngleTarget - tvVolumeAngleCurr) * Math.min(1, safeDt * 12);
+      tvVolumeKnobPivot.rotation.z = tvVolumeAngleCurr;
+    }
     if (tvPowerBtnPivot) {
       tvPowerBtnCurrZ += (tvPowerBtnTargetZ - tvPowerBtnCurrZ) * Math.min(1, safeDt * 16);
       tvPowerBtnPivot.position.z = 0.197 + tvPowerBtnCurrZ;
@@ -3982,10 +3990,13 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, prepareSh
     targetCrtTv.setVisibility(vis);
   }
 
-  function setTvKnobState({ channelIndex, poweredOn } = {}) {
+  function setTvKnobState({ channelIndex, muted, poweredOn } = {}) {
     if (typeof channelIndex === 'number') {
       // Classic 12-position VHF rotary click detent (clockwise step per channel)
       tvChannelAngleTarget = -channelIndex * (Math.PI / 3);
+    }
+    if (typeof muted === 'boolean') {
+      tvVolumeAngleTarget = muted ? -0.75 : 0.72;
     }
     if (typeof poweredOn === 'boolean') {
       tvPowerBtnTargetZ = poweredOn ? 0 : -0.0055;

@@ -999,6 +999,7 @@ function renderTvPanel() {
     <div class="crt-dial-hint">
       Turn the physical dials right on the TV:<br/>
       <strong>Top Knob</strong> · Switch Channel &nbsp;|&nbsp;
+      <strong>Bottom Knob</strong> · ${crtTv?.muted !== false ? 'Audio Muted' : 'Audio On'} &nbsp;|&nbsp;
       <strong>Lower Button</strong> · ${crtTv?.poweredOn ? 'Power On' : 'Power Off'}
     </div>
   `;
@@ -1024,6 +1025,21 @@ function selectTvChannel(idx) {
     });
   }
   audio.playTvKnobClick(true);
+}
+
+function toggleTvVolumeDial() {
+  if (!crtTv) {
+    loadCrtTv().then(() => toggleTvVolumeDial());
+    return;
+  }
+  crtTv.toggleMute();
+  if (cabin) {
+    cabin.setTvKnobState({
+      muted: crtTv.muted,
+      poweredOn: crtTv.poweredOn,
+    });
+  }
+  audio.playTvKnobClick(false);
 }
 
 function toggleTvPowerButton() {
@@ -1145,6 +1161,10 @@ function setStation(stationId, { silent = false } = {}) {
     else loadCrtTv();
   } else {
     crtTv?.setFocused(false);
+    if (crtTv && !crtTv.muted) {
+      crtTv.setMuted(true, { showOsd: false });
+      cabin.setTvKnobState({ muted: true });
+    }
   }
 
   // Fade in live Freesound shortwave receiver static/scan ambiance while focused on 4 Contact
@@ -1978,6 +1998,7 @@ canvas.addEventListener('pointerup', (e) => {
     const isOnTv =
       meta.id === 'cabin-tv' ||
       meta.actionType === 'tv-channel-knob' ||
+      meta.actionType === 'tv-volume-knob' ||
       meta.actionType === 'tv-power-btn';
     if (!isOnTv) {
       setStation('overview');
@@ -2128,6 +2149,8 @@ canvas.addEventListener('pointerup', (e) => {
   } else if (meta.actionType === 'tv-channel-knob') {
     if (crtTv) selectTvChannel(crtTv.channelIndex + 1);
     else loadCrtTv().then(tv => selectTvChannel(tv.channelIndex + 1));
+  } else if (meta.actionType === 'tv-volume-knob') {
+    toggleTvVolumeDial();
   } else if (meta.actionType === 'tv-power-btn') {
     toggleTvPowerButton();
   } else if (meta.actionType === 'stoke') {
@@ -2383,7 +2406,12 @@ function animate(now) {
         hitMeta = { ...hitMeta, label: `${heldBook.shortTitle.toUpperCase()} · PUT BACK ON SHELF` };
       }
     }
-    if (hitMeta && hitMeta.actionType === 'tv-power-btn') {
+    if (hitMeta && hitMeta.actionType === 'tv-volume-knob') {
+      hitMeta = {
+        ...hitMeta,
+        label: crtTv?.muted !== false ? 'VOLUME DIAL · TURN TV AUDIO ON' : 'VOLUME DIAL · MUTE TV AUDIO',
+      };
+    } else if (hitMeta && hitMeta.actionType === 'tv-power-btn') {
       hitMeta = {
         ...hitMeta,
         label: crtTv?.poweredOn ? 'TV POWER · TURN OFF' : 'TV POWER · TURN ON',
@@ -2424,6 +2452,9 @@ function animate(now) {
         tooltipEl.classList.remove('is-visible');
         canvas.style.cursor = activeStation === 'overview' ? 'grab' : 'default';
       }
+    } else if (hitMeta && hitMeta.label !== currentHoverMeta?.label) {
+      currentHoverMeta = hitMeta;
+      tooltipEl.textContent = hitMeta.label;
     }
 
     if (currentHoverMeta) {

@@ -507,16 +507,18 @@ export function splitTelevisionControls(tvRoot, tagInteractive, interactiveTarge
     if (o.isMesh && !tvMesh) tvMesh = o;
   });
   if (!tvMesh || !tvMesh.geometry || !tvMesh.geometry.index) {
-    return { tvChannelKnobPivot: null, tvPowerBtnPivot: null };
+    return { tvChannelKnobPivot: null, tvVolumeKnobPivot: null, tvPowerBtnPivot: null };
   }
 
   const geo = tvMesh.geometry;
   const { tris, islands } = extractConnectedIslands(geo);
-  const buckets = { body: [], topKnob: [], pwrBtn: [] };
+  const buckets = { body: [], topKnob: [], botKnob: [], pwrBtn: [] };
 
   for (const isl of islands) {
     if (isl.minZ > 0.194 && isl.minX > 0.185 && isl.maxX < 0.24 && isl.minY > 0.315) {
       buckets.topKnob.push(...isl.comp);
+    } else if (isl.minZ > 0.194 && isl.minX > 0.185 && isl.maxX < 0.24 && isl.minY > 0.235 && isl.maxY < 0.295) {
+      buckets.botKnob.push(...isl.comp);
     } else if (isl.minZ > 0.188 && isl.minX > 0.235 && isl.maxY < 0.218) {
       buckets.pwrBtn.push(...isl.comp);
     } else {
@@ -524,8 +526,8 @@ export function splitTelevisionControls(tvRoot, tagInteractive, interactiveTarge
     }
   }
 
-  if (!buckets.topKnob.length) {
-    return { tvChannelKnobPivot: null, tvPowerBtnPivot: null };
+  if (!buckets.topKnob.length || !buckets.botKnob.length) {
+    return { tvChannelKnobPivot: null, tvVolumeKnobPivot: null, tvPowerBtnPivot: null };
   }
 
   tvMesh.geometry = buildSubsetGeo(geo, tris, buckets.body);
@@ -559,6 +561,14 @@ export function splitTelevisionControls(tvRoot, tagInteractive, interactiveTarge
     { id: 'tv-knob-channel', label: 'CHANNEL DIAL · NEXT ANIME', actionType: 'tv-channel-knob' }
   );
 
+  const tvVolumeKnobPivot = mountControl(
+    buckets.botKnob,
+    [0.21215, 0.26495, 0.202],
+    0.036,
+    0.028,
+    { id: 'tv-knob-volume', label: 'VOLUME DIAL · TV AUDIO ON/OFF', actionType: 'tv-volume-knob' }
+  );
+
   let tvPowerBtnPivot = null;
   if (buckets.pwrBtn.length) {
     tvPowerBtnPivot = mountControl(
@@ -570,7 +580,7 @@ export function splitTelevisionControls(tvRoot, tagInteractive, interactiveTarge
     );
   }
 
-  return { tvChannelKnobPivot, tvPowerBtnPivot };
+  return { tvChannelKnobPivot, tvVolumeKnobPivot, tvPowerBtnPivot };
 }
 
 export function buildCrtScreen(tv) {

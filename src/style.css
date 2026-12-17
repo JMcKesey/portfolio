@@ -1322,6 +1322,11 @@ kbd {
   z-index: 9;
   cursor: pointer;
   pointer-events: auto;
+  touch-action: none;
+}
+
+.crt-css-frame.is-focused .crt-click-shield {
+  cursor: default;
 }
 
 @keyframes crtRollBar {

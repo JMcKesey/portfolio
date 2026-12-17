@@ -30,6 +30,7 @@ export class CabinCrtTv {
   constructor({ onClickFocus = () => {}, onHoverChange = () => {} } = {}) {
     this.channels = PORTFOLIO_DATA.crtChannels;
     this.channelIndex = 0;
+    this.muted = true;
     this.poweredOn = true;
     this.focused = false;
     this.visibleAlpha = 0;
@@ -95,7 +96,8 @@ export class CabinCrtTv {
     this.osdEl.className = 'crt-osd';
     this.rootEl.appendChild(this.osdEl);
 
-    // Click shield captures clicks/hovers seamlessly when not focused on the TV
+    // Click shield captures clicks/hovers when unfocused and always blocks
+    // direct touches from waking YouTube's mobile iframe controls.
     this.shieldEl = document.createElement('div');
     this.shieldEl.className = 'crt-click-shield';
     this.rootEl.appendChild(this.shieldEl);
@@ -104,7 +106,21 @@ export class CabinCrtTv {
     this.shieldEl.addEventListener('pointerleave', () => this.onHoverChange(false));
     this.shieldEl.addEventListener('click', (e) => {
       e.stopPropagation();
-      this.onClickFocus();
+      if (!this.focused) {
+        this.onClickFocus();
+        return;
+      }
+      if (this.poweredOn && this.shouldPlay && this.playerReady) {
+        const state = this.player?.getPlayerState?.();
+        if (typeof state === 'number' && state !== 1) {
+          try {
+            if (this.muted) this.player.mute();
+            this.player.playVideo();
+          } catch {
+            // Ignore
+          }
+        }
+      }
     });
 
     this.rootEl.hidden = true;
@@ -245,13 +261,23 @@ export class CabinCrtTv {
     if (!this.shouldPlay) {
       clearInterval(this.loopTimer);
       this.loopTimer = null;
+      this._showStaticInstant();
       this.player.pauseVideo();
       return;
+    }
+    const state = this.player.getPlayerState?.();
+    if (typeof state !== 'number' || state !== 1) {
+      this._showStaticInstant();
     }
     if (this.pendingChannelIndex !== null) {
       this.setChannel(this.pendingChannelIndex, { showOsd: false });
     } else {
-      this.player.mute();
+      if (this.muted) {
+        this.player.mute();
+      } else {
+        this.player.unMute();
+        this.player.setVolume?.(82);
+      }
       this.player.playVideo();
     }
     this._startEarlyLoopWatcher();
@@ -273,6 +299,7 @@ export class CabinCrtTv {
           modestbranding: 1,
           rel: 0,
           iv_load_policy: 3,
+          cc_load_policy: 0,
           playsinline: 1,
           origin: window.location.origin,
         },
@@ -282,7 +309,12 @@ export class CabinCrtTv {
             const ifr = ev.target.getIframe?.();
             if (ifr) {
               ifr.classList.add('crt-yt-iframe');
-              ifr.setAttribute('allow', 'autoplay; encrypted-media; picture-in-picture');
+              ifr.setAttribute('tabindex', '-1');
+              ifr.setAttribute('aria-hidden', 'true');
+              const allow = ifr.getAttribute('allow') || '';
+              if (!allow.includes('autoplay')) {
+                ifr.setAttribute('allow', 'autoplay; encrypted-media; picture-in-picture');
+              }
             }
             this._syncPlayback();
           },
@@ -293,16 +325,28 @@ export class CabinCrtTv {
               return;
             }
             if (st === YT.PlayerState.PLAYING) {
-              // Wait 900ms into active playback so YouTube's center Play/Pause ripple icon has 100% vanished!
-              this._clearStaticAfter(900);
+              // Wait until YouTube's embed overlay (title, play/pause, prev/next,
+              // watermark) finishes auto-hiding (~4.0s of active playback).
+              if (this.staticEl.classList.contains('is-active')) {
+                this._clearStaticAfter(4500, 4.2);
+              }
             } else if (st === YT.PlayerState.BUFFERING || st === YT.PlayerState.UNSTARTED || st === YT.PlayerState.CUED) {
               this._showStaticInstant();
             } else if (st === YT.PlayerState.PAUSED) {
               if (this.poweredOn) {
                 this._showStaticInstant();
+                // Auto-resume if browser autoplay policy paused an unmuted channel switch
                 try {
                   ev.target.mute();
                   ev.target.playVideo();
+                  if (!this.muted) {
+                    setTimeout(() => {
+                      if (!this.muted && this.shouldPlay && this.playerReady) {
+                        ev.target.unMute();
+                        ev.target.setVolume?.(82);
+                      }
+                    }, 220);
+                  }
                 } catch {
                   // Ignore
                 }
@@ -320,15 +364,18 @@ export class CabinCrtTv {
 
   _startEarlyLoopWatcher() {
     if (this.loopTimer) clearInterval(this.loopTimer);
-    // Rewind 1.0s BEFORE the end of each clip so YouTube's end-screen "More videos" shelf never appears!
+    // Rewind before the end of each clip so YouTube's end-screen "More videos"
+    // shelf never appears, covering the seek with CRT static until the HUD fades.
     this.loopTimer = setInterval(() => {
       if (!this.shouldPlay) return;
       try {
         const dur = this.player.getDuration?.() || 0;
         const cur = this.player.getCurrentTime?.() || 0;
-        if (dur > 5 && dur - cur < 1.0) {
+        if (dur > 5 && dur - cur < 1.5) {
+          this._showStaticInstant();
           this.player.seekTo(0, true);
           this.player.playVideo();
+          this._clearStaticAfter(4500, 4.2);
         }
       } catch {
         // Ignore
@@ -348,19 +395,49 @@ export class CabinCrtTv {
   // Instant 0ms snap to opaque analog CRT snow (so zero YouTube transition/play icon can ever flash!)
   _showStaticInstant() {
     if (this.staticRevealTimer) clearTimeout(this.staticRevealTimer);
+    this.staticRevealTimer = null;
     this.staticEl.classList.add('is-active');
   }
 
-  _clearStaticAfter(delayMs = 900) {
+  _clearStaticAfter(minWallMs = 4500, minPlaySec = 4.2) {
     if (this.staticRevealTimer) clearTimeout(this.staticRevealTimer);
-    this.staticRevealTimer = setTimeout(() => {
-      if (!this.poweredOn) return;
-      // Double-check YouTube is still actively playing before lifting the static veil!
+    const hasTime = typeof this.player?.getCurrentTime === 'function';
+    let startedAt = performance.now();
+    let anchorCur = hasTime ? (this.player.getCurrentTime() || 0) : null;
+
+    const check = () => {
+      this.staticRevealTimer = null;
+      if (!this.poweredOn || !this.shouldPlay) return;
       const state = this.player?.getPlayerState?.();
-      if (state === 1) {
-        this.staticEl.classList.remove('is-active');
+      if (typeof state === 'number' && state !== 1) return;
+
+      const now = performance.now();
+      let playReady = true;
+      if (hasTime) {
+        let cur = 0;
+        let dur = 0;
+        try {
+          cur = this.player.getCurrentTime() || 0;
+          dur = this.player.getDuration?.() || 0;
+        } catch {
+          // Ignore
+        }
+        if (cur < anchorCur - 0.5) {
+          anchorCur = cur;
+          startedAt = now;
+        }
+        const neededPlay = dur > 0 ? Math.min(minPlaySec, dur * 0.5) : minPlaySec;
+        playReady = cur - anchorCur >= neededPlay;
       }
-    }, delayMs);
+
+      if (now - startedAt >= minWallMs && playReady) {
+        this.staticEl.classList.remove('is-active');
+        return;
+      }
+      this.staticRevealTimer = setTimeout(check, 150);
+    };
+
+    this.staticRevealTimer = setTimeout(check, 250);
   }
 
   setChannel(index, { showOsd = true, withStatic = true } = {}) {
@@ -377,9 +454,14 @@ export class CabinCrtTv {
     if (this.playerReady && this.shouldPlay) {
       this.pendingChannelIndex = null;
       try {
-        // Keep every channel silent, including while the new video starts.
-        this.player.mute();
+        // Hot-swap inside the live YT.Player — stays covered in CRT snow until YouTube's HUD hides.
         this.player.loadVideoById({ videoId: ch.videoId, startSeconds: 0 });
+        if (this.muted) {
+          this.player.mute();
+        } else {
+          this.player.unMute();
+          this.player.setVolume?.(82);
+        }
         this.player.playVideo();
       } catch {
         // Ignore
@@ -397,6 +479,36 @@ export class CabinCrtTv {
 
   prevChannel() {
     this.setChannel(this.channelIndex - 1);
+  }
+
+  setMuted(isMuted, { showOsd = true } = {}) {
+    this.muted = Boolean(isMuted);
+    if (!this.muted && !this.poweredOn) {
+      this.setPower(true, { silentOsd: true });
+    } else if (this.playerReady && this.player) {
+      try {
+        if (this.muted) {
+          this.player.mute();
+        } else {
+          this.player.unMute();
+          this.player.setVolume?.(82);
+          const state = this.player.getPlayerState?.();
+          if (typeof state === 'number' && state !== 1) {
+            this.player.playVideo();
+          }
+        }
+      } catch {
+        // Ignore
+      }
+    }
+    if (showOsd) {
+      this._showOsd(this.muted ? 'MUTE' : 'VOL ▮▮▮▮▮▮▮▯', this.currentChannel.ch);
+    }
+  }
+
+  toggleMute() {
+    this.setMuted(!this.muted);
+    return !this.muted;
   }
 
   setPower(on, { silentOsd = false } = {}) {
@@ -427,7 +539,6 @@ export class CabinCrtTv {
   setFocused(isFocused) {
     this.focused = Boolean(isFocused);
     this.rootEl.classList.toggle('is-focused', this.focused);
-    this.shieldEl.style.pointerEvents = this.focused ? 'none' : 'auto';
   }
 
   setVisibility(alpha) {
@@ -437,6 +548,10 @@ export class CabinCrtTv {
     this.visibleAlpha = clamped;
     this.rootEl.style.opacity = clamped.toFixed(3);
     this.rootEl.hidden = clamped <= 0.02;
+    if (this.rootEl.hidden) {
+      if (this.osdTimer) clearTimeout(this.osdTimer);
+      this.osdEl.classList.remove('is-visible');
+    }
     if (changed) this._syncPlayback();
   }
 

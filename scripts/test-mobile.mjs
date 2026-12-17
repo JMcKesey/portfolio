@@ -82,6 +82,7 @@ try {
       pauseVideo() { window.playing = false; }
       mute() { window.tvMuted = true; }
       unMute() { window.tvMuted = false; }
+      setVolume(v) { window.tvVolume = v; }
     } };
   });
 
@@ -200,8 +201,22 @@ try {
   assert(video.x >= frame.x - 1 && video.y >= frame.y - 1 &&
     video.x + video.width <= frame.x + frame.width + 1 &&
     video.y + video.height <= frame.y + frame.height + 1);
+  assert.equal(await page.locator('.crt-click-shield').evaluate(el => getComputedStyle(el).pointerEvents), 'auto');
+  const volKnobX = Math.round(frame.x + frame.width + 48);
+  const volKnobY = Math.round(frame.y + frame.height * 0.5);
+  await page.touchscreen.tap(volKnobX, volKnobY);
+  assert.equal(await page.evaluate(() => window.tvMuted), false);
+  assert.equal(await page.evaluate(() => window.tvVolume), 82);
+  assert((await page.locator('.crt-osd').textContent()).includes('VOL'));
+  await page.touchscreen.tap(volKnobX, volKnobY);
+  assert.equal(await page.evaluate(() => window.tvMuted), true);
+  assert((await page.locator('.crt-osd').textContent()).includes('MUTE'));
+  await page.touchscreen.tap(volKnobX, volKnobY);
+  assert.equal(await page.evaluate(() => window.tvMuted), false);
   await tap('#btn-home');
   await page.waitForFunction(() => !window.playing);
+  assert.equal(await page.evaluate(() => window.tvMuted), true);
+  assert.equal(await page.locator('.crt-static-burst').evaluate(el => el.classList.contains('is-active')), true);
 
   // Watch the actual lift and turn. At rest the letters should be rendered
   // at native size, with no remaining perspective scale on the text.
