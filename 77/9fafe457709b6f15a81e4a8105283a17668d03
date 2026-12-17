@@ -1,0 +1,26 @@
+src/entry.js
+  s_31758dc43a4bd1::t_48ca153c34d006 90-93
+  s_31758dc43a4bd1::t_780a2107848556 1,89
+package.json
+  s_31758dc43a4bd1::t_9bc4014a3fff99 20
+index.html
+  s_31758dc43a4bd1::t_8f63665b29d793 7
+package-lock.json
+  s_31758dc43a4bd1::t_6fab530fd5bb4d 11,1025-1066
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "779fafe457709b6f15a81e4a8105283a17668d03",
+  "prompts": {},
+  "sessions": {
+    "s_31758dc43a4bd1": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27fcd-4afb-7112-b5cc-87ebb812f66c",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Jonathan Mckesey <jonathanmckesey@gmail.com>"
+    }
+  }
+}
