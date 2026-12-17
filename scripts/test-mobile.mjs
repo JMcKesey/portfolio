@@ -456,15 +456,41 @@ try {
   await tap('#btn-sound');
   await page.waitForFunction(() => window.cabinContext.state === 'running');
   await page.waitForTimeout(1500);
-  await page.touchscreen.tap(237, 568);
-  await page.waitForSelector('#hud-audio-corner[hidden]', { state: 'attached' });
-  await page.waitForTimeout(1500);
   assert.equal(await page.locator('#sc-cassette-iframe').count(), 0);
-  await page.touchscreen.tap(215, 588);
+  async function pickUpDeck() {
+    await page.touchscreen.tap(237, 568);
+    await page.waitForSelector('#hud-audio-corner[hidden]', { state: 'attached' });
+    await page.waitForTimeout(1500);
+  }
+  await pickUpDeck();
   await page.waitForFunction(() => window.cassette.playing);
   assert.equal(await page.evaluate(() => window.cassette.volume), 1);
+  const pickedTrack = await page.evaluate(() => window.cassette.url);
+  await page.touchscreen.tap(38, 405);
+  await inView('#btn-tv');
+  assert.equal(await page.evaluate(() => window.cassette.playing), false);
+  // Neither a late iframe event nor restoring a tab can restart music on the desk.
+  await page.evaluate(() => { window.cassette.play(); window.cassette.finish(); });
+  await changeVisibility(true);
+  await changeVisibility(false);
+  await page.waitForTimeout(1500);
+  assert.equal(await page.evaluate(() => window.cassette.playing), false);
+  assert.equal(await page.evaluate(() => window.cabinContext.state), 'running');
+  await pickUpDeck();
+  assert.equal(await page.evaluate(() => window.cassette.playing), true);
+  assert.equal(await page.evaluate(() => window.cassette.url), pickedTrack);
+  await page.touchscreen.tap(122, 588);
+  assert.equal(await page.evaluate(() => window.cassette.playing), false);
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(1500);
+  await pickUpDeck();
+  assert.equal(await page.evaluate(() => window.cassette.playing), false, 'Manual pause must persist');
+  await page.touchscreen.tap(215, 588);
+  await page.waitForFunction(() => window.cassette.playing);
+  await tap('#btn-home');
+  assert.equal(await page.evaluate(() => window.cassette.playing), false);
   assert.deepEqual(errors, []);
-  console.log('Phones with locked media volume wait for explicit cassette playback');
+  console.log('Locked-volume phones only play while held and preserve manual pause');
 } finally {
   await browser?.close();
   await server.close();

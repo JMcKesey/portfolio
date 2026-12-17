@@ -196,6 +196,7 @@ export const PORTFOLIO_DATA = {
   cassettes: [
     {
       id: 'hierogliphix',
+      desktopVolume: 10,
       title: 'Hierogliphix',
       artist: 'punyu munyu',
       sharpieTitle: 'HIEROGLIPHIX',
@@ -208,6 +209,7 @@ export const PORTFOLIO_DATA = {
     },
     {
       id: 'climax',
+      desktopVolume: 6,
       title: 'Climax',
       artist: 'Slum Village',
       sharpieTitle: 'CLIMAX (1999)',
@@ -220,6 +222,7 @@ export const PORTFOLIO_DATA = {
     },
     {
       id: 'tobira-no-fuyu',
+      desktopVolume: 12,
       title: '扉の冬 (1973)',
       artist: 'Minako Yoshida',
       sharpieTitle: 'TOBIRA NO FUYU',
@@ -232,6 +235,7 @@ export const PORTFOLIO_DATA = {
     },
     {
       id: 'dirty-bird',
+      desktopVolume: 4,
       title: 'Dirty Bird (Sendin My Luv)',
       artist: 'dazegxd',
       sharpieTitle: 'DIRTY BIRD',

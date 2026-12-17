@@ -279,22 +279,21 @@ function loadCrtTv() {
   return crtTvPromise;
 }
 
-// SoundCloud's widget uses a 0–100 scale, independent of the cabin mix.
-const CASSETTE_VOLUME = touchDevice ? 0.5 : 2.5;
-
-// Some mobile browsers only honor the device volume. Don't start a loud
-// track there just because a tap unlocked the cabin's ambient sounds.
-function canSetMediaVolume() {
-  if (!touchDevice) return true;
+// An iPhone can report the requested widget level and still play at device
+// volume. Also cover iPad desktop mode and other phones with read-only volume.
+function requiresCassettePickup() {
+  if (!touchDevice) return false;
+  if (/iPhone|iPad|iPod/.test(navigator.userAgent) ||
+      (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) return true;
   try {
     const probe = document.createElement('audio');
     probe.volume = 0.5;
-    return probe.volume === 0.5;
+    return probe.volume !== 0.5;
   } catch {
-    return false;
+    return true;
   }
 }
-const autoStartCassette = canSetMediaVolume();
+const pickupOnly = requiresCassettePickup();
 
 // Queue a random cassette track on every page load (synced with the physical 3D tape inside the deck!)
 function pickRandomStartupTape() {
@@ -319,22 +318,22 @@ function pickRandomStartupTape() {
 }
 
 const initialTape = pickRandomStartupTape() || PORTFOLIO_DATA.cassettes[0];
-let currentTapeId = initialTape.id;
-let cassettePlaying = false;
-let cassettePaused = false;
+let currentTape = initialTape;
+let cassetteMode = 'stop';
 const getTapeById = (id) =>
   PORTFOLIO_DATA.cassettes.find((c) => c.id === id) || PORTFOLIO_DATA.cassettes[0];
 
-const scPlayer = new SoundCloudCassettePlayer(initialTape.url, CASSETTE_VOLUME, () => {
-  // Auto-advance to the next cassette on top of the stack when a song finishes!
-  if (cabin && audio.enabled && cassettePlaying) {
-    const nextId = cabin.cycleNextTape();
-    const track = getTapeById(nextId);
-    currentTapeId = track.id;
-    audio.playCassetteSwap();
-    cabin.setCassetteTransport({ playing: true, paused: false, pulseButton: 'next' });
-    scPlayer.loadTrack(track.url, true);
-  }
+// SoundCloud uses a 0–100 scale. Match the different recordings on desktop
+// and keep the quieter mobile mix on devices that honor volume changes.
+function cassetteVolume(lift) {
+  return (touchDevice ? 0.5 : currentTape.desktopVolume ?? 6) * (1 + lift);
+}
+
+const scPlayer = new SoundCloudCassettePlayer(initialTape.url, cassetteVolume(0), () => {
+  if (!cabin || !scPlayer.shouldPlay || document.hidden) return;
+  cabin.cycleNextTape();
+  audio.playCassetteSwap();
+  syncCassette({ pulseButton: 'next' });
 });
 
 function showToast() {
@@ -1091,7 +1090,7 @@ function toggleTvVolumeDial() {
     loadCrtTv().then(() => toggleTvVolumeDial());
     return;
   }
-  const unmuted = crtTv.toggleMute();
+  crtTv.toggleMute();
   if (cabin) {
     cabin.setTvKnobState({
       muted: crtTv.muted,
@@ -1099,12 +1098,7 @@ function toggleTvVolumeDial() {
     });
   }
   audio.playTvKnobClick(false);
-  // Avoid clashing audio: pause cassette music while listening to TV audio
-  if (unmuted && audio.enabled) {
-    scPlayer.pause();
-  } else if (!unmuted && audio.enabled && cassettePlaying) {
-    scPlayer.play();
-  }
+  syncCassette();
 }
 
 function toggleTvPowerButton() {
@@ -1117,9 +1111,7 @@ function toggleTvPowerButton() {
     cabin.setTvKnobState({ poweredOn: isOn });
   }
   audio.playTvPowerSwitch(isOn);
-  if (!isOn && !crtTv.muted && audio.enabled && cassettePlaying) {
-    scPlayer.play();
-  }
+  syncCassette();
 }
 
 function selectBookshelfBook(bookId) {
@@ -1232,7 +1224,6 @@ function setStation(stationId, { silent = false } = {}) {
     if (crtTv && !crtTv.muted) {
       crtTv.setMuted(true, { showOsd: false });
       cabin.setTvKnobState({ muted: true });
-      if (audio.enabled && cassettePlaying) scPlayer.play();
     }
   }
 
@@ -1268,6 +1259,7 @@ function setStation(stationId, { silent = false } = {}) {
 
   // Pick up & tilt the physical cassette player toward the viewer when entering Cassette view, and set it back down when leaving!
   cabin.setCassettePickedUp(stationId === 'cassette');
+  syncCassette();
 
   // Pick up & flip the propped-up vintage mantel postcard when entering 1 About, and set it back on the mantel when leaving!
   const openingAbout = stationId === 'about';
@@ -1503,110 +1495,67 @@ function updateSoundStatus() {
   soundLabel.textContent = playing ? 'Sound On' : audio.enabled ? 'Play sound' : 'Sound Off';
 }
 
-function setSound(enabled, { autoplay = false, startCassette = autoStartCassette } = {}) {
-  if (enabled) audio.enable({ autoplay });
-  else audio.disable();
-  audio.ctx?.addEventListener('statechange', updateSoundStatus);
-  updateSoundStatus();
-  cassettePlaying = enabled && startCassette;
-  cassettePaused = false;
-  cabin?.setCassetteTransport({ playing: cassettePlaying, paused: false, pulseButton: enabled ? undefined : 'stop' });
-  if (cassettePlaying) {
-    const startMusic = (ctx) => {
-      if (!audio.enabled || !cassettePlaying) return;
-      if (crtTv && !crtTv.muted && crtTv.poweredOn) return;
-      scPlayer.play(autoplay ? ctx : null);
-    };
-    if (realAudio) startMusic(realAudio.ctx);
-    else loadAudio().then((a) => startMusic(a.ctx));
-  } else {
+// Keep the visitor's Play/Pause/Stop choice separate from temporarily
+// putting down the deck or listening to the TV. All tape changes use this
+// path too, including a tap on the stack from the room overview.
+function syncCassette({ autoplay = false, pulseButton } = {}) {
+  if (!cabin) return;
+  const inRange = !pickupOnly || activeStation === 'cassette';
+  const playing = audio.enabled && cassetteMode === 'play' && inRange;
+  cabin.setCassetteTransport({ playing, paused: cassetteMode === 'pause', pulseButton });
+  const audible = playing && !(crtTv?.poweredOn && !crtTv.muted);
+  const tapeId = cabin.getLoadedTapeId();
+  if (tapeId !== currentTape.id) {
+    currentTape = getTapeById(tapeId);
+    scPlayer.loadTrack(currentTape.url, audible, cassetteVolume(cabin.getCassetteLift()));
+  } else if (audible && !scPlayer.shouldPlay) {
+    scPlayer.play(autoplay ? audio.ctx : null);
+  } else if (!audible && scPlayer.shouldPlay) {
     scPlayer.pause();
   }
 }
 
+function setSound(enabled, { autoplay = false } = {}) {
+  if (enabled) audio.enable({ autoplay });
+  else audio.disable();
+  audio.ctx?.addEventListener('statechange', updateSoundStatus);
+  updateSoundStatus();
+  cassetteMode = enabled ? 'play' : 'stop';
+  if (enabled && !realAudio) loadAudio().then(() => syncCassette({ autoplay }));
+  else syncCassette({ autoplay, pulseButton: enabled ? undefined : 'stop' });
+}
+
 function handleCassetteButton(btn) {
   if (!cabin) return;
-  if (btn === 'play') {
-    if (!audio.enabled) {
-      setSound(true, { startCassette: true });
-    } else {
-      cassettePlaying = true;
-      cassettePaused = false;
-      scPlayer.play();
-    }
-    audio.playCassetteButton('play');
-    cabin.setCassetteTransport({ playing: true, paused: false, pulseButton: 'play' });
-    const track = getTapeById(currentTapeId);
-    showToast(`► Playing: ${track.title} — ${track.artist}`);
-  } else if (btn === 'pause') {
-    if (cassettePlaying) {
-      cassettePlaying = false;
-      cassettePaused = true;
-      scPlayer.pause();
-      audio.playCassetteButton('pause');
-      cabin.setCassetteTransport({ playing: false, paused: true, pulseButton: 'pause' });
-      showToast('❚❚ Cassette paused');
-    } else if (cassettePaused || autoStartCassette) {
-      // Pressing Pause again while paused releases Pause and resumes Play (like a real latching deck!)
-      if (!audio.enabled) setSound(true);
-      cassettePlaying = true;
-      cassettePaused = false;
-      scPlayer.play();
-      audio.playCassetteButton('play');
-      cabin.setCassetteTransport({ playing: true, paused: false });
-      const track = getTapeById(currentTapeId);
-      showToast(`► Resumed: ${track.title} — ${track.artist}`);
-    }
+  if (btn === 'pause') {
+    if (cassetteMode === 'stop') return;
+    cassetteMode = cassetteMode === 'pause' ? 'play' : 'pause';
+    audio.playCassetteButton(cassetteMode);
+    syncCassette({ pulseButton: cassetteMode === 'pause' ? 'pause' : undefined });
   } else if (btn === 'stop') {
-    cassettePlaying = false;
-    cassettePaused = false;
-    scPlayer.pause();
+    cassetteMode = 'stop';
     audio.playCassetteButton('stop');
-    cabin.setCassetteTransport({ playing: false, paused: false, pulseButton: 'stop' });
-    showToast('■ Cassette stopped');
-  } else if (btn === 'next') {
+    syncCassette({ pulseButton: 'stop' });
+  } else if (btn === 'play' || btn === 'next' || btn === 'prev') {
+    if (btn === 'next') cabin.cycleNextTape();
+    if (btn === 'prev') cabin.cyclePrevTape();
     if (!audio.enabled) setSound(true);
-    const nextId = cabin.cycleNextTape();
-    const track = getTapeById(nextId);
-    currentTapeId = track.id;
-    cassettePlaying = true;
-    cassettePaused = false;
-    audio.playCassetteButton('skip');
-    audio.playCassetteSwap();
-    cabin.setCassetteTransport({ playing: true, paused: false, pulseButton: 'next' });
-    scPlayer.loadTrack(track.url, true);
-    showToast(`►► Next: ${track.title} — ${track.artist}`);
-  } else if (btn === 'prev') {
-    if (!audio.enabled) setSound(true);
-    const prevId = cabin.cyclePrevTape();
-    const track = getTapeById(prevId);
-    currentTapeId = track.id;
-    cassettePlaying = true;
-    cassettePaused = false;
-    audio.playCassetteButton('skip');
-    audio.playCassetteSwap();
-    cabin.setCassetteTransport({ playing: true, paused: false, pulseButton: 'prev' });
-    scPlayer.loadTrack(track.url, true);
-    showToast(`◄◄ Previous: ${track.title} — ${track.artist}`);
+    cassetteMode = 'play';
+    audio.playCassetteButton(btn === 'play' ? 'play' : 'skip');
+    if (btn !== 'play') audio.playCassetteSwap();
+    syncCassette({ pulseButton: btn });
   }
 }
 
 function switchCassetteTape(tapeId) {
   if (!cabin) return;
-  const track = getTapeById(tapeId);
+  const changed = cabin.selectTape(tapeId);
   if (!audio.enabled) setSound(true);
-  const changed = cabin.selectTape(track.id);
-  currentTapeId = track.id;
-  cassettePlaying = true;
-  cassettePaused = false;
-  cabin.setCassetteTransport({ playing: true, paused: false });
-  scPlayer.loadTrack(track.url, true);
-  if (changed) {
-    audio.playCassetteSwap();
-    showToast(`Now Playing: ${track.title} — ${track.artist}`);
-  } else {
-    audio.playDeviceSelect();
-  }
+  cassetteMode = 'play';
+  if (changed) audio.playCassetteSwap();
+  else audio.playDeviceSelect();
+  if (pickupOnly && activeStation !== 'cassette') setStation('cassette');
+  else syncCassette();
 }
 
 function toggleSound() {
@@ -2633,7 +2582,7 @@ function animate(now) {
     cabin.update(dt, elapsed);
     // Follow the physical lift, capping the fade at 16 changes per pickup.
     const lift = Math.round(cabin.getCassetteLift() * 16) / 16;
-    scPlayer.setVolume(CASSETTE_VOLUME * (1 + lift));
+    scPlayer.setVolume(cassetteVolume(lift));
     mobileJournal?.update(cabin, camera);
     cabin.updateDetails(dt, camera, pointerSmooth, activeStation);
     cabin.updateDetectiveBoard(dt, camera, pointerSmooth);

@@ -144,8 +144,10 @@ export class SoundCloudCassettePlayer {
     this._syncPlayback();
   }
 
-  loadTrack(trackUrl, autoPlay = true) {
+  loadTrack(trackUrl, autoPlay = true, volume = this.volume) {
     this.shouldPlay = Boolean(autoPlay);
+    // Apply the new tape's mix when it is ready, never to the outgoing song.
+    this.volume = Math.max(0, Math.min(100, volume));
     // Queue the selected tape locally until playback is requested.
     if (!this.iframe) {
       this.currentUrl = trackUrl;
