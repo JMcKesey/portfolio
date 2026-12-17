@@ -1,3 +1,4 @@
+import {drawNote,preparePhoto} from './postcard-art.js';
 import { createPaperFlight } from './paper-plane.js';
 import { showWelcome } from './welcome.js';
 import { touchDevice } from './device.js';
@@ -363,34 +364,124 @@ let cabin = null;
 let activeStation = 'overview';
 let flight;
 let finishFlight;
+let atDesk = true;
+let deskPan = 0;
+let usingComputer = false;
+const roomSwitch = document.querySelector('#room-switch');
+const landingControl = document.querySelector('#replay-landing');
+const stillMotion = matchMedia('(prefers-reduced-motion: reduce)');
+const previewOptions = new URLSearchParams(location.search);
+let waitingForLanding = previewOptions.has('ready') && !previewOptions.has('intro');
+const root = document.documentElement;
+function frameDesk() {
+  const showing = activeStation === 'overview';
+  root.classList.toggle('at-desk', showing && atDesk);
+  root.classList.toggle('using-computer', usingComputer);
+  roomSwitch.hidden = !showing;
+  root.classList.toggle('landing', !!finishFlight);
+  landingControl.textContent = waitingForLanding
+    ? 'Land the plane →'
+    : finishFlight
+      ? 'Skip landing →'
+      : '↻ Replay landing';
+  root.classList.toggle('awaiting-landing', waitingForLanding);
+  roomSwitch.textContent = usingComputer
+    ? '↙ Back to desk'
+    : atDesk
+      ? 'Explore the cabin ↗'
+      : '↙ Back to desk';
+  lastInput = performance.now();
+}
+function changeView() {
+  finishFlight?.();
+  if (!cabin) return;
+  if (usingComputer) {
+    usingComputer = false;
+    cabin.computer.screen.open('home');
+  } else atDesk = !atDesk;
+  resetOverviewLook();
+  frameDesk();
+}
+roomSwitch.addEventListener('click', changeView);
+function openMonitor(key) {
+  if (!cabin) return;
+  finishFlight?.();
+  const os = cabin.computer.screen;
+  if (key === 'about' || key === 'links' || key === 'board') {
+    setStation(key === 'board' ? 'work' : key);
+    return;
+  }
+  atDesk = true;
+  usingComputer = true;
+  os.open(key);
+  frameDesk();
+  audio.playBackClick();
+}
+for (const button of document.querySelectorAll('[data-app]')) {
+  button.addEventListener('click', () => openMonitor(button.dataset.app));
+}
+// For replays, start on the final approach with the same postcard artwork.
+function prepareDesk(animate = true) {
+  const note = document.createElement('canvas'),
+    photo = document.createElement('canvas');
+  note.width = photo.width = 1080;
+  note.height = photo.height = 720;
+  drawNote(note, PORTFOLIO_DATA.aboutPostcard, true)(1);
+  preparePhoto(
+    photo,
+    (draw) => draw(),
+    () => {},
+  );
+  resetOverviewLook();
+  flyPostcard(note, photo, null, true);
+  if (!animate) finishFlight?.();
+}
+function playLanding() {
+  if (waitingForLanding) {
+    waitingForLanding = false;
+    resetOverviewLook();
+    frameDesk();
+    return;
+  }
+  if (finishFlight) return finishFlight();
+  if (cabin && activeStation === 'overview') prepareDesk();
+}
+landingControl.addEventListener('click', playLanding);
+stillMotion.addEventListener('change', () => {
+  if (stillMotion.matches) finishFlight?.();
+});
 
-// The plane replaces the mantel card, including its raycast target. Picking
-// the plane up replays the introduction without resetting the room or audio.
-function flyPostcard(note, photo, done) {
-  if (contextLost || canvas.inert || activeStation !== 'overview') return;
-  const holder = cabin.postcardHolder;
-  const targets = cabin.interactiveTargets;
-  flight = createPaperFlight({ scene, camera, landing: cabin.planeLanding, note, photo, audio });
-  holder.visible = false;
-  flight.plane.userData.interactive = { id: 'paper-plane', actionType: 'replay', label: 'READ POSTCARD AGAIN' };
-  targets[targets.indexOf(holder)] = flight.plane;
+// Both entry points share the paper, the landing pose, and the hinge movement.
+function flyPostcard(note, photo, done, landingOnly = false) {
+  if (contextLost || (!landingOnly && canvas.inert) || activeStation !== 'overview') return;
+  flight?.dispose();
+  flight = createPaperFlight({
+    scene,
+    camera,
+    landing: cabin.planeLanding,
+    note,
+    photo,
+    audio,
+    computer: cabin.computer,
+    landingOnly,
+  });
+  cabin.setPostcardFlight(flight);
+  cabin.setHoveredId(null);
+  currentHoverMeta = null;
+  tooltipEl.classList.remove('is-visible');
   finishFlight = () => {
     flight.settle();
+    waitingForLanding = false;
     finishFlight = null;
-    done();
+    const end = cabin.computer.view(camera.aspect);
+    camCurrentPos.copy(end.pos);
+    camCurrentTarget.copy(end.target);
+    atDesk = true;
+    done?.();
+    frameDesk();
   };
+  frameDesk();
   return finishFlight;
-}
-
-function restorePostcard() {
-  if (!flight) return;
-  finishFlight?.();
-  const holder = cabin.postcardHolder;
-  holder.visible = true;
-  const targets = cabin.interactiveTargets;
-  targets[targets.indexOf(flight.plane)] = holder;
-  flight.dispose();
-  flight = null;
 }
 
 let selectedDeviceIndex = 0;
@@ -841,6 +932,7 @@ function clampOverviewLook() {
 }
 
 function resetOverviewLook() {
+  deskPan = 0;
   overviewYawGoal = 0;
   overviewPitchGoal = 0;
   overviewZoomGoal = 0;
@@ -1240,11 +1332,16 @@ function renderBookshelfPanel() {
 function setStation(stationId, { silent = false } = {}) {
   if (!cabin) return;
   finishFlight?.();
-  if (stationId === 'about') restorePostcard();
   activeStation = stationId;
+  if (usingComputer) {
+    usingComputer = false;
+    cabin.computer.screen.open('home');
+  }
+  frameDesk();
   lastInput = performance.now();
 
-  const preset = cabin.cameraPresets[stationId] || cabin.cameraPresets.overview;
+  const view = stationId === 'about' && flight ? 'aboutDesk' : stationId;
+  const preset = cabin.cameraPresets[view] || cabin.cameraPresets.overview;
   camGoalPos.copy(preset.pos);
   camGoalTarget.copy(preset.target);
 
@@ -1297,7 +1394,7 @@ function setStation(stationId, { silent = false } = {}) {
   cabin.setCassettePickedUp(stationId === 'cassette');
   syncCassette();
 
-  // Pick up & flip the propped-up vintage mantel postcard when entering 1 About, and set it back on the mantel when leaving!
+  // Read the postcard wherever the visitor left it.
   const openingAbout = stationId === 'about';
   cabin.setAboutPostcardPicked(openingAbout, { showBack: true });
   if (openingAbout && !silent) audio.playPaperTwist(1);
@@ -1680,6 +1777,7 @@ function toggleBlizzard() {
 // HUD LISTENERS & KEYBOARD CONTROLS
 // =========================================================================
 btnHome.addEventListener('click', () => {
+  if (usingComputer || (!atDesk && activeStation === 'overview')) return changeView();
   if (activeStation !== 'overview') {
     setStation('overview');
   } else {
@@ -1749,6 +1847,8 @@ window.addEventListener('keydown', (e) => {
   }
 
   if (key === 'escape') {
+    if (finishFlight) return finishFlight();
+    if (usingComputer) return changeView();
     if (activeStation === 'bookshelf' && cabin?.getInspectedBook()) {
       selectBookshelfBook(null);
     } else if (activeStation === 'work' && cabin?.getInspectedWorkPaper()) {
@@ -1898,6 +1998,13 @@ canvas.addEventListener('pointermove', (e) => {
       canvas.style.cursor = 'grabbing';
     }
     if (overviewLookDrag.moved) {
+      if (atDesk) {
+        if (!usingComputer) {
+          const width = THREE.MathUtils.clamp(camera.aspect, .72, .95);
+          deskPan = THREE.MathUtils.clamp(overviewLookDrag.startDeskPan - dx / window.innerWidth * width, -.62, .96);
+        }
+        return;
+      }
       const lim = getOverviewLookLimits(overviewZoomGoal);
       const yawScale = (lim.halfHFov * 1.95) / Math.max(320, window.innerWidth);
       const pitchScale = (lim.halfVFov * 1.65) / Math.max(320, window.innerHeight);
@@ -1979,6 +2086,7 @@ canvas.addEventListener('pointerdown', (e) => {
       startX: e.clientX,
       startY: e.clientY,
       startYaw: overviewYawGoal,
+      startDeskPan: deskPan,
       startPitch: overviewPitchGoal,
       moved: false,
     };
@@ -2087,6 +2195,7 @@ canvas.addEventListener('pointerup', (e) => {
     const wasDrag = finishBoardDrag();
     if (wasDrag) return;
   }
+  if (finishFlight) return playLanding();
   if (Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y) > 8) return;
 
   // Mobile journal actions live on the paper. Tapping the surrounding desk
@@ -2106,6 +2215,10 @@ canvas.addEventListener('pointerup', (e) => {
   pointerNdc.y = -(e.clientY / window.innerHeight) * 2 + 1;
   raycaster.setFromCamera(pointerNdc, camera);
   const hits = raycaster.intersectObjects(cabin.interactiveTargets, true);
+  if (usingComputer && (!hits.length || !findInteractiveMeta(hits[0].object)?.display)) {
+    changeView();
+    return;
+  }
   if (!hits.length) {
     if (activeStation === 'bookshelf') {
       if (cabin.getInspectedBook()) selectBookshelfBook(null);
@@ -2214,6 +2327,12 @@ canvas.addEventListener('pointerup', (e) => {
     if (meta.id === 'journal-cover') return;
   }
 
+  if (meta.actionType === 'computer') {
+    const key = meta.display && hits[0].uv ? cabin.computer.screen.hit(hits[0].uv)?.key : meta.command;
+    if (usingComputer && !key) return changeView();
+    openMonitor(key);
+    return;
+  }
   if (meta.actionType === 'station') {
     if (meta.station === 'window' && activeStation === 'window') return;
     if (meta.station === 'work' && activeStation === 'work') return;
@@ -2226,10 +2345,11 @@ canvas.addEventListener('pointerup', (e) => {
     }
     setStation(meta.station);
   } else if (meta.actionType === 'replay') {
-    restorePostcard();
     setStation('overview', { silent: true });
     resetOverviewLook();
     showWelcome(true);
+    cabin.computer.lift(0);
+    cabin.computer.brightness(0);
   } else if (meta.actionType === 'about-postcard') {
     if (activeStation !== 'about') {
       setStation('about');
@@ -2243,14 +2363,6 @@ canvas.addEventListener('pointerup', (e) => {
     } else {
       selectBookshelfBook(meta.bookId);
     }
-  } else if (meta.actionType === 'cigar-box') {
-    const isOpen = cabin.toggleCigarBox();
-    audio.playHumidorToggle(isOpen);
-    showToast(isOpen ? 'Cedar humidor opened' : 'Cedar humidor closed');
-  } else if (meta.actionType === 'whisky-glass') {
-    cabin.swirlWhisky();
-    audio.playGlassClink();
-    showToast('Single-malt on the rocks');
   } else if (meta.actionType === 'journal-link') {
     if (activeStation !== 'projects') {
       setStation('projects');
@@ -2407,7 +2519,7 @@ const stationAspect = {
 function animate(now) {
   requestAnimationFrame(animate);
   if (document.hidden || contextLost) return;
-  const interacting = !!finishFlight || now - lastInput < 1500;
+  const interacting = (!!finishFlight && !waitingForLanding) || now - lastInput < 1500;
   const interval = 1000 / (interacting ? 60 : 24);
   const delta = now - lastFrame;
   if (delta < interval - 0.5) return;
@@ -2431,7 +2543,17 @@ function animate(now) {
   desiredPos.copy(mobileCassette?.pos ?? camGoalPos);
   desiredTarget.copy(mobileCassette?.target ?? camGoalTarget);
 
-  if (activeStation === 'overview') {
+  if (activeStation === 'overview' && atDesk && !root.classList.contains('welcoming')) {
+    const dst = cabin.computer.view(camera.aspect, usingComputer);
+    desiredPos.copy(dst.pos);
+    desiredTarget.copy(dst.target);
+    if (!usingComputer) {
+      desiredPos.addScaledVector(cabin.computer.right, deskPan);
+      desiredTarget.addScaledVector(cabin.computer.right, deskPan);
+      desiredPos.x += pointerSmooth.x * 0.022;
+      desiredPos.y += pointerSmooth.y * 0.012;
+    }
+  } else if (activeStation === 'overview') {
     const lookEase = 1 - Math.exp(-dt * 8.5);
     overviewYawCurr += (overviewYawGoal - overviewYawCurr) * lookEase;
     overviewPitchCurr += (overviewPitchGoal - overviewPitchCurr) * lookEase;
@@ -2500,7 +2622,7 @@ function animate(now) {
 
   // Smooth optical FOV zoom on overview (always returns cleanly to 45° for curated stations)
   const targetFov =
-    activeStation === 'overview'
+    activeStation === 'overview' && !atDesk
       ? THREE.MathUtils.lerp(OVERVIEW_BASE_FOV, OVERVIEW_MIN_FOV, overviewZoomCurr)
       : OVERVIEW_BASE_FOV;
   const fitAspect = activeStation === 'links' ? (camera.aspect < 1.1 ? 0.92 : 1.58)
@@ -2516,18 +2638,28 @@ function animate(now) {
     camera.updateProjectionMatrix();
   }
 
+  if (!finishFlight && !root.classList.contains('welcoming')) {
+    if (!flight && activeStation === 'overview') prepareDesk(false);
+    cabin.computer.lift(1);
+    cabin.computer.brightness(1);
+  }
   if (finishFlight) {
-    flight.update(dt);
+    flight.update(waitingForLanding ? 0 : dt);
     if (flight.landed) finishFlight();
   }
   camera.updateMatrixWorld();
   // Clicks raycast independently. Only throttle passive hover after the camera settles.
-  if (pointerOnCanvas && (interacting || now - lastHoverCheck >= 100) &&
+  if (!finishFlight && pointerOnCanvas && (interacting || now - lastHoverCheck >= 100) &&
       !cabin.isBoardDragging() && !radioDialDrag && !overviewLookDrag?.moved) {
     lastHoverCheck = now;
     raycaster.setFromCamera(pointerNdc, camera);
     const hits = raycaster.intersectObjects(cabin.interactiveTargets, true);
     let hitMeta = hits.length ? findInteractiveMeta(hits[0].object) : null;
+    if (hitMeta?.display) {
+      const item = cabin.computer.screen.hit(hits[0].uv);
+      const label = item?.label.toUpperCase() || (usingComputer ? 'BACK TO DESK' : 'OPEN DESKTOP');
+      hitMeta = { ...hitMeta, label };
+    }
     if (hitMeta && hitMeta.actionType === 'pick-book' && activeStation !== 'bookshelf') {
       hitMeta = {
         id: 'cabin-bookshelf',
@@ -2613,6 +2745,9 @@ function animate(now) {
       tooltipEl.textContent = hitMeta.label;
     }
 
+    if (currentHoverMeta?.display && atDesk) {
+      tooltipEl.classList.remove('is-visible');
+    }
     if (currentHoverMeta) {
       const tx = Math.min(window.innerWidth - 260, pointerClientX + 16);
       const ty = Math.max(66, pointerClientY - 28);
@@ -2685,8 +2820,15 @@ export async function startCabin(onReady) {
   const finishReady = renderer.compileAsync(new THREE.Mesh(quad, finishPass.material), passCamera);
 
   cabin = await buildCabinScene(scene, loadCrtTv, maxAniso, prepareShelf, firstFrameDone.promise, initialTape.id);
-  camGoalPos.copy(cabin.cameraPresets.overview.pos);
-  camGoalTarget.copy(cabin.cameraPresets.overview.target);
+  frameDesk();
+  const intro = root.classList.contains('welcoming');
+  const animateLanding = !stillMotion.matches && !previewOptions.has('desk');
+  const opening = intro ? cabin.cameraPresets.overview : animateLanding
+    ? cabin.computer.approach(camera.aspect)
+    : cabin.computer.view(camera.aspect);
+  if (!intro) prepareDesk(animateLanding);
+  camGoalPos.copy(opening.pos);
+  camGoalTarget.copy(opening.target);
   camCurrentPos.copy(camGoalPos);
   camCurrentTarget.copy(camGoalTarget);
   camera.position.copy(camCurrentPos);

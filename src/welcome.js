@@ -2,7 +2,6 @@ import { drawNote, preparePhoto } from './postcard-art.js';
 import { PORTFOLIO_DATA } from './portfolio-data.js';
 
 const welcome = document.querySelector('#welcome');
-const seenKey = 'cabin:postcard-read';
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 let sound, launch;
 
@@ -12,12 +11,6 @@ export function connectWelcome(audio, fly) {
 }
 
 export function showWelcome(replay = false) {
-  try {
-    if (!replay && localStorage.getItem(seenKey)) return;
-  } catch {
-    /* Storage can be disabled. The card still works for this visit. */
-  }
-
   const letter = document.querySelector('#letter');
   const photo = letter.querySelector('.letter-photo');
   const note = letter.querySelector('.letter-note');
@@ -134,9 +127,6 @@ export function showWelcome(replay = false) {
     stop();
     observer.disconnect();
     lifetime.abort();
-    try {
-      localStorage.setItem(seenKey, '1');
-    } catch {}
     document.documentElement.classList.remove('welcoming');
     if (welcome.contains(document.activeElement))
       document.getElementById('btn-home').focus({ preventScroll: true });

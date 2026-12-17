@@ -113,6 +113,12 @@ try {
   });
 
   const tap = selector => page.locator(selector).tap();
+  async function exploreCabin() {
+    await page.waitForSelector('html.at-desk:not(.welcoming):not(.landing) #room-switch');
+    await tap('#room-switch');
+    await page.waitForSelector('#btn-bookshelf:enabled');
+    await page.waitForTimeout(1500);
+  }
   async function inView(selector) {
     const { width, height } = page.viewportSize();
     const box = await page.locator(selector).boundingBox();
@@ -147,8 +153,10 @@ try {
   await tap('#enter-cabin');
   await page.waitForSelector('#welcome.flying');
   await page.waitForSelector('#welcome', { state: 'hidden' });
+  await inView('#replay-landing');
+  await exploreCabin();
   // The plane replaces the mantel card until the visitor picks it up again.
-  await page.touchscreen.tap(293, 574);
+  await page.touchscreen.tap(250, 571);
   await page.waitForSelector('#welcome:not([hidden]) .letter-photo');
   await tap('.letter-photo');
   await page.waitForSelector('#letter[data-face="note"]:not(.turning)');
@@ -156,6 +164,7 @@ try {
   await page.waitForSelector('#welcome.flying');
   await tap('#enter-cabin');
   await page.waitForSelector('#welcome', { state: 'hidden' });
+  await exploreCabin();
   console.log('Intro, flight to the desk, replay and skip passed');
   assert.equal(await page.locator('#sound-label').textContent(), 'Sound On');
   for (let i = 0; i < 8; i++) {
@@ -241,7 +250,7 @@ try {
     window.cassette.levels = [];
     return window.cassette.plays;
   });
-  await page.touchscreen.tap(237, 568);
+  await page.touchscreen.tap(225, 556);
   await page.waitForSelector('#hud-audio-corner[hidden]', { state: 'attached' });
   await page.waitForTimeout(1500);
   const levels = await page.evaluate(() => window.cassette.levels);
@@ -339,6 +348,15 @@ try {
   await page.waitForSelector('#postcard-ink', { state: 'hidden' });
   await page.waitForTimeout(600);
   await page.touchscreen.tap(194, 420);
+  await checkPaper('#postcard-ink', PORTFOLIO_DATA.aboutPostcard.message);
+  // About must fold the note back onto the desk. The same tap should
+  // still pick up the plane after reading and flipping both sides.
+  await tap('#btn-home');
+  await page.waitForSelector('#postcard-ink', { state: 'hidden' });
+  await page.waitForTimeout(1100);
+  await page.touchscreen.tap(250, 571);
+  await page.waitForSelector('#welcome .letter-photo');
+  await tap('[data-station="about"]');
   await checkPaper('#postcard-ink', PORTFOLIO_DATA.aboutPostcard.message);
   await tap('[data-station="work"]');
   await page.waitForTimeout(1500);
@@ -480,16 +498,20 @@ try {
     });
   });
   await page.setViewportSize({ width: 390, height: 844 });
+  // Returning visitors may still have the old dismissal flag.
+  await page.evaluate(() => localStorage.setItem('cabin:postcard-read', '1'));
   await page.reload({ waitUntil: 'domcontentloaded' });
-  assert(await page.locator('#welcome').isHidden(), 'Intro repeated on a return visit');
-  await page.waitForSelector('#btn-bookshelf:enabled');
+  await page.waitForSelector('#welcome .letter-photo');
+  assert(await page.locator('.letter-note').isHidden(), 'Reload should start on the photo side');
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('#btn-bookshelf:enabled', { state: 'attached' });
   await page.waitForFunction(() => ['suspended', 'interrupted'].includes(window.cabinContext?.state));
   await tap('#btn-sound');
   await page.waitForFunction(() => window.cabinContext.state === 'running');
-  await page.waitForTimeout(1500);
+  await exploreCabin();
   assert.equal(await page.locator('#sc-cassette-iframe').count(), 0);
   async function pickUpDeck() {
-    await page.touchscreen.tap(237, 568);
+    await page.touchscreen.tap(225, 556);
     await page.waitForSelector('#hud-audio-corner[hidden]', { state: 'attached' });
     await page.waitForTimeout(1500);
   }

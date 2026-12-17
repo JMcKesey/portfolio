@@ -114,3 +114,9 @@
 
 /* The TV iframe has its own compositor layer above WebGL. */
 #welcome.flying ~ #css3d-layer { visibility: hidden; }
+
+/* Clear the flight path until the desk comes into focus. */
+@media (prefers-reduced-motion: no-preference) {
+  #welcome ~ .hud-top { transition: opacity .35s, visibility .35s; }
+  #welcome.flying ~ .hud-top { opacity: 0; visibility: hidden; }
+}

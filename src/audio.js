@@ -686,6 +686,25 @@ export class CabinAudio {
     }
   }
 
+  playLaptopWake() {
+    if (!this._ready()) return;
+    // A short, soft two-note startup cue through the existing sound toggle.
+    const start = this.ctx.currentTime;
+    for (const [hz, delay, level] of [[392, 0, .043], [587.33, .087, .035], [784, .087, .012]]) {
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      const t = start + delay;
+      osc.type = 'sine';
+      osc.frequency.value = hz;
+      gain.gain.setValueAtTime(0, t);
+      gain.gain.linearRampToValueAtTime(level, t + .014);
+      gain.gain.exponentialRampToValueAtTime(.0001, t + .79);
+      osc.connect(gain).connect(this.masterGain);
+      osc.start(t);
+      osc.stop(t + .8);
+    }
+  }
+
   playDeviceSelect() {
     if (!this._ready()) return;
     const now = this.ctx.currentTime;

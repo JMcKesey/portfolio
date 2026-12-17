@@ -16,7 +16,7 @@ export function watchPaperScroll(writing, content) {
 
 // The paper stays in the scene. Only the ink is drawn at the display's native
 // resolution, outside the reduced-resolution WebGL and lens passes.
-export function createPaperInk(id) {
+export function createPaperInk(id, onSize) {
   const page = document.getElementById(id);
   const header = document.querySelector('.hud-top');
   const clip = new Matrix4();
@@ -37,6 +37,7 @@ export function createPaperInk(id) {
     page.style.height = height + 'px';
     page.style.marginLeft = -width / 2 + 'px';
     page.style.marginTop = -height / 2 + 'px';
+    onSize?.(width, height);
     settled = false;
   }
 

@@ -1,3 +1,4 @@
+import { buildComputer } from './workstation.js';
 import { touchDevice } from './device.js';
 import * as THREE from 'three';
 import { batchFixedMeshes } from './batch.js';
@@ -1393,10 +1394,12 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, prepareSh
   const aboutPostcardCtrl = buildAboutPostcard({
     queuePaint,
     hearthGroup,
+    scene,
     portfolioData: PORTFOLIO_DATA,
     maxAnisotropy,
     registerInteractive,
   });
+  const postcardIndex = interactiveTargets.indexOf(aboutPostcardCtrl.target);
 
   // Interactive Firebox: Real Poly Haven Burned Ash Bed, Scanned Rock Embers, Forged Andirons, & Scanned Logs!
   const fireInteractiveGroup = new THREE.Group();
@@ -1846,6 +1849,9 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, prepareSh
 
   const deskPlaceholder = tablePlaceholder('WoodenTable_01', 2.48, benchGroup);
   const deskSurfaceY = deskPlaceholder.height;
+  // Keep the landing clear of the keyboard and cassette deck.
+  const planeLanding = benchGroup.localToWorld(new THREE.Vector3(-0.702, deskSurfaceY + 0.004, 0.192));
+  const computer = buildComputer(benchGroup, deskSurfaceY, registerInteractive);
   stream.mount('WoodenTable_01', model => {
     const tableRes = placeNormalizedModel(model, {
       targetWidth: 2.48,
@@ -1867,7 +1873,6 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, prepareSh
   });
 
   // Real Poly Haven Articulated Desk Lamp (desk_lamp_arm_01) — C-clamped cleanly onto the LEFT EDGE of WoodenTable_01
-  // aiming straight right & slightly forward directly over the cassette deck, tape stack, cigar box, whisky & leather journal!
   const deskLampBulbMats = [];
   let deskLampBulbMesh = null;
   stream.mount('desk_lamp_arm_01', model => {
@@ -1905,7 +1910,7 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, prepareSh
   });
 
   // Real Poly Haven Cassette Player with HINGED FLAP DOOR, EXACT RECESSED BAY, PICK-UP LIFT & 5 WORKING PIANO-KEY BUTTONS!
-  const deckRestPos = new THREE.Vector3(-0.8, deskSurfaceY, 0.27);
+  const deckRestPos = new THREE.Vector3(-0.885, deskSurfaceY, 0.048);
   const deckWidePos = new THREE.Vector3(-0.84, deskSurfaceY + 0.14, 0.56);
   const deckPortraitPos = new THREE.Vector3(-1.05, deskSurfaceY + 0.24, 0.56);
   const deckPickedPos = deckWidePos.clone();
@@ -2155,14 +2160,13 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, prepareSh
 
   // =========================================================================
   // 7b. HERO PROJECTS CENTERPIECE: HINGED LEATHER ENGINEERING JOURNAL (STARTS CLOSED!)
-  //     + OPEN CEDAR CIGAR HUMIDOR BOX & CUT-CRYSTAL WHISKY GLASS TO ITS LEFT
   // =========================================================================
   const journalGroup = new THREE.Group();
-  journalGroup.position.set(0.42, deskSurfaceY, 0.02);
+  journalGroup.position.set(0.653, deskSurfaceY, 0.02);
   benchGroup.add(journalGroup);
 
   // Stitched Saddle-Leather Desk Blotter grounding the engineering study area on the right half of the desk
-  const blotterW = 1.08;
+  const blotterW = 0.994;
   const blotterD = 0.6;
   const blotterH = 0.008;
   const blotter = new THREE.Mesh(new RoundedBoxGeometry(blotterW, blotterH, blotterD, 1, 0.0025), matLeatherBlotter);
@@ -2636,7 +2640,7 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, prepareSh
 
   // Hand-turned Ebony & Brass Fountain Pen resting visibly beside the left edge of the open journal
   const penGroup = new THREE.Group();
-  penGroup.position.set(-0.4, blotterH + 0.006, 0.06);
+  penGroup.position.set(-0.32, blotterH + 0.006, 0.06);
   penGroup.rotation.y = -0.18;
   const ebonyMat = new THREE.MeshStandardMaterial({ color: '#171412', roughness: 0.28, metalness: 0.12 });
   const penBarrel = new THREE.Mesh(new THREE.CylinderGeometry(0.0052, 0.0044, 0.145, 16), ebonyMat);
@@ -2678,282 +2682,15 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, prepareSh
   tagInteractive(blotter, { id: 'journal-blotter', label: 'ENGINEERING JOURNAL · PROJECTS', actionType: 'station', station: 'projects' });
   interactiveTargets.push(frontCoverPlate, leftBoard, rightBoard, spineBridge, leftPageMesh, journalLinkHit, rightPageMesh, blotter);
 
-  // =========================================================================
-  // 7c. TO THE LEFT OF THE LEATHER DOSSIER: OPEN CEDAR CIGAR BOX & CRYSTAL WHISKY GLASS
-  // =========================================================================
-  // 1) Open Cedar-Lined Mahogany Cigar Humidor Box (x = -0.45, z = -0.14 — directly left of the leather blotter!)
-  const cigarBoxGroup = new THREE.Group();
-  cigarBoxGroup.position.set(-0.45, deskSurfaceY, -0.14);
-  cigarBoxGroup.rotation.y = 0.24;
-  benchGroup.add(cigarBoxGroup);
-
-  const boxW = 0.21;
-  const boxH = 0.052;
-  const boxD = 0.155;
-  const wallT = 0.011;
-  const matCedar = new THREE.MeshStandardMaterial({ color: '#b57b4a', roughness: 0.86, metalness: 0.02 });
-  const matMaduro = new THREE.MeshStandardMaterial({ color: '#3b2113', roughness: 0.78, metalness: 0.03 });
-  const matCigarAshFoot = new THREE.MeshStandardMaterial({ color: '#5c3c24', roughness: 0.94 });
-  const matBandCrimson = new THREE.MeshStandardMaterial({ color: '#7e1a18', roughness: 0.42, metalness: 0.15 });
-  const matBandGold = new THREE.MeshStandardMaterial({ color: '#d8ab4c', roughness: 0.28, metalness: 0.84 });
-
-  // Outer lacquered mahogany walls + cedar inner floor & inner lining
-  const boxBase = new THREE.Mesh(new RoundedBoxGeometry(boxW, 0.012, boxD, 2, 0.002), matWalnut);
-  boxBase.position.y = 0.006;
-  cigarBoxGroup.add(boxBase);
-
-  const cedarFloor = new THREE.Mesh(new THREE.BoxGeometry(boxW - wallT * 2, 0.006, boxD - wallT * 2), matCedar);
-  cedarFloor.position.y = 0.014;
-  cigarBoxGroup.add(cedarFloor);
-
-  // 4 outer mahogany walls with warm Spanish cedar inner liners
-  const wallFBGeo = new RoundedBoxGeometry(boxW, boxH, wallT, 1, 0.002);
-  const linerFBGeo = new THREE.BoxGeometry(boxW - wallT * 2, boxH - 0.012, 0.003);
-  for (const sz of [-1, 1]) {
-    const wMesh = new THREE.Mesh(wallFBGeo, matWalnut);
-    wMesh.position.set(0, boxH * 0.5, sz * (boxD * 0.5 - wallT * 0.5));
-    cigarBoxGroup.add(wMesh);
-    const liner = new THREE.Mesh(linerFBGeo, matCedar);
-    liner.position.set(0, boxH * 0.5 + 0.002, sz * (boxD * 0.5 - wallT - 0.0015));
-    cigarBoxGroup.add(liner);
-  }
-  const wallLRGeo = new RoundedBoxGeometry(wallT, boxH, boxD - wallT * 2, 1, 0.002);
-  const linerLRGeo = new THREE.BoxGeometry(0.003, boxH - 0.012, boxD - wallT * 2);
-  for (const sx of [-1, 1]) {
-    const wMesh = new THREE.Mesh(wallLRGeo, matWalnut);
-    wMesh.position.set(sx * (boxW * 0.5 - wallT * 0.5), boxH * 0.5, 0);
-    cigarBoxGroup.add(wMesh);
-    const liner = new THREE.Mesh(linerLRGeo, matCedar);
-    liner.position.set(sx * (boxW * 0.5 - wallT - 0.0015), boxH * 0.5 + 0.002, 0);
-    cigarBoxGroup.add(liner);
-  }
-
-  // Brass front clasp & rear quadrant hinges
-  const clasp = new THREE.Mesh(new RoundedBoxGeometry(0.032, 0.016, 0.006, 1, 0.001), matAgedBrass);
-  clasp.position.set(0, boxH * 0.72, boxD * 0.5 + 0.002);
-  cigarBoxGroup.add(clasp);
-
-  // Hinged Mahogany Lid (starts propped gracefully open at ~102° showing embossed Reserva Privada label!)
-  let cigarLidOpen = true;
-  let cigarLidAngleCurr = -1.78;
-  const cigarLidPivot = new THREE.Group();
-  cigarLidPivot.position.set(0, boxH, -boxD * 0.5 + wallT * 0.4);
-  cigarLidPivot.rotation.x = cigarLidAngleCurr;
-  cigarBoxGroup.add(cigarLidPivot);
-
-  const lidTop = new THREE.Mesh(new RoundedBoxGeometry(boxW + 0.004, 0.014, boxD + 0.004, 2, 0.003), matWalnut);
-  lidTop.position.set(0, 0.007, boxD * 0.5 - wallT * 0.4);
-  cigarLidPivot.add(lidTop);
-
-  // Vintage gold & crimson inner-lid lithograph label facing the viewer when open!
-  const cigarLabelTex = createCigarBoxLabelTexture(maxAnisotropy, queuePaint);
-  const lidLabel = new THREE.Mesh(
-    new THREE.PlaneGeometry(boxW - 0.03, boxD - 0.03),
-    new THREE.MeshStandardMaterial({ map: cigarLabelTex, roughness: 0.72 })
-  );
-  lidLabel.rotation.x = Math.PI / 2;
-  lidLabel.position.set(0, -0.0005, boxD * 0.5 - wallT * 0.4);
-  cigarLidPivot.add(lidLabel);
-
-  const hingeGeo = new RoundedBoxGeometry(0.02, 0.009, 0.012, 1, 0.001);
-  for (const hx of [-0.064, 0.064]) {
-    const hinge = new THREE.Mesh(hingeGeo, matAgedBrass);
-    hinge.position.set(hx, 0.001, 0.002);
-    cigarLidPivot.add(hinge);
-  }
-
-  // Share geometry across all 8 hand-rolled Maduro cigars inside the cedar humidor
-  const cigarLen = 0.124;
-  const cigarRad = 0.0092;
-  const cigarBarrelGeo = new THREE.CylinderGeometry(cigarRad * 0.96, cigarRad, cigarLen, 14);
-  const cigarCapGeo = new THREE.SphereGeometry(cigarRad * 0.96, 12, 10);
-  const cigarFootGeo = new THREE.CylinderGeometry(cigarRad * 0.92, cigarRad * 0.92, 0.002, 12);
-  const cigarBandGeo = new THREE.CylinderGeometry(cigarRad * 1.03, cigarRad * 1.03, 0.014, 14);
-  const cigarTrimGeo = new THREE.CylinderGeometry(cigarRad * 1.045, cigarRad * 1.045, 0.0022, 14);
-
-  function buildMaduroCigar() {
-    const cg = new THREE.Group();
-    const barrel = new THREE.Mesh(cigarBarrelGeo, matMaduro);
-    barrel.rotation.x = Math.PI / 2;
-    cg.add(barrel);
-    // Rounded triple-cap head at -Z
-    const cap = new THREE.Mesh(cigarCapGeo, matMaduro);
-    cap.position.z = -cigarLen * 0.5;
-    cap.scale.z = 0.85;
-    cg.add(cap);
-    // Open rolled tobacco foot at +Z
-    const foot = new THREE.Mesh(cigarFootGeo, matCigarAshFoot);
-    foot.rotation.x = Math.PI / 2;
-    foot.position.z = cigarLen * 0.5;
-    cg.add(foot);
-    // Embossed crimson & gold cigar band
-    const band = new THREE.Mesh(cigarBandGeo, matBandCrimson);
-    band.rotation.x = Math.PI / 2;
-    band.position.z = -cigarLen * 0.24;
-    cg.add(band);
-    for (const bo of [-0.0072, 0.0072]) {
-      const trim = new THREE.Mesh(cigarTrimGeo, matBandGold);
-      trim.rotation.x = Math.PI / 2;
-      trim.position.z = -cigarLen * 0.24 + bo;
-      cg.add(trim);
-    }
-    return cg;
-  }
-
-  // 6 hand-rolled Maduro cigars lined neatly inside the cedar humidor (bottom layer of 4 + 2 resting on top!)
-  for (let i = 0; i < 6; i++) {
-    const cigar = buildMaduroCigar();
-    const xPos = -0.072 + i * 0.0245 + (i % 2) * 0.001;
-    cigar.position.set(xPos, 0.027, 0.002 + ((i * 7) % 3 - 1) * 0.002);
-    cigar.rotation.y = ((i % 3) - 1) * 0.018;
-    cigarBoxGroup.add(cigar);
-  }
-  // 2 extra cigars stacked casually atop the row inside
-  for (let j = 0; j < 2; j++) {
-    const topCigar = buildMaduroCigar();
-    topCigar.position.set(-0.048 + j * 0.03, 0.043, 0.004);
-    topCigar.rotation.y = (j === 0 ? 0.04 : -0.03);
-    cigarBoxGroup.add(topCigar);
-  }
-  enableShadows(cigarBoxGroup, true, true);
-  registerInteractive('cigar-box', cigarBoxGroup, 'CEDAR HUMIDOR · TOGGLE LID', 'cigar-box');
-
-  // 2) Heavy Cut-Crystal Rocks Glass of Amber Single-Malt Whisky on Stitched Leather Coaster (x = -0.29, z = +0.16)
-  const whiskyGroup = new THREE.Group();
-  whiskyGroup.position.set(-0.29, deskSurfaceY, 0.16);
-  benchGroup.add(whiskyGroup);
-
-  // Stitched round leather coaster with subtle brass rim
-  const coaster = new THREE.Mesh(new THREE.CylinderGeometry(0.056, 0.058, 0.005, 32), matLeatherBlotter);
-  coaster.position.y = 0.0025;
-  coaster.receiveShadow = true;
-  coaster.castShadow = true;
-  whiskyGroup.add(coaster);
-  const coasterRim = new THREE.Mesh(new THREE.TorusGeometry(0.056, 0.0014, 8, 32), matAgedBrass);
-  coasterRim.rotation.x = Math.PI / 2;
-  coasterRim.position.y = 0.0045;
-  whiskyGroup.add(coasterRim);
-
-  // Heavy faceted cut-crystal rocks tumbler (crystal-clear specular glass that never hides or bends away the whisky/ice inside!)
-  const glassBaseY = 0.005;
-  const crystalMat = new THREE.MeshStandardMaterial({
-    color: '#e8f0f6',
-    transparent: true,
-    opacity: 0.24,
-    roughness: 0.04,
-    metalness: 0.12,
-    depthWrite: false,
-    envMapIntensity: 2.2,
-  });
-  const crystalBaseMat = new THREE.MeshStandardMaterial({
-    color: '#d8e4ec',
-    transparent: true,
-    opacity: 0.44,
-    roughness: 0.06,
-    metalness: 0.14,
-    envMapIntensity: 2.2,
-  });
-
-  // Heavy solid crystal bottom puck (classic luxury old-fashioned tumbler weight)
-  const glassBottom = new THREE.Mesh(new THREE.CylinderGeometry(0.039, 0.037, 0.022, 16), crystalBaseMat);
-  glassBottom.position.y = glassBaseY + 0.011;
-  glassBottom.renderOrder = 3;
-  whiskyGroup.add(glassBottom);
-
-  // Faceted 18-sided open crystal tumbler wall + crisp rim highlight
-  const glassPts = [
-    new THREE.Vector2(0.037, 0.0),
-    new THREE.Vector2(0.04, 0.022),
-    new THREE.Vector2(0.046, 0.104),
-    new THREE.Vector2(0.043, 0.1055),
-    new THREE.Vector2(0.0415, 0.104),
-    new THREE.Vector2(0.0365, 0.024),
-    new THREE.Vector2(0.0, 0.023),
-  ];
-  const glassWall = new THREE.Mesh(new THREE.LatheGeometry(glassPts, 18), crystalMat);
-  glassWall.position.y = glassBaseY;
-  glassWall.renderOrder = 4;
-  whiskyGroup.add(glassWall);
-
-  const glassRim = new THREE.Mesh(
-    new THREE.TorusGeometry(0.0442, 0.0018, 10, 32),
-    new THREE.MeshStandardMaterial({
-      color: '#f2f7fb',
-      transparent: true,
-      opacity: 0.52,
-      roughness: 0.04,
-      metalness: 0.14,
-      envMapIntensity: 2.2,
-    })
-  );
-  glassRim.rotation.x = Math.PI / 2;
-  glassRim.position.y = glassBaseY + 0.1045;
-  glassRim.renderOrder = 5;
-  whiskyGroup.add(glassRim);
-
-  // Rich opaque amber single-malt whisky body + glowing golden-amber meniscus surface
-  const whiskyLiquidMat = new THREE.MeshStandardMaterial({
-    color: '#c95c0c',
-    emissive: '#6e2800',
-    emissiveIntensity: 0.58,
-    roughness: 0.08,
-    metalness: 0.08,
-    envMapIntensity: 1.8,
-  });
-  const whiskyLiquid = new THREE.Mesh(new THREE.CylinderGeometry(0.0398, 0.036, 0.048, 28), whiskyLiquidMat);
-  whiskyLiquid.position.y = glassBaseY + 0.022 + 0.024;
-  whiskyLiquid.renderOrder = 1;
-  whiskyGroup.add(whiskyLiquid);
-
-  const meniscusMat = new THREE.MeshStandardMaterial({
-    color: '#e8821a',
-    emissive: '#873502',
-    emissiveIntensity: 0.52,
-    roughness: 0.04,
-    metalness: 0.1,
-    envMapIntensity: 2.1,
-  });
-  const whiskySurface = new THREE.Mesh(new THREE.CircleGeometry(0.04, 28), meniscusMat);
-  whiskySurface.rotation.x = -Math.PI / 2;
-  whiskySurface.position.y = glassBaseY + 0.0705;
-  whiskySurface.renderOrder = 1;
-  whiskyGroup.add(whiskySurface);
-
-  // Two hand-cut frosted crystal ice cubes floating visibly in the amber whisky
-  const iceMat = new THREE.MeshStandardMaterial({
-    color: '#e4f0f8',
-    emissive: '#6b3b14',
-    emissiveIntensity: 0.24,
-    roughness: 0.14,
-    metalness: 0.08,
-    envMapIntensity: 1.9,
-  });
-  const whiskyIceGroup = new THREE.Group();
-  whiskyIceGroup.position.y = glassBaseY + 0.068;
-  whiskyGroup.add(whiskyIceGroup);
-
-  const ice1 = new THREE.Mesh(new RoundedBoxGeometry(0.026, 0.024, 0.026, 2, 0.005), iceMat);
-  ice1.position.set(-0.009, 0.004, 0.006);
-  ice1.rotation.set(0.26, 0.55, -0.2);
-  ice1.renderOrder = 2;
-  whiskyIceGroup.add(ice1);
-
-  const ice2 = new THREE.Mesh(new RoundedBoxGeometry(0.023, 0.021, 0.023, 2, 0.0045), iceMat);
-  ice2.position.set(0.013, 0.002, -0.008);
-  ice2.rotation.set(-0.32, 1.15, 0.28);
-  ice2.renderOrder = 2;
-  whiskyIceGroup.add(ice2);
-
-  let whiskySwirlVel = 0;
-  registerInteractive('whisky-glass', whiskyGroup, 'SINGLE-MALT WHISKY · SWIRL ICE', 'whisky-glass');
-
   await yieldIfBusy();
 
   // =========================================================================
   // 8. STATION 4 (CONTACT RADIO) & PLAYABLE CRT TV UNDER THE BIG SNOWY WINDOW
   // =========================================================================
   const consoleGroup = new THREE.Group();
-  consoleGroup.position.set(2.55, 0, -3.32);
+  // Let the snow behind the laptop read cleanly from the desk.
+  const consoleOffset = 1.045;
+  consoleGroup.position.set(2.55 + consoleOffset, 0, -3.32);
   consoleGroup.rotation.y = -0.1;
   scene.add(consoleGroup);
 
@@ -3281,13 +3018,13 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, prepareSh
 
   // Subtle CRT Glow Light spilling onto console
   const tvGlowLight = new THREE.PointLight('#6ce6d4', 0.65, 2.2, 1.8);
-  tvGlowLight.position.set(2.08, consoleTopY + 0.34, -2.95);
+  tvGlowLight.position.set(2.08 + consoleOffset, consoleTopY + 0.34, -2.95);
   scene.add(tvGlowLight);
 
   // Soft warm diffuse overhead reading fill (positioned high & matte so zero specular glare hits the paper!)
   const journalReadLight = new THREE.PointLight('#ffe6c2', 0, 2.8, 1.4);
   journalReadLight.position.copy(
-    new THREE.Vector3(0.42, deskSurfaceY + 1.04, 0.22).applyMatrix4(benchGroup.matrixWorld)
+    new THREE.Vector3(0.653, deskSurfaceY + 1.04, 0.22).applyMatrix4(benchGroup.matrixWorld)
   );
 
   // Soft warm matte reading fill for inspecting flipped work experience papers up close
@@ -3346,6 +3083,10 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, prepareSh
       pos: new THREE.Vector3(-1.12, 1.96, -0.78),
       target: new THREE.Vector3(-1.12, 1.86, -3.54),
     },
+    aboutDesk: {
+      pos: planeLanding.clone().add(new THREE.Vector3(-0.01, 0.60, 1.08)),
+      target: planeLanding.clone().add(new THREE.Vector3(0, 0.12, 0)),
+    },
     work: {
       // Centered full-screen dead-on view of the right-wall detective corkboard (no sidebar!)
       pos: new THREE.Vector3(1.88, 1.98, -1.65),
@@ -3354,11 +3095,11 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, prepareSh
     projects: {
       // Full-screen dead-center reading view aimed perpendicularly at the picked-up, tilted open journal (no sidebar!)
       pos: new THREE.Vector3(
-        0.42,
+        0.653,
         deskSurfaceY + blotterH + 0.24 + readingDistance * Math.cos(readingAngle),
         0.06 + readingDistance * Math.sin(readingAngle)
       ).applyMatrix4(benchGroup.matrixWorld),
-      target: new THREE.Vector3(0.42, deskSurfaceY + blotterH + 0.24, 0.06).applyMatrix4(benchGroup.matrixWorld),
+      target: new THREE.Vector3(0.653, deskSurfaceY + blotterH + 0.24, 0.06).applyMatrix4(benchGroup.matrixWorld),
     },
     links: {
       // Centered full-screen view framing the Sharpie frequency sheet on the left & the Poly Haven shortwave transceiver on the right, cleanly above #radio-hud!
@@ -3367,8 +3108,8 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, prepareSh
     },
     tv: {
       // Centered straight-on close-up of the vintage CRT TV & physical dials (no sidebar!)
-      pos: new THREE.Vector3(2.22, consoleTopY + 0.27, -2.30),
-      target: new THREE.Vector3(2.09, consoleTopY + 0.25, -3.34),
+      pos: new THREE.Vector3(2.22 + consoleOffset, consoleTopY + 0.27, -2.30),
+      target: new THREE.Vector3(2.09 + consoleOffset, consoleTopY + 0.25, -3.34),
     },
     cassette: {
       // Dead-center close-up of the picked-up cassette player (pulled close, clear of top nav & lamp glare) with the tape stack visible on the left!
@@ -3430,7 +3171,7 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, prepareSh
 
   function syncLightingState() {
     lanternLight.intensity = lanternOn ? 2.9 : 0;
-    deskLampLight.intensity = deskLampOn ? 8.2 : 0;
+    deskLampLight.intensity = deskLampOn ? 5.1 : 0;
     boardLight.intensity = lanternOn || deskLampOn ? 3.2 : 1.0;
     leftPhotoLight.intensity = lanternOn || deskLampOn ? 3.1 : 1.0;
     shelfLight.intensity = lanternOn || deskLampOn ? 3.8 : 1.35;
@@ -3907,21 +3648,6 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, prepareSh
       }
     }
 
-    // 7c-3. Cigar Humidor Lid Hinge & Whisky Ice Cube Gentle Bobbing / Swirl
-    const targetLidAngle = cigarLidOpen ? -1.78 : 0;
-    cigarLidAngleCurr += (targetLidAngle - cigarLidAngleCurr) * Math.min(1, safeDt * 7.5);
-    cigarLidPivot.rotation.x = cigarLidAngleCurr;
-
-    if (Math.abs(whiskySwirlVel) > 0.02) {
-      whiskyIceGroup.rotation.y += safeDt * whiskySwirlVel;
-      whiskySwirlVel *= Math.exp(-safeDt * 2.4);
-    } else {
-      whiskyIceGroup.rotation.y += safeDt * 0.14;
-    }
-    whiskyIceGroup.position.y = glassBaseY + 0.066 + Math.sin(elapsed * 1.9) * 0.0012;
-    ice1.rotation.x = 0.24 + Math.sin(elapsed * 1.4) * 0.04;
-    ice2.rotation.z = 0.28 + Math.cos(elapsed * 1.7) * 0.04;
-
     // 7d. Physical 3D CRT TV Rotary Dials & Power Button spring detent animation
     if (tvChannelKnobPivot) {
       tvChannelAngleCurr += (tvChannelAngleTarget - tvChannelAngleCurr) * Math.min(1, safeDt * 14);
@@ -4052,6 +3778,7 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, prepareSh
 
   function updateAboutPostcard(dt, cam, pointerSmooth) {
     aboutPostcardCtrl.update(dt, cam, pointerSmooth);
+    interactiveTargets[postcardIndex] = aboutPostcardCtrl.target;
     const amt = aboutPostcardCtrl.getPickAmount();
     aboutReadLight.intensity = amt * 1.15;
     if (cam && amt > 0.01) {
@@ -4106,9 +3833,8 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, prepareSh
     updateDetails,
     updateDetectiveBoard,
     updateAboutPostcard,
-    postcardHolder: aboutPostcardCtrl.cardHolder,
-    // The open stretch of wood between the cassette player and glass.
-    planeLanding: benchGroup.localToWorld(new THREE.Vector3(-0.51, deskSurfaceY + 0.004, 0.218)),
+    planeLanding, computer,
+    setPostcardFlight: aboutPostcardCtrl.setFlight,
     updateContactSheet,
     setAboutPostcardPicked: (picked, opts) => aboutPostcardCtrl.setPicked(picked, opts),
     toggleAboutPostcardFlip: () => aboutPostcardCtrl.toggleFlip(),
@@ -4138,13 +3864,6 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, prepareSh
     projectJournal,
     turnJournalTo,
     getJournalIndex: () => currentJournalIdx,
-    toggleCigarBox: () => {
-      cigarLidOpen = !cigarLidOpen;
-      return cigarLidOpen;
-    },
-    swirlWhisky: () => {
-      whiskySwirlVel = 7.5;
-    },
     setSelectedMapNode,
     getBoardDragPlane: () => detectiveBoardCtrl.getBoardPlane(),
     boardBeginDrag: (id, worldPt) => detectiveBoardCtrl.beginDrag(id, worldPt),

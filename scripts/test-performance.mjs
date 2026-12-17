@@ -128,13 +128,20 @@ try {
   assets.resolve();
   await page.waitForFunction(n => performance.getEntriesByType('resource')
     .filter(r => /\.(glb|bin)$/.test(r.name)).length >= n, models.length);
-  await page.waitForFunction(() => window.playing === true);
   assert.equal(received, models.length);
+  // Check all startup transfers before the first click in the live scene.
+  // Exploring the cabin also requests the interactive sound recordings.
+  await page.waitForTimeout(2500);
+  const startupBytes = await page.evaluate(() =>
+    performance.getEntriesByType('resource').reduce((sum, r) => sum + r.encodedBodySize, 0));
+  assert.ok(startupBytes < 4_800_000, 'Startup resource budget exceeded');
+  await page.locator('html.at-desk:not(.landing) #room-switch').click();
+  await page.waitForFunction(() => window.playing === true);
   // Allow the last uploads, shadow refresh and the interaction rate boost to finish.
   await page.waitForTimeout(2500);
   await page.evaluate(() => { window.samples.length = 0; });
   await page.waitForFunction(() => window.samples.length >= 25);
-  const { draws, triangles, fps, bytes } = await page.evaluate(() => {
+  const { draws, triangles, fps, bytes, audioBytes } = await page.evaluate(() => {
     const median = window.samples.slice().sort((a, b) => a.calls - b.calls)[Math.floor(window.samples.length / 2)];
     const duration = window.samples.at(-1).time - window.samples[0].time;
     return {
@@ -142,15 +149,17 @@ try {
       triangles: median.triangles,
       fps: Math.round((window.samples.length - 1) * 1000 / duration),
       bytes: performance.getEntriesByType('resource').reduce((sum, r) => sum + r.encodedBodySize, 0),
+      audioBytes: performance.getEntriesByType('resource')
+        .filter(r => r.name.includes('/assets/audio/')).reduce((sum, r) => sum + r.encodedBodySize, 0),
     };
   });
   const textureMB = await page.evaluate(() => window.textureMB());
-  console.log({ models: received, draws, triangles, fps, bytes, textureMB });
+  console.log({ models: received, draws, triangles, fps, startupBytes, bytes, audioBytes, textureMB });
   assert.ok(textureMB > 50 && textureMB < 155, 'Overview texture budget exceeded');
   assert.ok(triangles > 140_000 && triangles < 200_000, 'Unexpected overview triangle count');
   assert.ok(draws > 100 && draws < 315, 'Unexpected overview draw count');
   assert.ok(fps <= 26, 'Idle frame cap exceeded');
-  assert.ok(bytes < 4_800_000, 'Scene resource budget exceeded');
+  assert.ok(bytes - audioBytes < 4_800_000, 'Scene resource budget exceeded');
 
   const coversLoaded = n => performance.getEntriesByType('resource')
     .filter(r => r.name.includes('/assets/books/')).length === n;

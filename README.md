@@ -9,9 +9,11 @@ npm install
 npm run dev
 ```
 
-On the first visit, flip the Ontario postcard to read the note. Tap the writing to finish it early. Click outside the note or choose **Explore the cabin** to fold it into a plane and follow it down to the desk. Select the plane beside the cassette player to replay the intro. Opening About puts the postcard back on the mantel.
+Each visit starts on the front of the Ontario postcard. Flip it to read the note. Tap the writing to finish it early. Click outside the note or choose **Explore the cabin** to fold it into a plane. As it lands on the desk, the laptop opens. Select the plane to replay the intro. About unfolds the plane from the desk. Leaving About folds it back into the same spot.
 
-Escape and the header links skip the intro. Reduced motion skips the animation. To test a fresh visit, remove `cabin:postcard-read` from local storage and reload.
+From the desk, choose **Explore the cabin** for a wider view or **Replay landing** to repeat the approach. For a quick preview, open `/?ready` to start with the laptop closed or `/?desk` to start with it open.
+
+Escape and the header links skip the intro. Reduced motion skips the animation.
 
 ## Production Build
 

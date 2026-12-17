@@ -9,7 +9,8 @@ const canvas = document.querySelector('#scene-canvas');
 let pendingStation;
 let selected = null;
 
-showWelcome();
+const preview = new URLSearchParams(location.search);
+if (preview.has('intro') || (!preview.has('ready') && !preview.has('desk'))) showWelcome();
 
 function showStation(button) {
   selected = button === selected ? null : button;

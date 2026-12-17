@@ -157,15 +157,25 @@ function contactShadow(portrait) {
 }
 
 const takeoff = 1.78;
-const glide = 2.15;
+const glide = 2.94;
 const touchdown = takeoff + glide;
-const duration = touchdown + 1.45;
+const duration = touchdown + 1.87;
 
-export function createPaperFlight({ scene, camera, landing, note, photo, audio }) {
+export function createPaperFlight({
+  scene,
+  camera,
+  landing,
+  note,
+  photo,
+  audio,
+  computer,
+  landingOnly = false,
+}) {
   const rect = note.getBoundingClientRect();
   const aspect = note.width / note.height;
   const { geometry, fold } = foldedSheet(aspect);
   const materials = [paperMaterial(note, THREE.FrontSide), paperMaterial(photo, THREE.BackSide)];
+  const parkedNote = materials[0].map;
   const plane = new THREE.Mesh(geometry, materials);
   geometry.addGroup(0, geometry.attributes.position.count, 0);
   geometry.addGroup(0, geometry.attributes.position.count, 1);
@@ -184,7 +194,7 @@ export function createPaperFlight({ scene, camera, landing, note, photo, audio }
   const eye = camera.position.clone(),
     facing = camera.quaternion.clone();
   const scale = 0.285;
-  const pixelSize = Math.max(note.clientWidth, note.clientHeight);
+  const pixelSize = Math.max(note.clientWidth, note.clientHeight, 1);
   const depth = Math.max(0.36, (scale * innerHeight * camera.projectionMatrix.elements[5]) / (2 * pixelSize));
   const units = (2 * depth) / (camera.projectionMatrix.elements[5] * innerHeight);
   const start = new THREE.Vector3(
@@ -227,10 +237,21 @@ export function createPaperFlight({ scene, camera, landing, note, photo, audio }
   const cameraTarget = new THREE.Vector3(),
     tracking = new THREE.Quaternion();
   const offset = new THREE.Vector3(0.02, 0.62, 1.08);
+  const pivot = new THREE.Vector3(),
+    drift = new THREE.Vector3();
   const roll = new THREE.Quaternion();
+  const parked = new THREE.Quaternion();
+  // The note faces +Z on the folding mesh and -Z on the reading card.
+  const noteSide = new THREE.Quaternion().setFromAxisAngle(up, PI);
+  if (aspect < 1) {
+    noteSide.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), PI / 2));
+  }
   const cues = [0.04, 0.52, 0.99, 1.39, takeoff, touchdown];
-  let nextCue = 0;
-  let elapsed = 0;
+  let nextCue = landingOnly ? cues.length - 1 : 0;
+  let elapsed = landingOnly ? touchdown - 1.81 : 0;
+  if (landingOnly) fold(takeoff);
+  computer.lift(0);
+  computer.brightness(0);
   let landed = false;
 
   function pose(t, u) {
@@ -271,26 +292,57 @@ export function createPaperFlight({ scene, camera, landing, note, photo, audio }
   }
 
   function follow(t, u) {
-    // Follow the last arc so the landing is readable even on a phone.
-    // Leave the normal camera controller's current/goal positions untouched.
-    const pullBack = smoothstep(t, touchdown + 0.45, duration);
     const followDistance = smoothstep(u, 0.18, 1);
     cameraTarget.copy(plane.position).add(offset);
     camera.position.lerpVectors(eye, cameraTarget, followDistance);
     tracking.setFromRotationMatrix(basis.lookAt(camera.position, plane.position, up));
     camera.quaternion.slerpQuaternions(facing, tracking, smoothstep(t, takeoff - 0.19, takeoff + 0.33));
-    camera.position.lerp(eye, pullBack);
-    camera.quaternion.slerp(facing, pullBack);
+    // Hand the focus from the plane to the lid before touchdown.
+    const after = t - touchdown;
+    const overhead = computer.approach(camera.aspect);
+    const end = computer.view(camera.aspect);
+    const arrive = landingOnly ? 1 : smoothstep(after, -2.38, -1.07);
+    const pullBack = smoothstep(after, -0.04, 1.84);
+    cameraTarget.lerpVectors(overhead.target, end.target, pullBack);
+    pivot.lerpVectors(overhead.pos, end.pos, pullBack);
+    if (!landingOnly && after < 0) {
+      // Travel alongside the plane until it glides over the tabletop.
+      // Interpolating straight to a fixed camera would pass through it.
+      drift.subVectors(plane.position, landing).multiplyScalar(1 - smoothstep(after, -0.79, -0.06));
+      cameraTarget.add(drift);
+      pivot.add(drift);
+    }
+    // Preserve the framing as the hinge moves through its tallest position.
+    const arc = smoothstep(after, 0.2, 1.03) * (1 - smoothstep(after, 1.03, 1.83));
+    cameraTarget.y += 0.072 * arc;
+    pivot.y += 0.052 * arc;
+    pivot.z += 0.124 * arc;
+    if (arrive > 0) {
+      camera.position.lerp(pivot, arrive);
+      cameraTarget.lerpVectors(plane.position, cameraTarget, arrive);
+      camera.lookAt(cameraTarget);
+    }
+
+    // The latch releases on contact. The panel settles against its stop
+    // and the backlight wakes as it rotates into the visitor's line of sight.
+    const swing = smoothstep(after, 0.11, 1.25);
+    computer.lift(swing * 1.014 - 0.014 * smoothstep(after, 1.25, 1.55));
+    computer.brightness(smoothstep(after, 0.91, 1.35));
   }
 
   function update(dt) {
+    const before = elapsed;
     elapsed += dt;
     while (nextCue < cues.length && elapsed >= cues[nextCue]) {
       if (nextCue === 4) audio.playPageFlip(1);
       else audio.playPaperTwist(nextCue % 2 ? -1 : 1, nextCue === 5 ? 0.36 : 0.19);
       nextCue++;
     }
-    const t = THREE.MathUtils.clamp((elapsed - takeoff) / glide, 0, 1);
+    if (before < touchdown + 0.1 && elapsed >= touchdown + 0.1) audio.playDeviceSelect();
+    if (before < touchdown + 1.03 && elapsed >= touchdown + 1.03) audio.playLaptopWake();
+    // Keep the first swoop brisk, then glide more slowly over the desk.
+    const time = THREE.MathUtils.clamp((elapsed - takeoff) / glide, 0, 1);
+    const t = time + 0.165 * Math.sin(Math.PI * time);
     const u = t * t * (2.78 - 1.78 * t);
     if (elapsed <= takeoff + dt) fold(elapsed);
     pose(elapsed, u);
@@ -301,8 +353,11 @@ export function createPaperFlight({ scene, camera, landing, note, photo, audio }
   function settle() {
     if (landed) return;
     landed = true;
+    computer.lift(1);
+    computer.brightness(1);
     fold(takeoff);
     pose(duration, 1);
+    parked.copy(plane.quaternion);
     geometry.computeBoundingSphere();
     plane.frustumCulled = true;
     plane.add(hitbox);
@@ -317,11 +372,46 @@ export function createPaperFlight({ scene, camera, landing, note, photo, audio }
       material.map.dispose();
       material.map.image = thumbnail;
       material.map.needsUpdate = true;
+      material.transparent = true;
     }
+  }
+
+  // The holder is anchored at the landing point. Follow its lift while
+  // unwinding the original hinges, then blend into the full-resolution
+  // reading surface only once both rectangles coincide.
+  function unfold(progress, holder, width, height, noteTexture) {
+    const flat = smoothstep(progress, 0.1, 0.72);
+    const reading = smoothstep(progress, 0.72, 0.86);
+    holder.visible = reading > 0;
+    plane.visible = reading < 1;
+    shadow.visible = progress < 0.33;
+    if (!plane.visible) return reading;
+
+    materials[0].map = progress > 0.1 ? noteTexture : parkedNote;
+    plane.position.copy(landing).add(holder.position);
+    rotation.copy(holder.quaternion).multiply(noteSide);
+    plane.quaternion.slerpQuaternions(parked, rotation, flat);
+    const w = width * holder.scale.x,
+      h = height * holder.scale.y;
+    const sx = aspect < 1 ? h : w;
+    const sy = aspect < 1 ? w / aspect : h * aspect;
+    plane.scale.set(lerp(scale, sx, flat), lerp(scale, sy, flat), lerp(scale, sx, flat));
+    fold(takeoff * (1 - flat));
+    shadow.material.opacity = 0.98 * (1 - smoothstep(progress, 0, 0.33));
+    if (holder.visible) {
+      // Keep the fading sheet just in front of the card's cardstock core.
+      top.set(0, 0, 1).applyQuaternion(plane.quaternion);
+      forward.subVectors(camera.position, plane.position);
+      plane.translateZ(top.dot(forward) > 0 ? 0.002 : -0.002);
+    }
+    for (const material of materials) material.opacity = 1 - reading;
+    return reading;
   }
 
   function dispose() {
     scene.remove(plane, shadow);
+    // The full-resolution note belongs to the About controller.
+    materials[0].map = parkedNote;
     for (const material of [...materials, shadow.material]) {
       material.map.dispose();
       material.dispose();
@@ -335,6 +425,8 @@ export function createPaperFlight({ scene, camera, landing, note, photo, audio }
   return {
     update,
     settle,
+    unfold,
+    landing,
     dispose,
     plane,
     get landed() {
