@@ -1,0 +1,25 @@
+src/scene.js
+  s_31758dc43a4bd1::t_6d2ce803b7b830 1,1881,1902-1903,2976
+src/workstation.js
+  s_31758dc43a4bd1::t_daf4d985a26075 1,211,225-234
+  s_31758dc43a4bd1::t_bd2d12ad998e43 58-62,64-81,86,88-93,123,372
+  s_31758dc43a4bd1::t_99ba6384e5ee38 63,82-85
+src/lid-art.js
+  s_31758dc43a4bd1::t_9e84366f571f9a 3-4,14-15,19-51,56,97,99
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "cdcdde67531664442332141b978267a5047c590f",
+  "prompts": {},
+  "sessions": {
+    "s_31758dc43a4bd1": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27fcd-4afb-7112-b5cc-87ebb812f66c",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Jonathan Mckesey <jonathanmckesey@gmail.com>"
+    }
+  }
+}
