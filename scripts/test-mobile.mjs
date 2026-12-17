@@ -65,7 +65,7 @@ try {
         stats.active--;
       }
     };
-    const cassette = window.cassette = { playing: false, volume: 0, url: null };
+    const cassette = window.cassette = { playing: false, volume: 0, url: null, levels: [], plays: 0 };
     const Events = { READY: 'ready', PLAY: 'play', FINISH: 'finish', ERROR: 'error' };
     window.SC = { Widget: Object.assign((el) => ({
       bind(event, handler) {
@@ -75,10 +75,22 @@ try {
           queueMicrotask(() => handler());
         }
       },
-      play() { cassette.playing = true; },
+      play() {
+        if (cassette.volume < 0.5 || cassette.volume > 1) throw new Error('Unexpected mobile playback volume: ' + cassette.volume);
+        cassette.plays++;
+        cassette.playing = true;
+        cassette.play?.();
+      },
       pause() { cassette.playing = false; },
-      setVolume(value) { cassette.volume = value; },
-      load(trackUrl, opts) { cassette.url = trackUrl; opts?.callback?.(); },
+      setVolume(value) {
+        cassette.volume = value;
+        cassette.levels.push(value);
+      },
+      load(trackUrl, opts) {
+        cassette.url = trackUrl;
+        cassette.volume = 100;
+        opts?.callback?.();
+      },
     }), { Events }) };
     window.YT = { Player: class {
       constructor(el, options) {
@@ -124,8 +136,8 @@ try {
   assert.equal(await page.locator('#btn-sound').getAttribute('aria-pressed'), 'true');
   await page.waitForSelector('#sc-cassette-iframe', { state: 'attached' });
   assert.equal(await page.locator('#sc-cassette-iframe').getAttribute('allow'), "autoplay; encrypted-media 'none'");
-  await page.waitForFunction(() => window.cassette.playing === true && window.cassette.volume === 2.5);
-  console.log('First tap started audible output and DRM-free cassette stream after blocked autoplay');
+  await page.waitForFunction(() => window.cassette.playing && window.cassette.volume === 0.5);
+  console.log('First tap started cabin audio and requested 0.5% cassette volume');
   for (let i = 0; i < 8; i++) {
     await tap('#btn-sound');
     await page.waitForTimeout(130);
@@ -152,7 +164,11 @@ try {
   assert.deepEqual(await page.evaluate(() => [window.cassette.playing, window.cassette.volume]), [false, 0]);
   await changeVisibility(false);
   await page.waitForFunction(() => window.cabinContext.state === 'running');
-  assert.deepEqual(await page.evaluate(() => [window.cassette.playing, window.cassette.volume]), [true, 2.5]);
+  assert.deepEqual(await page.evaluate(() => [window.cassette.playing, window.cassette.volume]), [true, 0.5]);
+  const firstTrack = await page.evaluate(() => window.cassette.url);
+  await page.evaluate(() => window.cassette.finish());
+  assert.notEqual(await page.evaluate(() => window.cassette.url), firstTrack);
+  assert.equal(await page.evaluate(() => window.cassette.volume), 0.5);
   await changeVisibility(true);
   await changeVisibility(false);
   // WebKit can still report the pre-switch 'running' state until the
@@ -201,16 +217,32 @@ try {
 
   // Tap the tiny keys in the overview, then the enlarged pause key and top tape.
   await page.waitForTimeout(1500);
+  const playsBeforeLift = await page.evaluate(() => {
+    window.cassette.levels = [];
+    return window.cassette.plays;
+  });
   await page.touchscreen.tap(237, 568);
   await page.waitForSelector('#hud-audio-corner[hidden]', { state: 'attached' });
   await page.waitForTimeout(1500);
+  const levels = await page.evaluate(() => window.cassette.levels);
+  assert(levels.length > 1 && levels.length <= 16);
+  assert(levels.every((v, i) => v > (levels[i - 1] ?? 0.5)));
+  assert.equal(levels.at(-1), 1);
+  assert.equal(await page.evaluate(() => window.cassette.plays), playsBeforeLift);
+  await changeVisibility(true);
+  assert.equal(await page.evaluate(() => window.cassette.volume), 0);
+  await changeVisibility(false);
+  await page.waitForFunction(() => window.cabinContext.state === 'running');
+  assert.equal(await page.evaluate(() => window.cassette.volume), 1);
   for (const [x, y] of [[122, 588], [192, 680]]) {
     await page.touchscreen.tap(x, y);
     assert(await page.locator('#hud-audio-corner').isHidden(), 'Tap missed the cassette close-up');
   }
+  assert.equal(await page.evaluate(() => window.cassette.volume), 1);
   await page.touchscreen.tap(38, 405);
   await inView('#btn-tv');
-  console.log('Cassette close-up, keys and tape stack passed');
+  await page.waitForFunction(() => window.cassette.volume === 0.5);
+  console.log('Cassette volume followed pickup, tape change and return to the desk');
   await tap('#btn-tv');
   await page.waitForFunction(() => window.playing);
   assert.equal(await page.evaluate(() => window.tvMuted), true);
@@ -243,6 +275,7 @@ try {
   await page.waitForFunction(() => !window.playing);
   assert.equal(await page.evaluate(() => window.tvMuted), true);
   assert.equal(await page.evaluate(() => window.cassette.playing), true);
+  assert.equal(await page.evaluate(() => window.cassette.volume), 0.5);
   assert.equal(await page.locator('.crt-static-burst').evaluate(el => el.classList.contains('is-active')), true);
 
   // Watch the actual lift and turn. At rest the letters should be rendered
@@ -409,6 +442,29 @@ try {
   assert.equal(navigations, 1);
   assert.deepEqual(errors, []);
   console.log('TV, station navigation, rotation and sound toggles passed without reloads');
+
+  // Simulate phones where only the device's volume controls work.
+  await page.addInitScript(() => {
+    Object.defineProperty(HTMLMediaElement.prototype, 'volume', {
+      configurable: true, get: () => 1, set() {},
+    });
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await page.waitForSelector('#btn-bookshelf:enabled');
+  await page.waitForFunction(() => ['suspended', 'interrupted'].includes(window.cabinContext?.state));
+  await tap('#btn-sound');
+  await page.waitForFunction(() => window.cabinContext.state === 'running');
+  await page.waitForTimeout(1500);
+  await page.touchscreen.tap(237, 568);
+  await page.waitForSelector('#hud-audio-corner[hidden]', { state: 'attached' });
+  await page.waitForTimeout(1500);
+  assert.equal(await page.locator('#sc-cassette-iframe').count(), 0);
+  await page.touchscreen.tap(215, 588);
+  await page.waitForFunction(() => window.cassette.playing);
+  assert.equal(await page.evaluate(() => window.cassette.volume), 1);
+  assert.deepEqual(errors, []);
+  console.log('Phones with locked media volume wait for explicit cassette playback');
 } finally {
   await browser?.close();
   await server.close();

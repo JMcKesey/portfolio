@@ -4,7 +4,7 @@
  * Permissions-Policy so browsers never trigger a DRM-controlled content popup.
  */
 export class SoundCloudCassettePlayer {
-  constructor(initialUrl, onTrackFinish = () => {}) {
+  constructor(initialUrl, volume, onTrackFinish = () => {}) {
     this.currentUrl = initialUrl;
     this.onTrackFinish = onTrackFinish;
     this.iframe = null;
@@ -12,7 +12,7 @@ export class SoundCloudCassettePlayer {
     this.ready = false;
     this.shouldPlay = false;
     this.playing = false;
-    this.setVolume(5);
+    this.setVolume(volume);
     this.pendingUrl = null;
     this.failed = false;
   }
@@ -74,6 +74,7 @@ export class SoundCloudCassettePlayer {
         this.playing = true;
         // A queued play command can reach the iframe after the tab is hidden.
         if (document.hidden || !this.shouldPlay) this._syncPlayback();
+        else this.widget.setVolume(this.volume);
       });
       this.widget.bind(window.SC.Widget.Events.FINISH, () => {
         this.playing = false;
@@ -99,10 +100,11 @@ export class SoundCloudCassettePlayer {
     document.head.appendChild(script);
   }
 
-  setVolume(vol0to100) {
-    // Halve only the SoundCloud mix. Keep fractional levels so 5% becomes 2.5%.
-    this.volume = Math.max(0, Math.min(100, vol0to100)) * 0.5;
-    if (this.ready && !document.hidden) this.widget.setVolume(this.volume);
+  setVolume(volume) {
+    const next = Math.max(0, Math.min(100, volume));
+    if (next === this.volume) return;
+    this.volume = next;
+    if (this.ready && this.shouldPlay && !document.hidden) this.widget.setVolume(next);
   }
 
   _syncPlayback() {

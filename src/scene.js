@@ -1917,6 +1917,7 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, prepareSh
   let polyHavenTapeMesh = null;
   let cassettePickedGoal = 0;
   let cassettePickedCurr = 0;
+  let cassetteLift = 0;
   let deckBayFitScale = 0.72;
   let cassetteFlapHinge = null;
   let flapOpenTimer = 0; // > 0 holds flap open during physical swap
@@ -3758,12 +3759,12 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, prepareSh
     }
     cassettePickedCurr += (cassettePickedGoal - cassettePickedCurr) * Math.min(1, safeDt * 6.4);
     if (Math.abs(cassettePickedGoal - cassettePickedCurr) < 0.001) cassettePickedCurr = cassettePickedGoal;
-    const casEase = cassettePickedCurr * cassettePickedCurr * (3 - 2 * cassettePickedCurr);
+    cassetteLift = cassettePickedCurr * cassettePickedCurr * (3 - 2 * cassettePickedCurr);
     if (deckWrapRef) {
-      deckWrapRef.position.lerpVectors(deckRestPos, deckPickedPos, casEase);
-      deckWrapRef.quaternion.slerpQuaternions(deckRestQuat, deckPickedQuat, casEase);
+      deckWrapRef.position.lerpVectors(deckRestPos, deckPickedPos, cassetteLift);
+      deckWrapRef.quaternion.slerpQuaternions(deckRestQuat, deckPickedQuat, cassetteLift);
     }
-    cassetteReadLight.intensity = casEase * 0.45;
+    cassetteReadLight.intensity = cassetteLift * 0.45;
 
     if (cassetteFlapHinge) {
       if (flapOpenTimer > 0) flapOpenTimer = Math.max(0, flapOpenTimer - safeDt);
@@ -4150,6 +4151,7 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, prepareSh
     cycleNextTape,
     cyclePrevTape,
     setCassettePickedUp,
+    getCassetteLift: () => cassetteLift,
     frameMobileCassette(portrait, ease) {
       // Keep the player above the tapes in portrait and alongside them in landscape.
       deckPickedPos.lerp(portrait ? deckPortraitPos : deckWidePos, ease);
