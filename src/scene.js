@@ -910,7 +910,7 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, prepareSh
 
   const matStonePillar = loadPolyHavenPBR(stream, 'stone_brick_wall_001', {
     repeatX: 0.62,
-    repeatY: 1.25,
+    repeatY: 0.98,
     color: '#9b9187',
     roughness: 0.95,
     metalness: 0.03,
@@ -1482,18 +1482,22 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, prepareSh
   hearthSlab.receiveShadow = true;
   hearthGroup.add(hearthSlab);
 
-  // Dressed Alpine Stone Surround Pillars (seamless Poly Haven stone_brick_wall_001 PBR)
+  // The front faces are flush, so the pillars must stop at the bottom of the
+  // lintel to avoid drawing two stone patterns at the same depth.
+  const pillarBase = 0.17;
+  const lintelBase = 1.38;
+  const lintelHeight = 0.36;
   for (const sx of [-0.94, 0.94]) {
-    const pillar = new THREE.Mesh(new RoundedBoxGeometry(0.58, 1.54, 0.98, 3, 0.03), matStonePillar);
-    pillar.position.set(sx, 0.94, -0.05);
+    const pillar = new THREE.Mesh(new RoundedBoxGeometry(0.58, lintelBase - pillarBase, 0.98, 3, 0.03), matStonePillar);
+    pillar.position.set(sx, (pillarBase + lintelBase) / 2, -0.05);
     pillar.castShadow = true;
     pillar.receiveShadow = true;
     hearthGroup.add(pillar);
   }
 
   // Heavy Dressed Stone Lintel & Tapered Upper Chimney Breast
-  const lintel = new THREE.Mesh(new RoundedBoxGeometry(2.48, 0.36, 0.98, 3, 0.03), matStoneLintel);
-  lintel.position.set(0, 1.56, -0.05);
+  const lintel = new THREE.Mesh(new RoundedBoxGeometry(2.48, lintelHeight, 0.98, 3, 0.03), matStoneLintel);
+  lintel.position.set(0, lintelBase + lintelHeight / 2, -0.05);
   lintel.castShadow = true;
   lintel.receiveShadow = true;
   hearthGroup.add(lintel);
