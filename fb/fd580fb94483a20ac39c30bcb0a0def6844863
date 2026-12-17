@@ -1,0 +1,24 @@
+scripts/test-mobile.mjs
+  h_afbf005c859c2c 85,204-215,218-219
+src/crt-tv.js
+  h_afbf005c859c2c 33,99-100,109-123,264,268-271,275-280,302,312-317,328-332,338,342-349,367-368,374-375,378,398,402,404-410,412-433,435,437-440,457,459-464,484-513,551-554
+src/main.js
+  h_afbf005c859c2c 1002,1030-1044,1164-1167,2001,2152-2153,2409-2414,2455-2457
+src/scene.js
+  h_afbf005c859c2c 3028,3032-3033,3047-3048,3057-3058,3904-3907,3993,3998-4000
+src/streamed-props.js
+  h_afbf005c859c2c 510,515,520-521,529-530,564-571,583
+src/style.css
+  h_afbf005c859c2c 1325-1329
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "fbfd580fb94483a20ac39c30bcb0a0def6844863",
+  "prompts": {},
+  "humans": {
+    "h_afbf005c859c2c": {
+      "author": "Jonathan Mckesey <jonathanmckesey@gmail.com>"
+    }
+  }
+}
