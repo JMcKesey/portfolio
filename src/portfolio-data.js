@@ -5,7 +5,7 @@ export const PORTFOLIO_DATA = {
   location: 'Ontario, Canada',
   aboutPostcard: {
     greeting: 'Hey, I’m Jonathan!',
-    message: 'I’m not quite sure what to write in the “About Me” section yet…',
+    message: 'I study CS at Ontario Tech.\nI wasn’t sure what to write here, but I had very strong opinions about when the play button should pop up on the cassette deck.\nP.S. Try swapping tapes.',
   },
   currently: [
     {

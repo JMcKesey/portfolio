@@ -2671,7 +2671,7 @@ export async function startCabin(onReady) {
   renderer.setRenderTarget(null);
   await Promise.all([bloomReady, shadowReady, finishReady, ready, cabin.paintTextures(renderer)]);
   onFirstFrame = setStation => {
-    onReady(setStation);
+    onReady(setStation, audio);
     // Yield a macrotask so Frame 1 commits and input unlocks before background
     // HDRI unpacking, model fetching, and audio initialization start.
     // Dispose the shadow warmup materials here (after Frame 1's WebGLShadowMap

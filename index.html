@@ -26,6 +26,18 @@
   <link rel="stylesheet" href="/src/style.css" />
 </head>
 <body>
+  <section id="welcome" aria-label="A postcard from Jonathan" hidden>
+    <div class="letter-stage">
+      <button id="letter" type="button" aria-label="Greetings from Ontario. Flip the postcard">
+        <canvas class="letter-photo" width="1080" height="720"></canvas>
+        <canvas class="letter-note"></canvas>
+        <span>Flip me over ↷</span>
+      </button>
+    </div>
+    <button id="enter-cabin" type="button">Explore the cabin →</button>
+    <p class="read-aloud" role="status"></p>
+  </section>
+
   <canvas id="scene-canvas" inert aria-label="Interactive Photorealistic 3D Fireside Cabin Portfolio"></canvas>
   <div id="css3d-layer" class="css3d-layer" aria-hidden="false"></div>
   <div id="vignette-overlay" aria-hidden="true"></div>
@@ -38,6 +50,7 @@
       <button id="btn-home" class="brand-mark" type="button" title="Return to cabin overview (Esc)">
         <span class="brand-name">Jonathan McKesey</span>
       </button>
+      <div class="byline">Software engineering intern at Notion<br>I help the desktop app use less memory.</div>
     </div>
 
     <nav class="hud-nav" aria-label="Cabin stations">
@@ -90,16 +103,8 @@
 
   <!-- Mobile lettering follows the surfaces as they turn toward the camera. -->
   <article id="postcard-ink" class="paper-ink" aria-label="About Jonathan" hidden>
-    <div class="postcard-heading">Postcard</div>
-    <canvas width="256" height="168" aria-hidden="true"></canvas>
-    <div class="postcard-columns">
-      <section>
-        <h2></h2>
-        <p></p>
-      </section>
-      <address></address>
-    </div>
-    <footer>Tap to flip <span>Tap outside to put it down</span></footer>
+    <canvas aria-hidden="true"></canvas>
+    <p class="read-aloud"></p>
   </article>
   <article id="work-ink" class="paper-ink" aria-label="Work experience" hidden>
     <div class="work-file"></div>

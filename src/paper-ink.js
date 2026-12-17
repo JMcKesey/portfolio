@@ -51,7 +51,7 @@ export function createPaperInk(id) {
       const wide = innerWidth > innerHeight || (card && innerWidth >= 600);
       const targetW = Math.min(innerWidth * 0.92, wide ? 660 : 510);
       const ratio = wide ? (card ? 0.65 : 0.85) : (card ? 1.2 : 1.6);
-      size(targetW, Math.min(available, targetW * ratio));
+      size(card ? Math.min(targetW, available / ratio) : targetW, Math.min(available, targetW * ratio));
       offset = (top - bottom) / 2;
     }
     const units = 2 * depth / (screenH * camera.projectionMatrix.elements[5]);

@@ -1247,6 +1247,32 @@ export class CabinAudio {
     }
   }
 
+  // One filtered noise source follows the actual strokes and pen lifts.
+  startHandwriting() {
+    if (!this._ready()) return;
+    const ctx = this.ctx;
+    const source = ctx.createBufferSource();
+    source.buffer = this.whiteBuffer;
+    source.loop = true;
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    const gain = ctx.createGain();
+    gain.gain.value = 0;
+    source.connect(filter).connect(gain).connect(this.masterGain);
+    source.start();
+    return {
+      stroke(down, progress) {
+        const grain = Math.sin(581 * progress) + Math.cos(388 * progress);
+        filter.frequency.setTargetAtTime(2140 + grain * 530, ctx.currentTime, .018);
+        gain.gain.setTargetAtTime(down ? .043 + grain * .015 : 0, ctx.currentTime, .009);
+      },
+      stop() {
+        gain.gain.setTargetAtTime(0, ctx.currentTime, .01);
+        source.stop(ctx.currentTime + .05);
+      },
+    };
+  }
+
   // Real Freesound (Frostnox #849822) book & page-turning sound
   playPageFlip(direction = 1) {
     if (!this._ready()) return;

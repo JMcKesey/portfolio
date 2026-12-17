@@ -1,0 +1,109 @@
+.read-aloud {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+  overflow: hidden;
+  font-size: 16px;
+  overflow-wrap: anywhere;
+}
+.hud-left .byline { display: none; }
+.welcoming .hud-top { align-items: flex-start; }
+.welcoming .hud-left { flex-direction: column; align-items: flex-start; }
+.welcoming .byline {
+  display: block;
+  margin-left: 2px;
+  font: clamp(14px, 1.4vw, 17px)/1.34 Georgia, serif;
+  color: var(--text);
+  text-shadow: 0 1px 7px #110600;
+  pointer-events: none;
+}
+.welcoming #hud-audio-corner {
+  right: auto;
+  left: max(4vw, env(safe-area-inset-left));
+  bottom: max(10px, env(safe-area-inset-bottom));
+}
+.welcoming :is(#overview-hint, #btn-bookshelf, #btn-tv, #hover-tooltip) { display: none !important; }
+#welcome {
+  position: fixed;
+  inset: 0;
+  z-index: 12;
+  perspective: 1600px;
+  background: radial-gradient(ellipse at 44% 64%, #ffb45f16, #2e170c46 55%, #06040295);
+  touch-action: manipulation;
+}
+#welcome button { background: none; color: var(--text); cursor: pointer; border: 0; }
+.letter-stage {
+  position: absolute;
+  inset: var(--welcome-top, 114px) 0 max(78px, 9vh);
+  display: grid;
+  place-items: center;
+  container-type: size;
+  pointer-events: none;
+  transform-style: preserve-3d;
+}
+#letter {
+  position: relative;
+  width: min(90cqw, 148cqh, 790px);
+  aspect-ratio: 1.5;
+  transform-style: preserve-3d;
+  transform: rotateZ(-2.3deg) rotateX(2deg);
+  transition: transform .3s ease;
+}
+#letter canvas {
+  display: block;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  box-shadow: 0 2px #b1916c, 0 12px 45px #1607008a, 0 36px 64px -12px #0e06028a;
+}
+#letter .letter-photo {
+  top: 50%;
+  height: auto;
+  aspect-ratio: 3/2;
+  transform: translateY(-50%) translateZ(.45px);
+}
+#letter .letter-note { transform: rotateY(180deg) translateZ(.45px); }
+#letter span {
+  position: absolute;
+  top: calc(100% + 5px);
+  left: 0;
+  width: 100%;
+  color: var(--text);
+  text-shadow: 0 1px 5px #140900;
+  font: 600 clamp(20px, 2.6vw, 28px)/1.3 Caveat, cursive;
+}
+#letter:not([data-face="note"]) .letter-note,
+#letter[data-face="note"] :is(.letter-photo, span),
+#letter.turning span { visibility: hidden; }
+#letter[data-face="note"] { transform: rotateZ(1deg) rotateY(180deg); }
+#letter :is(canvas, span) { pointer-events: auto; }
+#enter-cabin {
+  position: absolute;
+  bottom: max(10px, env(safe-area-inset-bottom));
+  right: max(4vw, env(safe-area-inset-right));
+  font: 400 clamp(14px, 1.6vw, 18px) Calistoga, Georgia, serif;
+  text-shadow: 0 1px 6px #170600;
+  min-height: 44px;
+}
+@container (aspect-ratio < 1.1) {
+  #letter { width: min(91cqw, 88cqh, 505px); aspect-ratio: .89; }
+  #letter span { top: calc(79.667% + 10px); }
+}
+@media (max-height: 500px) {
+  .welcoming .hud-top .byline { display: none; }
+  .letter-stage { bottom: 46px; }
+  #letter { width: min(75cqw, 144cqh); }
+  #letter span { font-size: 18px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #letter { transition: none; }
+}
+
+.welcoming #scene-canvas { filter: blur(4px); }
+@media (prefers-reduced-motion: no-preference) {
+  #scene-canvas { transition: filter .55s; }
+}

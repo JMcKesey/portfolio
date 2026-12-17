@@ -1,3 +1,4 @@
+import { connectWelcome, showWelcome } from './welcome.js';
 import { inject } from '@vercel/analytics';
 import { PORTFOLIO_DATA as data } from './portfolio-data.js';
 
@@ -7,6 +8,8 @@ const stations = Array.from(document.querySelectorAll('.nav-pill'));
 const canvas = document.querySelector('#scene-canvas');
 let pendingStation;
 let selected = null;
+
+showWelcome();
 
 function showStation(button) {
   selected = button === selected ? null : button;
@@ -71,7 +74,8 @@ canvas.addEventListener('webglcontextlost', event => {
   pendingStation = undefined;
 });
 
-function enableSceneControls(setStation) {
+function enableSceneControls(setStation, audio) {
+  connectWelcome(audio);
   canvas.inert = false;
   panel.hidden = true;
   panel.replaceChildren();

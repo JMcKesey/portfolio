@@ -121,7 +121,8 @@ try {
     return box;
   }
   await page.goto(url, { waitUntil: 'domcontentloaded' });
-  await page.waitForSelector('#btn-bookshelf:enabled');
+  await page.waitForSelector('#btn-bookshelf:enabled', { state: 'attached' });
+  await inView('.letter-photo');
   await page.waitForFunction(() => ['suspended', 'interrupted'].includes(window.cabinContext?.state));
   assert.equal(await page.locator('#sound-label').textContent(), 'Play sound');
   assert.equal(await page.locator('#btn-sound').getAttribute('aria-pressed'), 'false');
@@ -138,6 +139,14 @@ try {
   assert.equal(await page.locator('#sc-cassette-iframe').getAttribute('allow'), "autoplay; encrypted-media 'none'");
   await page.waitForFunction(() => window.cassette.playing && window.cassette.volume === 0.5);
   console.log('First tap started cabin audio and requested 0.5% cassette volume');
+  await tap('.letter-photo');
+  await page.waitForSelector('#letter[data-face="note"]:not(.turning)');
+  await inView('.letter-note');
+  await tap('.letter-note');
+  await page.waitForFunction(() => document.querySelector('#welcome [role="status"]').textContent.includes('Try swapping tapes.'));
+  await tap('#enter-cabin');
+  await page.waitForSelector('#welcome', { state: 'hidden' });
+  assert.equal(await page.locator('#sound-label').textContent(), 'Sound On');
   for (let i = 0; i < 8; i++) {
     await tap('#btn-sound');
     await page.waitForTimeout(130);
@@ -300,6 +309,16 @@ try {
     assert(await page.locator(selector).evaluate(el => el.style.transform.startsWith('translate(')));
     const notes = page.locator(selector + ' p');
     assert.equal(await notes.textContent(), text);
+    if (selector === '#postcard-ink') {
+      // The visible lettering is now drawn, with the text mirrored for screen readers.
+      assert(await page.locator(selector + ' canvas').evaluate(c => {
+        const ink = c.getContext('2d').getImageData(0, c.height * .22, c.width, c.height * .63);
+        let black = 0;
+        for (let i = 0; i < ink.data.length; i += 4) if (ink.data[i] < 45 && ink.data[i+3]) black++;
+        return black > ink.width * ink.height * .015 && c.width >= c.clientWidth && c.height >= c.clientHeight;
+      }), 'Missing or undersized ink on the About postcard');
+      return;
+    }
     assert(await notes.evaluate(el => parseFloat(getComputedStyle(el).fontSize) >= 16 &&
       el.scrollWidth <= el.clientWidth + 1));
   }
@@ -451,6 +470,7 @@ try {
   });
   await page.setViewportSize({ width: 390, height: 844 });
   await page.reload({ waitUntil: 'domcontentloaded' });
+  assert(await page.locator('#welcome').isHidden(), 'Intro repeated on a return visit');
   await page.waitForSelector('#btn-bookshelf:enabled');
   await page.waitForFunction(() => ['suspended', 'interrupted'].includes(window.cabinContext?.state));
   await tap('#btn-sound');

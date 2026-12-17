@@ -1,3 +1,4 @@
+@import "./welcome.css";
 @import "@fontsource/shadows-into-light/latin-400.css";
 @import "@fontsource/caveat/latin-700.css";
 @import "@fontsource/caveat/latin-600.css";
@@ -2130,64 +2131,9 @@ html, body {
   font-size: 15px;
   line-height: 1.15;
 }
-#postcard-ink {
-  outline: 1px solid rgb(80 50 27 / 30%);
-  outline-offset: -9px;
-}
-.postcard-heading {
-  text-transform: uppercase;
-  text-align: center;
-  font: 700 clamp(15px, 4.5cqw, 21px)/1 'Cormorant Garamond', Georgia, serif;
-  letter-spacing: 0.21em;
-  padding-block: 5cqh 3cqh;
-}
-#postcard-ink canvas {
-  position: absolute;
-  top: 3.5%;
-  right: 4%;
-  width: min(23%, 100px);
-  transform: rotate(3deg);
-}
-.postcard-columns {
-  margin: 2cqh 7cqw 0;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-evenly;
-  flex: 1;
-  font-size: clamp(17px, 5.9cqw, 23px);
-}
-.postcard-columns h2 { margin-bottom: 0.42em; }
-.postcard-columns p { text-wrap: balance; }
-.postcard-columns p, .postcard-columns address, .work-writing p {
+#postcard-ink canvas { width: 100%; height: 100%; }
+.work-writing p {
   background: repeating-linear-gradient(transparent 0 calc(1lh - 1px), rgb(60 79 108 / 22%) calc(1lh - 1px) 1lh);
-}
-.postcard-columns address {
-  white-space: pre-line;
-  font-style: normal;
-  line-height: 1.37;
-  color: #493124;
-  border-top: 1px solid rgb(80 50 27 / 40%);
-}
-#postcard-ink footer {
-  display: flex;
-  justify-content: space-between;
-  margin: 0 7cqw 4.5cqh;
-}
-@container (aspect-ratio > 1) {
-  .postcard-columns {
-    flex-direction: row;
-    align-items: center;
-    margin: 0 5cqw;
-    font-size: clamp(16px, 3.3cqw, 22px);
-  }
-  .postcard-columns section {
-    width: 46%;
-    padding-right: 4%;
-    border-right: 1px solid rgb(80 50 27 / 40%);
-  }
-  .postcard-columns address { width: 49%; border-top: 0; }
-  #postcard-ink canvas { width: min(22cqh, 92px); }
-  #postcard-ink footer { margin: 0 5cqw 5cqh; }
 }
 .work-file {
   color: #6e4733;
@@ -2233,7 +2179,6 @@ html, body {
   .work-file { margin-block: 4cqh 0; }
   .work-writing { font-size: 18px; }
   #work-ink footer { margin-block: 1cqh 3cqh; }
-  .postcard-columns { font-size: clamp(16px, min(3.42cqw, 6.9cqh), 22px); }
 }
 
 /* Each line sits on the same 66/512 interval as its 3D radio hit target. */
