@@ -7,11 +7,9 @@ import { createSceneStream, tablePlaceholder } from './scene-stream.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { PORTFOLIO_DATA } from './portfolio-data.js';
 import {
-  createJournalSpreadTextures,
   createJournalFrontCoverTexture,
   createCigarBoxLabelTexture,
 } from './journal-pages.js';
-import { populateCuratedBookshelf } from './bookshelf.js';
 import { buildDetectiveWorkBoard } from './detective-board.js';
 import { buildAboutPostcard } from './about-postcard.js';
 import { buildRadioFrequencySheet } from './contact-sheet.js';
@@ -349,385 +347,23 @@ function createSmokeShaderMaterial(seedOffset = 0) {
   });
 }
 
-/**
- * Custom Keepsake Artwork for standing_picture_frame_01 (Raptors + Ontario Alpine Trails)
- */
-function createRaptorsKeepsakeTexture(anisotropy = 8) {
-  const c = document.createElement('canvas');
-  c.width = 512;
-  c.height = 640;
-  const ctx = c.getContext('2d');
-  const g = ctx.createLinearGradient(0, 0, 0, 640);
-  g.addColorStop(0, '#180d14');
-  g.addColorStop(0.55, '#3b1020');
-  g.addColorStop(1, '#120a10');
-  ctx.fillStyle = g;
-  ctx.fillRect(0, 0, 512, 640);
-
-  ctx.strokeStyle = 'rgba(240, 210, 155, 0.55)';
-  ctx.lineWidth = 6;
-  ctx.strokeRect(24, 24, 464, 592);
-
-  // Stylized basketball + claw accent
-  ctx.strokeStyle = '#ce1141';
-  ctx.lineWidth = 10;
-  ctx.beginPath();
-  ctx.arc(256, 260, 108, 0, Math.PI * 2);
-  ctx.stroke();
-  ctx.strokeStyle = 'rgba(242, 207, 152, 0.65)';
-  ctx.lineWidth = 4;
-  ctx.beginPath();
-  ctx.moveTo(148, 260);
-  ctx.lineTo(364, 260);
-  ctx.moveTo(256, 152);
-  ctx.lineTo(256, 368);
-  ctx.stroke();
-
-  ctx.textAlign = 'center';
-  ctx.fillStyle = '#f5ede0';
-  ctx.font = '700 44px Georgia, serif';
-  ctx.fillText('WE THE NORTH', 256, 445);
-
-  ctx.fillStyle = '#e5a96c';
-  ctx.font = '600 20px ui-monospace, Menlo, monospace';
-  ctx.fillText('TORONTO · ONTARIO TRAILS', 256, 498);
-
-  ctx.fillStyle = 'rgba(245, 237, 224, 0.68)';
-  ctx.font = '500 17px ui-monospace, Menlo, monospace';
-  ctx.fillText('BASKETBALL · SOCCER · SKIING', 256, 548);
-  ctx.fillText('HIKING · BADMINTON · TABLE TENNIS', 256, 578);
-
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = anisotropy;
-  return t;
-}
-
-/**
- * Crisp Label for Jonathan's Favorite Drink: Chilled Coconut Water Bottle
- */
-function createCoconutWaterLabelTexture(anisotropy = 8) {
-  const c = document.createElement('canvas');
-  c.width = 512;
-  c.height = 256;
-  const ctx = c.getContext('2d');
-  ctx.fillStyle = '#f4f7f2';
-  ctx.fillRect(0, 0, 512, 256);
-  ctx.fillStyle = '#1f7a53';
-  ctx.fillRect(0, 0, 512, 46);
-  ctx.fillRect(0, 210, 512, 46);
-
-  ctx.textAlign = 'center';
-  ctx.fillStyle = '#124a32';
-  ctx.font = '800 42px -apple-system, BlinkMacSystemFont, sans-serif';
-  ctx.fillText('COCONUT', 256, 118);
-  ctx.fillStyle = '#2ea06e';
-  ctx.font = '700 34px -apple-system, BlinkMacSystemFont, sans-serif';
-  ctx.fillText('WATER', 256, 160);
-  ctx.fillStyle = '#4e6358';
-  ctx.font = '600 17px ui-monospace, Menlo, monospace';
-  ctx.fillText('100% PURE · CHILLED', 256, 194);
-
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = anisotropy;
-  return t;
-}
-
-/**
- * Draws a realistic hand-torn strip of painter's tape, masking tape, or scrappy lined paper
- */
-function drawTornTapeStrip(ctx, x, y, w, h, tapeKind, seed) {
-  const palettes = {
-    'painters-blue': { fill: '#5b8cc4', edge: '#3d699c', grain: 'rgba(255,255,255,0.08)', lines: false },
-    'masking-cream': { fill: '#dfd2b3', edge: '#b7a681', grain: 'rgba(90,70,40,0.08)', lines: false },
-    'masking-warm': { fill: '#e6cfa3', edge: '#ba9f6d', grain: 'rgba(90,65,30,0.08)', lines: false },
-    'scrap-lined': { fill: '#eae6dc', edge: '#bdb6a8', grain: 'rgba(60,55,48,0.05)', lines: true },
-  };
-  const p = palettes[tapeKind] || palettes['masking-cream'];
-
-  ctx.save();
-  ctx.translate(x + w / 2, y + h / 2);
-  ctx.rotate((Math.sin(seed * 9.7) * 0.042));
-  ctx.translate(-w / 2, -h / 2);
-
-  // Drop shadow where torn tape meets plastic shell
-  ctx.shadowColor = 'rgba(0,0,0,0.48)';
-  ctx.shadowBlur = 6;
-  ctx.shadowOffsetY = 2;
-
-  // Hand-torn jagged left & right paper edges
-  const steps = 8;
-  ctx.beginPath();
-  ctx.moveTo(0, 0);
-  ctx.lineTo(w, 0);
-  for (let i = 1; i <= steps; i++) {
-    const ty = (i / steps) * h;
-    const jag = Math.sin(seed * 13.1 + i * 4.7) * 7 - 2;
-    ctx.lineTo(w + jag, ty);
-  }
-  ctx.lineTo(0, h);
-  for (let i = steps - 1; i >= 0; i--) {
-    const ty = (i / steps) * h;
-    const jag = Math.cos(seed * 17.3 + i * 5.3) * 7 + 2;
-    ctx.lineTo(jag, ty);
-  }
-  ctx.closePath();
-  ctx.fillStyle = p.fill;
-  ctx.fill();
-  ctx.shadowColor = 'transparent';
-
-  // Subtle paper/crepe tape texture inside clip
-  ctx.clip();
-  for (let i = 0; i < w; i += 5) {
-    ctx.fillStyle = i % 10 === 0 ? p.grain : 'rgba(0,0,0,0.03)';
-    ctx.fillRect(i, 0, 2, h);
-  }
-  if (p.lines) {
-    // Scrappy ruled notebook lines
-    ctx.strokeStyle = 'rgba(78, 128, 190, 0.34)';
-    ctx.lineWidth = 2;
-    for (let ly = h * 0.28; ly < h; ly += h * 0.32) {
-      ctx.beginPath();
-      ctx.moveTo(-10, ly);
-      ctx.lineTo(w + 10, ly);
-      ctx.stroke();
-    }
-  }
-  ctx.strokeStyle = p.edge;
-  ctx.lineWidth = 2;
-  ctx.stroke();
-  ctx.restore();
-}
-
-// Pool of 5 distinct authentic Sharpie / felt-tip marker handwriting fonts so every mixtape looks hand-labeled differently!
-const SHARPIE_FONT_POOL = [
-  { family: 'Permanent Marker', weight: '400', topSize: 39, topLong: 33, spineSize: 43, spineLong: 36, yOff: 4, spineY: 0, ink: '#141418' },
-  { family: 'Rock Salt', weight: '400', topSize: 27, topLong: 22, spineSize: 30, spineLong: 24, yOff: 6, spineY: 2, ink: '#1b1a1f' },
-  { family: 'Caveat Brush', weight: '400', topSize: 50, topLong: 42, spineSize: 54, spineLong: 46, yOff: 6, spineY: 2, ink: '#13244a' },
-  { family: 'Sedgwick Ave', weight: '400', topSize: 45, topLong: 38, spineSize: 49, spineLong: 41, yOff: 6, spineY: 2, ink: '#191416' },
-  { family: 'Gloria Hallelujah', weight: '400', topSize: 37, topLong: 31, spineSize: 41, spineLong: 34, yOff: 5, spineY: 1, ink: '#1f1916' },
-];
-
-/**
- * Top Face Texture: Blank Vintage Cassette + Crooked Hand-Torn Painter's/Masking Tape + Varied Sharpie Font
- */
-function createCassetteTopTexture(spec, seed, anisotropy = 8, markerStyle = SHARPIE_FONT_POOL[0]) {
-  const w = 512;
-  const h = 320;
-  const c = document.createElement('canvas');
-  c.width = w;
-  c.height = h;
-  const ctx = c.getContext('2d');
-
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = anisotropy;
-
-  const isLong = spec.sharpieTitle.length > 10;
-  const titleSize = isLong ? markerStyle.topLong : markerStyle.topSize;
-
-  function render() {
-    // Matte blank cassette shell base + recessed molding lines
-    ctx.fillStyle = spec.shellColor || '#22201f';
-    ctx.fillRect(0, 0, w, h);
-    ctx.strokeStyle = 'rgba(255,255,255,0.08)';
-    ctx.lineWidth = 3;
-    ctx.strokeRect(14, 14, w - 28, h - 28);
-
-    // Recessed central reel window
-    ctx.fillStyle = '#121010';
-    ctx.fillRect(108, 166, w - 216, 74);
-
-    // Hand-torn painter's/masking tape slapped slightly crooked across upper half
-    drawTornTapeStrip(ctx, 32, 24, w - 64, 124, spec.tapeKind, seed);
-
-    // Bold hand-scrawled Sharpie felt-tip marker lettering (varied per tape!)
-    ctx.save();
-    ctx.translate(w / 2, 82);
-    ctx.rotate(Math.sin(seed * 9.7) * 0.048);
-    ctx.textAlign = 'center';
-    ctx.fillStyle = spec.inkColor || markerStyle.ink;
-    ctx.font = `${markerStyle.weight} ${titleSize}px "${markerStyle.family}", "Marker Felt", cursive`;
-    ctx.shadowColor = 'rgba(12, 12, 16, 0.28)';
-    ctx.shadowBlur = 1.6;
-    ctx.fillText(spec.sharpieTitle, 0, markerStyle.yOff);
-    ctx.globalAlpha = 0.56;
-    ctx.fillText(spec.sharpieTitle, 1.0, markerStyle.yOff + 0.7);
-    ctx.shadowBlur = 0;
-    ctx.globalAlpha = 0.86;
-    ctx.font = '700 26px "Caveat", "Marker Felt", cursive';
-    ctx.fillText(spec.sharpieSub, 0, 42);
-    ctx.restore();
-
-    // Tiny "SIDE A" scratch in bottom corner
-    ctx.fillStyle = 'rgba(255,255,255,0.36)';
-    ctx.font = '700 18px ui-monospace, Menlo, monospace';
-    ctx.fillText('A', 30, h - 28);
-
-    t.needsUpdate = true;
-  }
-
-  render();
-  if (typeof document !== 'undefined' && document.fonts) {
-    Promise.all([
-      document.fonts.load(`${markerStyle.weight} ${titleSize}px "${markerStyle.family}"`),
-      document.fonts.load('700 26px "Caveat"'),
-      document.fonts.ready,
-    ])
-      .then(() => render())
-      .catch(() => {});
-  }
-
-  return t;
-}
-
-/**
- * Front Spine Texture (facing viewer when stacked!): Torn Painter's Tape / Scrappy Paper + Varied Sharpie Marker Title!
- */
-function createCassetteSpineTexture(spec, seed, anisotropy = 8, markerStyle = SHARPIE_FONT_POOL[0]) {
-  const w = 512;
-  const h = 128;
-  const c = document.createElement('canvas');
-  c.width = w;
-  c.height = h;
-  const ctx = c.getContext('2d');
-
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = anisotropy;
-
-  const isLong = spec.sharpieTitle.length > 10;
-  const spineSize = isLong ? markerStyle.spineLong : markerStyle.spineSize;
-
-  function render() {
-    // Dark plastic cassette spine edge
-    ctx.fillStyle = spec.shellColor || '#22201f';
-    ctx.fillRect(0, 0, w, h);
-
-    // Subtle plastic ridge lines at left/right ends
-    ctx.fillStyle = 'rgba(255,255,255,0.06)';
-    ctx.fillRect(0, 0, w, 6);
-    ctx.fillRect(0, h - 6, w, 6);
-
-    // Hand-torn strip of painter's tape / masking tape / scrappy paper slapped across the front spine!
-    drawTornTapeStrip(ctx, 26, 16, w - 52, h - 32, spec.tapeKind, seed + 3.1);
-
-    // Bold Sharpie felt-tip label readable right on the front of the stack
-    ctx.save();
-    ctx.translate(w / 2, h / 2 + 15 + markerStyle.spineY);
-    ctx.rotate(Math.sin((seed + 3.1) * 9.7) * 0.04);
-    ctx.textAlign = 'center';
-    ctx.fillStyle = spec.inkColor || markerStyle.ink;
-    ctx.font = `${markerStyle.weight} ${spineSize}px "${markerStyle.family}", "Marker Felt", cursive`;
-    ctx.shadowColor = 'rgba(12, 12, 16, 0.28)';
-    ctx.shadowBlur = 1.6;
-    ctx.fillText(spec.sharpieTitle, 0, 0);
-    ctx.globalAlpha = 0.56;
-    ctx.fillText(spec.sharpieTitle, 1.1, 0.8);
-    ctx.restore();
-
-    t.needsUpdate = true;
-  }
-
-  render();
-  if (typeof document !== 'undefined' && document.fonts) {
-    Promise.all([
-      document.fonts.load(`${markerStyle.weight} ${spineSize}px "${markerStyle.family}"`),
-      document.fonts.ready,
-    ])
-      .then(() => render())
-      .catch(() => {});
-  }
-
-  return t;
-}
-
-/**
- * Antique Roman-Numeral Parchment Clock Dial (mounted behind mantel_clock_01_glass
- * so real 3D moving hour, minute, and second hands sync cleanly to user's local time)
- */
-function createAntiqueClockDialTexture(anisotropy = 8) {
-  const size = 512;
-  const c = document.createElement('canvas');
-  c.width = c.height = size;
-  const ctx = c.getContext('2d');
-  const cx = size / 2;
-  const cy = size / 2;
-
-  // Warm aged ivory-parchment radial dial face
-  const grad = ctx.createRadialGradient(cx, cy, 18, cx, cy, size * 0.5);
-  grad.addColorStop(0, '#eee3cc');
-  grad.addColorStop(0.75, '#dfd0b2');
-  grad.addColorStop(1, '#bda884');
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, size, size);
-
-  // Outer brass chapter ring & minute railway track
-  ctx.strokeStyle = '#332920';
-  ctx.lineWidth = 4;
-  ctx.beginPath();
-  ctx.arc(cx, cy, 232, 0, Math.PI * 2);
-  ctx.stroke();
-
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.arc(cx, cy, 212, 0, Math.PI * 2);
-  ctx.stroke();
-
-  for (let i = 0; i < 60; i++) {
-    const a = (i / 60) * Math.PI * 2 - Math.PI / 2;
-    const isHour = i % 5 === 0;
-    const r0 = isHour ? 206 : 214;
-    const r1 = 230;
-    ctx.strokeStyle = isHour ? '#1f1812' : '#4a3d31';
-    ctx.lineWidth = isHour ? 4.5 : 2;
-    ctx.beginPath();
-    ctx.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0);
-    ctx.lineTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1);
-    ctx.stroke();
-  }
-
-  // Crisp Roman numerals I..XII
-  const romans = ['XII', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI'];
-  ctx.fillStyle = '#1b1510';
-  ctx.font = '700 36px Georgia, "Times New Roman", serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  romans.forEach((num, idx) => {
-    const a = (idx / 12) * Math.PI * 2 - Math.PI / 2;
-    const r = 166;
-    ctx.save();
-    ctx.translate(cx + Math.cos(a) * r, cy + Math.sin(a) * r);
-    ctx.rotate(a + Math.PI / 2);
-    ctx.fillText(num, 0, 0);
-    ctx.restore();
-  });
-
-  // Subtle inner ornamental ring
-  ctx.strokeStyle = 'rgba(42, 32, 22, 0.35)';
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.arc(cx, cy, 118, 0, Math.PI * 2);
-  ctx.stroke();
-
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = anisotropy;
-  return t;
-}
-
-export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, prepareShelf) {
+export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, prepareShelf, afterFirstFrame = Promise.resolve()) {
   scene.background = new THREE.Color('#080c15');
   scene.fog = new THREE.FogExp2('#0b0908', 0.026);
 
   const texLoader = new THREE.TextureLoader();
-  const stream = await createSceneStream();
+  const stream = await createSceneStream(afterFirstFrame);
+  let streamedPropsPromise = null;
+  const loadStreamedProps = () => (streamedPropsPromise ??= import('./streamed-props.js'));
+  let createSpreadFn = null;
+  let spreadPromise = null;
+  const loadSpreads = () => (spreadPromise ??= import('./journal-spreads.js').then(m => (createSpreadFn = m.createJournalSpreadTextures)));
+  afterFirstFrame.then(loadSpreads);
   // Leave opportunities for nav input and paint while constructing the room,
   // especially on slower CPUs. Nothing is attached to the render loop yet.
   let sliceStart = performance.now();
   async function yieldIfBusy() {
-    if (performance.now() - sliceStart < 12) return;
+    if (performance.now() - sliceStart < 24) return;
     if (globalThis.scheduler?.yield) await scheduler.yield();
     else await new Promise(resolve => setTimeout(resolve, 0));
     sliceStart = performance.now();
@@ -817,7 +453,7 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, prepareSh
 
   // Sculpted hand-hewn solid timber beam geometry (flat top for flush prop seating, organic adze-cut front & chamfered arrises)
   function createHandHewnBeam(width, height, depth, seed = 1) {
-    const geo = new THREE.BoxGeometry(width, height, depth, 44, 6, 10);
+    const geo = new THREE.BoxGeometry(width, height, depth, 28, 4, 6);
     const pos = geo.attributes.position;
     const hw = width * 0.5;
     const hh = height * 0.5;
@@ -888,8 +524,8 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, prepareSh
       bevelEnabled: true,
       bevelThickness: 0.012,
       bevelSize: 0.01,
-      bevelSegments: 3,
-      curveSegments: 16,
+      bevelSegments: 2,
+      curveSegments: 10,
     });
     // Orient so width is along X (centered), depth projects along +Z, height drops down along -Y
     extrude.translate(0, 0, -width * 0.5);
@@ -996,6 +632,10 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, prepareSh
       for (const texture of textures) renderer.initTexture(texture);
       await yieldIfBusy();
     }
+    await stream.initTextures(renderer);
+    for (const texture of [linenPBR.map, linenPBR.bumpMap, glowTex, fringeTex, whiteMapTex, flatBumpTex]) {
+      renderer.initTexture(texture);
+    }
   }
 
   // A card may have several synchronized maps. Resize them together,
@@ -1022,7 +662,6 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, prepareSh
   const plaquePBR = createMantelPlaqueTexture(maxAnisotropy, queuePaint);
   const corkPBR = createCorkboardMapTexture(maxAnisotropy, queuePaint);
   const glowTex = createSoftGlowTexture();
-  const clockDialTex = createAntiqueClockDialTexture(maxAnisotropy);
 
   const matLinen = new THREE.MeshStandardMaterial({
     map: linenPBR.map,
@@ -1030,7 +669,7 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, prepareSh
     bumpScale: 0.015,
     roughness: 0.92,
     metalness: 0.0,
-    side: THREE.DoubleSide,
+    side: THREE.FrontSide,
   });
 
   const interactiveTargets = [];
@@ -1096,14 +735,16 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, prepareSh
   fringeCanvas.height = 64;
   const fCtx = fringeCanvas.getContext('2d');
   fCtx.clearRect(0, 0, 512, 64);
-  for (let x = 2; x < 512; x += 5) {
-    const len = 38 + Math.sin(x * 1.7) * 10 + (x % 7);
-    const sway = Math.cos(x * 0.9) * 3;
-    fCtx.strokeStyle = x % 10 === 0 ? 'rgba(204, 186, 154, 0.85)' : 'rgba(176, 158, 128, 0.72)';
-    fCtx.lineWidth = 2.2;
+  fCtx.lineWidth = 2.2;
+  for (let pass = 0; pass < 2; pass++) {
+    fCtx.strokeStyle = pass === 0 ? 'rgba(204, 186, 154, 0.85)' : 'rgba(176, 158, 128, 0.72)';
     fCtx.beginPath();
-    fCtx.moveTo(x, 0);
-    fCtx.quadraticCurveTo(x + sway * 0.5, len * 0.5, x + sway, len);
+    for (let x = 2 + pass * 5; x < 512; x += 10) {
+      const len = 38 + Math.sin(x * 1.7) * 10 + (x % 7);
+      const sway = Math.cos(x * 0.9) * 3;
+      fCtx.moveTo(x, 0);
+      fCtx.quadraticCurveTo(x + sway * 0.5, len * 0.5, x + sway, len);
+    }
     fCtx.stroke();
   }
   const fringeTex = new THREE.CanvasTexture(fringeCanvas);
@@ -1124,7 +765,8 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, prepareSh
     normalScale: new THREE.Vector2(0.75, 0.75),
     aoMap: persianArm,
     aoMapIntensity: 0.55,
-    roughness: 0.98,
+    roughnessMap: persianArm,
+    roughness: 1.0,
     metalness: 0.0,
     envMapIntensity: 0.12, // Keep wool pile rich & plushly matte (no glossy window glare on cloth!)
   });
@@ -1135,13 +777,14 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, prepareSh
   rugMesh.receiveShadow = true;
   rugGroup.add(rugMesh);
 
-  // Subtle woven cotton fringe along left & right short ends
-  const fringeMat = new THREE.MeshStandardMaterial({
+  // Subtle woven cotton fringe along left & right short ends (matte cotton threads;
+  // MeshBasicMaterial reuses the transparent mapped basic shader variant)
+  const fringeMat = new THREE.MeshBasicMaterial({
     map: fringeTex,
+    color: '#8f7b62',
     transparent: true,
-    alphaTest: 0.12,
-    roughness: 0.95,
-    side: THREE.DoubleSide,
+    depthWrite: false,
+    side: THREE.FrontSide,
   });
   const leftFringe = new THREE.Mesh(new THREE.PlaneGeometry(rugD, 0.085), fringeMat);
   leftFringe.rotation.x = -Math.PI / 2;
@@ -1195,8 +838,9 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, prepareSh
   ceiling.position.set(0, 4.35, 0.5);
   archGroup.add(ceiling);
 
+  const beamGeo = new RoundedBoxGeometry(9.8, 0.24, 0.22, 1, 0.025);
   for (let z = -3.4; z <= 2.6; z += 1.55) {
-    const beam = new THREE.Mesh(new RoundedBoxGeometry(9.8, 0.24, 0.22, 3, 0.025), matDarkTimber);
+    const beam = new THREE.Mesh(beamGeo, matDarkTimber);
     beam.position.set(0, 4.22, z);
     beam.castShadow = true;
     beam.receiveShadow = true;
@@ -1204,17 +848,18 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, prepareSh
   }
 
   // Timber Baseboards & Corner Posts
-  const baseBack = new THREE.Mesh(new RoundedBoxGeometry(9.8, 0.16, 0.06, 2, 0.012), matDarkTimber);
+  const baseBack = new THREE.Mesh(new RoundedBoxGeometry(9.8, 0.16, 0.06, 1, 0.012), matDarkTimber);
   baseBack.position.set(0, 0.08, -3.95);
   archGroup.add(baseBack);
 
+  const postGeo = new RoundedBoxGeometry(0.24, 4.4, 0.24, 1, 0.024);
   for (const [px, pz] of [
     [-4.68, -3.9],
     [4.72, -3.9],
     [-4.68, 0.6],
     [4.72, 0.6],
   ]) {
-    const post = new THREE.Mesh(new RoundedBoxGeometry(0.24, 4.4, 0.24, 3, 0.024), matDarkTimber);
+    const post = new THREE.Mesh(postGeo, matDarkTimber);
     post.position.set(px, 2.2, pz);
     post.castShadow = true;
     post.receiveShadow = true;
@@ -1225,6 +870,8 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, prepareSh
   // 4. BIG PANORAMIC SNOWY BOREAL FOREST WINDOW (REAL PHOTO + BLIZZARD + VISITOR)
   // =========================================================================
   batchFixedMeshes(archGroup);
+  beamGeo.dispose();
+  postGeo.dispose();
   const windowGroup = new THREE.Group();
   windowGroup.position.set(2.45, 2.22, -3.98);
   scene.add(windowGroup);
@@ -1267,8 +914,9 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, prepareSh
   headerCrown.position.set(0, winH / 2 + 0.112, 0.045);
   windowGroup.add(headerCrown);
 
+  const jambGeo = new RoundedBoxGeometry(0.11, winH + 0.12, 0.28, 2, 0.014);
   for (const sx of [-winW / 2 - 0.055, winW / 2 + 0.055]) {
-    const jamb = new THREE.Mesh(new RoundedBoxGeometry(0.11, winH + 0.12, 0.28, 2, 0.014), matWalnut);
+    const jamb = new THREE.Mesh(jambGeo, matWalnut);
     jamb.position.set(sx, 0, 0.03);
     jamb.castShadow = true;
     jamb.receiveShadow = true;
@@ -1276,26 +924,26 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, prepareSh
   }
 
   // Architectural Paned Mullions (3 columns x 2 rows)
+  const vmGeo = new RoundedBoxGeometry(0.05, winH, 0.08, 1, 0.01);
   for (const vx of [-winW / 6, winW / 6]) {
-    const vm = new THREE.Mesh(new RoundedBoxGeometry(0.05, winH, 0.08, 2, 0.01), matDarkTimber);
+    const vm = new THREE.Mesh(vmGeo, matDarkTimber);
     vm.position.x = vx;
     windowGroup.add(vm);
   }
-  const hm = new THREE.Mesh(new RoundedBoxGeometry(winW, 0.05, 0.08, 2, 0.01), matDarkTimber);
+  const hm = new THREE.Mesh(new RoundedBoxGeometry(winW, 0.05, 0.08, 1, 0.01), matDarkTimber);
   hm.position.y = 0.28;
   windowGroup.add(hm);
 
-  // Subtle Physical Glass Pane (clickable to toggle Blizzard Mode!)
+  // Subtle Glass Pane (clickable to toggle Blizzard Mode!)
   const glassPane = new THREE.Mesh(
     new THREE.PlaneGeometry(winW - 0.04, winH - 0.04),
-    new THREE.MeshPhysicalMaterial({
+    new THREE.MeshStandardMaterial({
       color: '#a8cbe8',
       transparent: true,
       opacity: 0.12,
-      roughness: 0.12,
-      metalness: 0.05,
-      reflectivity: 0.85,
-      clearcoat: 1.0,
+      roughness: 0.08,
+      metalness: 0.08,
+      envMapIntensity: 1.8,
     })
   );
   glassPane.position.z = -0.02;
@@ -1312,18 +960,21 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, prepareSh
   rod.castShadow = true;
   windowGroup.add(rod);
 
+  const finGeo = new THREE.SphereGeometry(0.04, 14, 10);
   for (const fx of [-rodLen / 2, rodLen / 2]) {
-    const fin = new THREE.Mesh(new THREE.SphereGeometry(0.04, 14, 10), matBrass);
+    const fin = new THREE.Mesh(finGeo, matBrass);
     fin.position.set(fx, rodY, rodZ);
     windowGroup.add(fin);
   }
   // Wall mounting brackets anchoring the rod cleanly to the timber wall
+  const armGeo = new THREE.CylinderGeometry(0.009, 0.009, rodZ + 0.04, 12);
+  const collarGeo = new THREE.CylinderGeometry(0.024, 0.024, 0.016, 16);
   for (const bx of [-(winW / 2 + 0.44), winW / 2 + 0.44]) {
-    const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.009, rodZ + 0.04, 12), matBrass);
+    const arm = new THREE.Mesh(armGeo, matBrass);
     arm.rotation.x = Math.PI / 2;
     arm.position.set(bx, rodY, (rodZ - 0.04) * 0.5);
     windowGroup.add(arm);
-    const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 0.016, 16), matBrass);
+    const collar = new THREE.Mesh(collarGeo, matBrass);
     collar.rotation.x = Math.PI / 2;
     collar.position.set(bx, rodY, -0.02);
     windowGroup.add(collar);
@@ -1346,8 +997,8 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, prepareSh
     const yBot = -2.14; // Floor-skimming heavy alpine linen drape (world y ≈ 0.08)
     const panelH = yTop - yBot;
 
-    const segX = 48;
-    const segY = 24;
+    const segX = 36;
+    const segY = 16;
     const geo = new THREE.PlaneGeometry(panelW, panelH, segX, segY);
     const pos = geo.attributes.position;
     const pleatCount = 5;
@@ -1430,6 +1081,12 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, prepareSh
 
   // Real Snowy Boreal Forest Photo Backdrop Plane outside window
   batchFixedMeshes(windowGroup);
+  sillCorbelGeo.dispose();
+  jambGeo.dispose();
+  vmGeo.dispose();
+  finGeo.dispose();
+  armGeo.dispose();
+  collarGeo.dispose();
   const forestShaderMat = createForestWindowShader(forestTex);
   const forestPlane = new THREE.Mesh(new THREE.PlaneGeometry(5.6, 3.85), forestShaderMat);
   forestPlane.position.set(2.45, 2.2, -5.65);
@@ -1470,13 +1127,13 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, prepareSh
   scene.add(hearthGroup);
 
   // Two-tier Beveled Dark Slate Hearthstone Slab (Poly Haven slate_floor_02)
-  const hearthPlinth = new THREE.Mesh(new RoundedBoxGeometry(2.62, 0.11, 1.14, 3, 0.02), matStoneLintel);
+  const hearthPlinth = new THREE.Mesh(new RoundedBoxGeometry(2.62, 0.11, 1.14, 1, 0.02), matStoneLintel);
   hearthPlinth.position.set(0, 0.055, 0.18);
   hearthPlinth.castShadow = true;
   hearthPlinth.receiveShadow = true;
   hearthGroup.add(hearthPlinth);
 
-  const hearthSlab = new THREE.Mesh(new RoundedBoxGeometry(2.74, 0.065, 1.22, 2, 0.015), matSlateHearth);
+  const hearthSlab = new THREE.Mesh(new RoundedBoxGeometry(2.74, 0.065, 1.22, 1, 0.015), matSlateHearth);
   hearthSlab.position.set(0, 0.142, 0.2);
   hearthSlab.castShadow = true;
   hearthSlab.receiveShadow = true;
@@ -1487,8 +1144,9 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, prepareSh
   const pillarBase = 0.17;
   const lintelBase = 1.38;
   const lintelHeight = 0.36;
+  const pillarGeo = new RoundedBoxGeometry(0.58, lintelBase - pillarBase, 0.98, 1, 0.03);
   for (const sx of [-0.94, 0.94]) {
-    const pillar = new THREE.Mesh(new RoundedBoxGeometry(0.58, lintelBase - pillarBase, 0.98, 3, 0.03), matStonePillar);
+    const pillar = new THREE.Mesh(pillarGeo, matStonePillar);
     pillar.position.set(sx, (pillarBase + lintelBase) / 2, -0.05);
     pillar.castShadow = true;
     pillar.receiveShadow = true;
@@ -1496,13 +1154,13 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, prepareSh
   }
 
   // Heavy Dressed Stone Lintel & Tapered Upper Chimney Breast
-  const lintel = new THREE.Mesh(new RoundedBoxGeometry(2.48, lintelHeight, 0.98, 3, 0.03), matStoneLintel);
+  const lintel = new THREE.Mesh(new RoundedBoxGeometry(2.48, lintelHeight, 0.98, 1, 0.03), matStoneLintel);
   lintel.position.set(0, lintelBase + lintelHeight / 2, -0.05);
   lintel.castShadow = true;
   lintel.receiveShadow = true;
   hearthGroup.add(lintel);
 
-  const upperChimney = new THREE.Mesh(new RoundedBoxGeometry(2.08, 2.6, 0.82, 3, 0.035), matStoneChimney);
+  const upperChimney = new THREE.Mesh(new RoundedBoxGeometry(2.08, 2.6, 0.82, 1, 0.035), matStoneChimney);
   upperChimney.position.set(0, 3.08, -0.12);
   upperChimney.castShadow = true;
   upperChimney.receiveShadow = true;
@@ -1548,6 +1206,10 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, prepareSh
 
   // Sculpted S-curve ogee timber corbels projecting cleanly forward from the stone lintel (z = +0.44 -> +0.54)
   const mantelCorbelGeo = createCarvedCorbelGeo(0.13, 0.25, 0.17);
+  const strapFrontGeo = new RoundedBoxGeometry(0.052, 0.156, 0.012, 1, 0.003);
+  const strapTopGeo = new RoundedBoxGeometry(0.052, 0.009, 0.446, 1, 0.002);
+  const strapBotGeo = new RoundedBoxGeometry(0.052, 0.01, 0.15, 1, 0.002);
+  const boltGeo = new THREE.CylinderGeometry(0.009, 0.011, 0.012, 6);
   for (const cx of [-0.94, 0.94]) {
     const corbel = new THREE.Mesh(mantelCorbelGeo, matHewnTimberVert);
     corbel.position.set(cx, 1.755, 0.37);
@@ -1556,22 +1218,22 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, prepareSh
     hearthGroup.add(corbel);
 
     // Hand-forged wrought-iron structural strap wrapping the timber mantel above each corbel
-    const strapFront = new THREE.Mesh(new RoundedBoxGeometry(0.052, 0.156, 0.012, 1, 0.003), matCastIron);
+    const strapFront = new THREE.Mesh(strapFrontGeo, matCastIron);
     strapFront.position.set(cx, 1.828, 0.563);
     strapFront.castShadow = true;
     hearthGroup.add(strapFront);
 
-    const strapTop = new THREE.Mesh(new RoundedBoxGeometry(0.052, 0.009, 0.446, 1, 0.002), matCastIron);
+    const strapTop = new THREE.Mesh(strapTopGeo, matCastIron);
     strapTop.position.set(cx, 1.901, 0.342);
     hearthGroup.add(strapTop);
 
-    const strapBot = new THREE.Mesh(new RoundedBoxGeometry(0.052, 0.01, 0.15, 1, 0.002), matCastIron);
+    const strapBot = new THREE.Mesh(strapBotGeo, matCastIron);
     strapBot.position.set(cx, 1.754, 0.492);
     hearthGroup.add(strapBot);
 
     // Forged iron hex lag-bolt heads on front of each strap
     for (const ry of [1.792, 1.864]) {
-      const bolt = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.011, 0.012, 6), matCastIron);
+      const bolt = new THREE.Mesh(boltGeo, matCastIron);
       bolt.rotation.x = Math.PI / 2;
       bolt.position.set(cx, ry, 0.569);
       hearthGroup.add(bolt);
@@ -1599,8 +1261,7 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, prepareSh
       map: plaquePBR.map,
       bumpMap: plaquePBR.bumpMap,
       bumpScale: 0.022,
-      roughnessMap: plaquePBR.roughnessMap,
-      roughness: 1.0,
+      roughness: 0.62,
       metalness: 0.03,
     })
   );
@@ -1613,7 +1274,7 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, prepareSh
   let clockHourPivot = null;
   let clockMinPivot = null;
   let clockSecPivot = null;
-  stream.mount('mantel_clock_01', model => {
+  stream.mount('mantel_clock_01', (model, _, { createAntiqueClockDialTexture }) => {
     const clockRes = placeNormalizedModel(model, {
       targetHeight: 0.32,
       position: [-0.94, 1.9, 0.43],
@@ -1630,16 +1291,18 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, prepareSh
     // Clear crystal glass material so the live moving hands read sharply beneath warm reflections
     clockRes.model.traverse((obj) => {
       if (obj.isMesh && obj.material && obj.material.name === 'mantel_clock_01_glass') {
-        obj.material = new THREE.MeshPhysicalMaterial({
+        obj.material = new THREE.MeshStandardMaterial({
           color: '#ffffff',
           transparent: true,
           opacity: 0.16,
-          roughness: 0.08,
-          clearcoat: 1.0,
+          roughness: 0.06,
+          metalness: 0.08,
+          envMapIntensity: 1.8,
         });
       }
     });
 
+    const clockDialTex = createAntiqueClockDialTexture(maxAnisotropy);
     const dialDisc = new THREE.Mesh(
       new THREE.CircleGeometry(0.0515, 48),
       new THREE.MeshStandardMaterial({ map: clockDialTex, roughness: 0.58, metalness: 0.04 })
@@ -1680,7 +1343,7 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, prepareSh
     dialHost.add(centerCap);
 
     registerInteractive('mantel-clock', clockRes.wrapper, 'MANTEL CLOCK · INSPECT', 'station', { station: 'clock' });
-  });
+  }, null, loadStreamedProps);
 
   // Potted Calathea Plant on right mantel: positioned cleanly forward & right of upperChimney (z=0.29, x=1.04) so zero leaves ever clip the stone!
   stream.mount('calathea_orbifolia_01', model => {
@@ -1785,24 +1448,30 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, prepareSh
   });
 
   // Classic Forged Cast-Iron Andirons & Cradle Grate
+  const andPostGeo = new THREE.CylinderGeometry(0.016, 0.022, 0.34, 16);
+  const andFinialGeo = new THREE.SphereGeometry(0.032, 12, 10);
+  const andBarGeo = new RoundedBoxGeometry(0.026, 0.026, 0.44, 1, 0.004);
   for (const ax of [-0.34, 0.34]) {
     const andiron = new THREE.Group();
     andiron.position.set(ax, 0.03, 0.16);
-    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.022, 0.34, 20), matCastIron);
+    const post = new THREE.Mesh(andPostGeo.clone(), matCastIron);
     post.position.y = 0.17;
     andiron.add(post);
-    const finial = new THREE.Mesh(new THREE.SphereGeometry(0.032, 12, 10), matAgedBrass);
+    const finial = new THREE.Mesh(andFinialGeo, matAgedBrass);
     finial.position.y = 0.36;
     andiron.add(finial);
-    const bar = new THREE.Mesh(new RoundedBoxGeometry(0.026, 0.026, 0.44, 2, 0.004), matCastIron);
+    const bar = new THREE.Mesh(andBarGeo.clone(), matCastIron);
     bar.position.set(0, 0.09, -0.2);
     andiron.add(bar);
     enableShadows(andiron, true, true);
     batchFixedMeshes(andiron);
     fireInteractiveGroup.add(andiron);
   }
+  andPostGeo.dispose();
+  andBarGeo.dispose();
+  const grateBarGeo = new THREE.CylinderGeometry(0.01, 0.01, 0.44, 10);
   for (let gx = -0.32; gx <= 0.32; gx += 0.16) {
-    const grateBar = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.01, 0.44, 12), matCastIron);
+    const grateBar = new THREE.Mesh(grateBarGeo, matCastIron);
     grateBar.rotation.x = Math.PI / 2;
     grateBar.position.set(gx, 0.11, -0.02);
     fireInteractiveGroup.add(grateBar);
@@ -1939,6 +1608,13 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, prepareSh
   hearthGroup.add(toolsStand);
   batchFixedMeshes(hearthGroup);
   batchFixedMeshes(fireInteractiveGroup);
+  pillarGeo.dispose();
+  mantelCorbelGeo.dispose();
+  strapFrontGeo.dispose();
+  strapTopGeo.dispose();
+  strapBotGeo.dispose();
+  boltGeo.dispose();
+  grateBarGeo.dispose();
 
   // Layered Volumetric-Feel Domain-Warped Flame Tongues wrapping naturally around the real Poly Haven logs
   const flameMats = [];
@@ -2257,151 +1933,7 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, prepareSh
   };
   let reelFastSpinVel = 0; // Brief high-speed reel burst on Rewind / Fast-Forward
 
-  function splitCassetteButtons(bodyMesh) {
-    if (!bodyMesh || !bodyMesh.geometry || !bodyMesh.geometry.index) return;
-    const geo = bodyMesh.geometry;
-    const pos = geo.attributes.position;
-    const idx = geo.index;
-    const triCount = idx.count / 3;
-
-    const posToTris = new Map();
-    const tris = new Array(triCount);
-    for (let t = 0; t < triCount; t++) {
-      const a = idx.getX(t * 3);
-      const b = idx.getX(t * 3 + 1);
-      const c = idx.getX(t * 3 + 2);
-      tris[t] = [a, b, c];
-      for (const vi of tris[t]) {
-        const key = `${Math.round(pos.getX(vi) * 10000)},${Math.round(pos.getY(vi) * 10000)},${Math.round(pos.getZ(vi) * 10000)}`;
-        let list = posToTris.get(key);
-        if (!list) {
-          list = [];
-          posToTris.set(key, list);
-        }
-        list.push(t);
-      }
-    }
-
-    const visited = new Uint8Array(triCount);
-    const bodyTris = [];
-    const btnIslands = [];
-
-    for (let t = 0; t < triCount; t++) {
-      if (visited[t]) continue;
-      const queue = [t];
-      visited[t] = 1;
-      const comp = [];
-      let minX = Infinity, maxX = -Infinity;
-      let minY = Infinity, maxY = -Infinity;
-      let minZ = Infinity, maxZ = -Infinity;
-
-      while (queue.length) {
-        const cur = queue.pop();
-        comp.push(cur);
-        for (const vi of tris[cur]) {
-          const x = pos.getX(vi), y = pos.getY(vi), z = pos.getZ(vi);
-          if (x < minX) minX = x; if (x > maxX) maxX = x;
-          if (y < minY) minY = y; if (y > maxY) maxY = y;
-          if (z < minZ) minZ = z; if (z > maxZ) maxZ = z;
-          const key = `${Math.round(x * 10000)},${Math.round(y * 10000)},${Math.round(z * 10000)}`;
-          const neighbors = posToTris.get(key);
-          if (neighbors) {
-            for (const nxt of neighbors) {
-              if (!visited[nxt]) {
-                visited[nxt] = 1;
-                queue.push(nxt);
-              }
-            }
-          }
-        }
-      }
-
-      // The 5 piano keys are exact disconnected 52-tri islands at Z ∈ [0.078, 0.109], Y ∈ [0.022, 0.048]
-      if (minZ > 0.075 && maxZ > 0.104 && minY > 0.02 && comp.length >= 40 && comp.length <= 70) {
-        btnIslands.push({ comp, cx: (minX + maxX) * 0.5 });
-      } else {
-        bodyTris.push(...comp);
-      }
-    }
-
-    if (btnIslands.length !== 5) return;
-    // Sort strictly left-to-right on the front row matching the printed faceplate symbols:
-    // [0] Pause (far left), [1] Rewind / Prev (◄◄), [2] F/Fwd / Next (►►), [3] Play (►), [4] Stop / Pause (■)
-    btnIslands.sort((a, b) => a.cx - b.cx);
-
-    const buildSubset = (triList, pivot = null) => {
-      const sub = new THREE.BufferGeometry();
-      const remap = new Map();
-      const usedVerts = [];
-      const newIndices = [];
-      for (const ti of triList) {
-        for (const vi of tris[ti]) {
-          let ni = remap.get(vi);
-          if (ni === undefined) {
-            ni = usedVerts.length;
-            remap.set(vi, ni);
-            usedVerts.push(vi);
-          }
-          newIndices.push(ni);
-        }
-      }
-      for (const [attrName, attr] of Object.entries(geo.attributes)) {
-        const itemSize = attr.itemSize;
-        const Ctor = attr.array.constructor;
-        const arr = new Ctor(usedVerts.length * itemSize);
-        for (let i = 0; i < usedVerts.length; i++) {
-          const oi = usedVerts[i];
-          for (let k = 0; k < itemSize; k++) {
-            let val = attr.array[oi * itemSize + k];
-            if (attrName === 'position' && pivot) val -= pivot[k];
-            arr[i * itemSize + k] = val;
-          }
-        }
-        sub.setAttribute(attrName, new THREE.BufferAttribute(arr, itemSize, attr.normalized));
-      }
-      sub.setIndex(newIndices);
-      sub.computeBoundingBox();
-      sub.computeBoundingSphere();
-      return sub;
-    };
-
-    bodyMesh.geometry = buildSubset(bodyTris);
-    const parent = bodyMesh.parent;
-    const hitMat = new THREE.MeshBasicMaterial({ visible: false });
-    const keySpecs = [
-      { key: 'pause', id: 'cas-btn-pause', label: 'CASSETTE · PAUSE REELS (❚❚)', actionType: 'cassette-btn', btn: 'pause' },
-      { key: 'next', id: 'cas-btn-next', label: 'CASSETTE · NEXT TAPE (►►)', actionType: 'cassette-btn', btn: 'next' },
-      { key: 'prev', id: 'cas-btn-prev', label: 'CASSETTE · PREVIOUS TAPE (◄◄)', actionType: 'cassette-btn', btn: 'prev' },
-      { key: 'play', id: 'cas-btn-play', label: 'CASSETTE · SPIN REELS (►)', actionType: 'cassette-btn', btn: 'play' },
-      { key: 'stop', id: 'cas-btn-stop', label: 'CASSETTE · STOP (■)', actionType: 'cassette-btn', btn: 'stop' },
-    ];
-
-    btnIslands.forEach((isl, i) => {
-      const spec = keySpecs[i];
-      const pivotPos = [isl.cx, 0.036, 0.079]; // Rear hinge of the piano key!
-      const pivot = new THREE.Group();
-      pivot.position.set(pivotPos[0], pivotPos[1], pivotPos[2]);
-
-      const keyMesh = new THREE.Mesh(buildSubset(isl.comp, pivotPos), bodyMesh.material);
-      keyMesh.castShadow = true;
-      keyMesh.receiveShadow = true;
-      pivot.add(keyMesh);
-
-      // Generous invisible hitbox over the piano key for crisp clicking
-      const hitbox = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.026, 0.034), hitMat);
-      hitbox.position.set(0, 0.002, 0.015);
-      pivot.add(hitbox);
-
-      tagInteractive(pivot, { id: spec.id, label: spec.label, actionType: spec.actionType, btn: spec.btn });
-      interactiveTargets.push(pivot);
-      parent.add(pivot);
-      cassetteButtons[spec.key].pivot = pivot;
-      cassetteButtons[spec.key].baseY = pivotPos[1];
-      cassetteButtons[spec.key].baseZ = pivotPos[2];
-    });
-  }
-
-  stream.mount('cassette_player', model => {
+  stream.mount('cassette_player', (model, _, { splitCassetteButtons, createCassetteMeshBuilder }) => {
     const casWrap = new THREE.Group();
     casWrap.position.copy(deckRestPos);
     casWrap.quaternion.copy(deckRestQuat);
@@ -2429,7 +1961,7 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, prepareSh
     });
 
     if (bodyMesh) {
-      splitCassetteButtons(bodyMesh);
+      splitCassetteButtons(bodyMesh, cassetteButtons, tagInteractive, interactiveTargets);
     }
 
     if (builtinTapeMesh) {
@@ -2481,8 +2013,16 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, prepareSh
       }
     });
     interactiveTargets.push(casWrap);
-    tapeSpecs.forEach(addCassette);
-  });
+    const buildCassetteMesh = createCassetteMeshBuilder({
+      polyHavenTapeMesh,
+      tapeW,
+      tapeH,
+      tapeD,
+      maxAnisotropy,
+      tapeDetails,
+    });
+    tapeSpecs.forEach((spec, idx) => addCassette(spec, idx, buildCassetteMesh));
+  }, null, loadStreamedProps);
 
   // ---- PHYSICAL STACK OF POLY HAVEN 3D CASSETTE TAPES ----
   const tapeSpecs = PORTFOLIO_DATA.cassettes;
@@ -2500,166 +2040,8 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, prepareSh
     .map((s) => s.id)
     .reverse(); // index 0 = bottom, last = TOP of stack!
 
-  // Shuffle our 5 distinct Sharpie/marker fonts so every cassette in the stack looks hand-labeled on a different night!
-  const shuffledSharpieFonts = [...SHARPIE_FONT_POOL];
-  for (let i = shuffledSharpieFonts.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [shuffledSharpieFonts[i], shuffledSharpieFonts[j]] = [shuffledSharpieFonts[j], shuffledSharpieFonts[i]];
-  }
-
-  // Paint custom per-tape retro label tint + crooked torn painter's-tape Sharpie label directly onto the real Poly Haven 1K tape UV!
   const tapeDetails = [];
   let fullLabels = 0;
-  function createPolyHavenTapeDiffTex(spec, seed, markerStyle) {
-    const cv = document.createElement('canvas');
-    cv.width = cv.height = 256;
-    const ctx = cv.getContext('2d');
-    ctx.scale(0.25, 0.25);
-    const tex = new THREE.CanvasTexture(cv);
-    tex.colorSpace = THREE.SRGBColorSpace;
-    tex.flipY = false; // GLTF UVs use flipY = false!
-    tex.anisotropy = maxAnisotropy;
-
-    const paletteByKind = {
-      'painters-blue': { tape: '#6c91bc', tint: 'rgba(56, 98, 152, 0.42)' },
-      'masking-cream': { tape: '#e6d8b4', tint: 'rgba(116, 76, 158, 0.34)' },
-      'scrap-lined': { tape: '#e8e0cf', tint: 'rgba(58, 72, 92, 0.38)' },
-      'masking-warm': { tape: '#ebd29d', tint: 'rgba(208, 114, 38, 0.22)' },
-    };
-    const pal = paletteByKind[spec.tapeKind] || paletteByKind['masking-cream'];
-
-    function drawTapeStrip(cx, cy, sw, sh, angle, flipped180) {
-      ctx.save();
-      ctx.translate(cx, cy);
-      if (flipped180) ctx.rotate(Math.PI);
-      ctx.rotate(angle);
-
-      // Torn masking/painter's tape strip covering the stock "Classic Rock Vol. 1" handwriting line
-      ctx.fillStyle = pal.tape;
-      ctx.beginPath();
-      ctx.moveTo(-sw * 0.5, -sh * 0.48);
-      ctx.lineTo(sw * 0.5, -sh * 0.5);
-      for (let i = 0; i <= 5; i++) {
-        ctx.lineTo(sw * 0.5 - (i % 2 === 0 ? 5 : 0), -sh * 0.5 + (i / 5) * sh);
-      }
-      ctx.lineTo(-sw * 0.5, sh * 0.5);
-      for (let i = 5; i >= 0; i--) {
-        ctx.lineTo(-sw * 0.5 + (i % 2 === 0 ? 5 : 0), -sh * 0.5 + (i / 5) * sh);
-      }
-      ctx.closePath();
-      ctx.fill();
-
-      ctx.strokeStyle = 'rgba(24, 16, 10, 0.24)';
-      ctx.lineWidth = 2;
-      ctx.stroke();
-
-      // Handwritten Sharpie title in our randomized marker font
-      const titleFont = markerStyle?.title || '"Permanent Marker", cursive';
-      const titleScale = markerStyle?.scale || 1.0;
-      const baseSize = spec.sharpieTitle.length > 14 ? 32 : 38;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillStyle = spec.inkColor || '#191614';
-      ctx.font = `700 ${Math.round(baseSize * titleScale)}px ${titleFont}`;
-      ctx.fillText(spec.sharpieTitle, 0, -4);
-
-      ctx.font = `600 18px "Caveat", cursive`;
-      ctx.fillStyle = 'rgba(30, 24, 18, 0.72)';
-      ctx.fillText(spec.sharpieSub, 0, 22);
-      ctx.restore();
-    }
-
-    function render() {
-      ctx.fillStyle = '#22201e';
-      ctx.fillRect(0, 0, 1024, 1024);
-      const tapeBaseDiffImg = polyHavenTapeMesh.material.map?.image;
-      if (tapeBaseDiffImg) {
-        ctx.drawImage(tapeBaseDiffImg, 0, 0, 1024, 1024);
-      }
-
-      // Subtle per-tape retro color tint over the Side A & Side B cassette label stripes (keeping black molded plastic & steel screws untouched!)
-      ctx.save();
-      ctx.globalCompositeOperation = 'color';
-      ctx.fillStyle = pal.tint;
-      ctx.fillRect(26, 248, 578, 268);
-      ctx.fillRect(26, 706, 578, 268);
-      ctx.restore();
-
-      const tilt = ((seed * 17) % 1 - 0.5) * 0.04;
-      // Cover Side B header ("Classic Rock Vol. 1") & Side A header (180° inverted) with our torn Sharpie tape!
-      drawTapeStrip(330, 296, 448, 76, tilt, false);
-      drawTapeStrip(290, 912, 448, 76, -tilt, true);
-
-      tex.needsUpdate = true;
-    }
-
-    render();
-    // The overview projects each label into a few pixels. Restore the full
-    // canvas during the dolly in, one upload per frame to avoid a burst.
-    tapeDetails.push(size => {
-      tex.dispose();
-      cv.width = cv.height = size;
-      ctx.scale(size / 1024, size / 1024);
-      render();
-    });
-    if (document.fonts?.status === 'loading') document.fonts.ready.then(render);
-    return tex;
-  }
-
-  function buildCassetteMesh(spec, idx) {
-    const g = new THREE.Group();
-    const markerStyle = shuffledSharpieFonts[idx % shuffledSharpieFonts.length];
-
-    if (polyHavenTapeMesh && polyHavenTapeMesh.geometry) {
-      // REAL 1,036-triangle Poly Haven sculpted cassette tape with real normalMap, armMap, molded screws & diamond-plate head bridge!
-      const customDiff = createPolyHavenTapeDiffTex(spec, idx + 1.3, markerStyle);
-      const baseMat = polyHavenTapeMesh.material;
-      const mat = baseMat.clone();
-      mat.map = customDiff;
-      mat.roughness = 0.72;
-      mat.metalness = 0.14;
-      mat.needsUpdate = true;
-
-      const shell = new THREE.Mesh(polyHavenTapeMesh.geometry, mat);
-      shell.scale.set(tapeW / 0.1005, tapeH / 0.00709, tapeD / 0.06472);
-      shell.castShadow = true;
-      shell.receiveShadow = true;
-      g.add(shell);
-    } else {
-      const shellMat = new THREE.MeshStandardMaterial({
-        color: spec.shellColor,
-        roughness: 0.42,
-        metalness: 0.08,
-      });
-      const body = new THREE.Mesh(new RoundedBoxGeometry(tapeW, tapeH, tapeD, 1, 0.003), shellMat);
-      body.castShadow = true;
-      body.receiveShadow = true;
-      g.add(body);
-    }
-
-    // Crisp torn Sharpie tape strip along the front spine edge so stacked tapes read cleanly at a glance!
-    const spineTex = createCassetteSpineTexture(spec, idx + 1.3, maxAnisotropy, markerStyle);
-    const spineMat = new THREE.MeshStandardMaterial({ map: spineTex, roughness: 0.85, metalness: 0.0 });
-    const frontSpine = new THREE.Mesh(new THREE.PlaneGeometry(tapeW * 0.92, tapeH * 0.84), spineMat);
-    frontSpine.position.set(0, 0, tapeD / 2 + 0.0008);
-    g.add(frontSpine);
-
-    // Twin spinning toothed tape reel hubs seated cleanly inside the Poly Haven cassette spindle windows!
-    const reels = [];
-    for (const rx of [-0.031, 0.031]) {
-      const reelG = new THREE.Group();
-      reelG.position.set(rx, tapeH / 2 + 0.0005, -0.002);
-      const hub = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.0068, 0.0068, 0.0016, 6),
-        new THREE.MeshStandardMaterial({ color: '#e6dfd3', roughness: 0.38 })
-      );
-      reelG.add(hub);
-      g.add(reelG);
-      reels.push(reelG);
-    }
-
-    return { group: g, reels };
-  }
 
   const deckPose = { pos: new THREE.Vector3(), quat: new THREE.Quaternion(), scale: 1 };
   const stackSlots = PORTFOLIO_DATA.cassettes.map((_, idx) => ({
@@ -2680,7 +2062,7 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, prepareSh
     return deckPose;
   }
 
-  function addCassette(spec, idx) {
+  function addCassette(spec, idx, buildCassetteMesh) {
     const built = buildCassetteMesh(spec, idx);
     const pose = getTapeRestPose(spec.id);
     built.group.position.copy(pose.pos);
@@ -2771,15 +2153,17 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, prepareSh
   journalGroup.add(blotter);
 
   // Subtle brass desk blotter corner accents
+  const clipGeo = new RoundedBoxGeometry(0.046, 0.004, 0.046, 1, 0.001);
   for (const sx of [-1, 1]) {
     for (const sz of [-1, 1]) {
-      const clip = new THREE.Mesh(new RoundedBoxGeometry(0.046, 0.004, 0.046, 1, 0.001), matAgedBrass);
+      const clip = new THREE.Mesh(clipGeo, matAgedBrass);
       clip.position.set(0.02 + sx * (blotterW * 0.5 - 0.026), blotterH + 0.0012, sz * (blotterD * 0.5 - 0.026));
       journalGroup.add(clip);
     }
   }
 
   batchFixedMeshes(journalGroup);
+  clipGeo.dispose();
 
   // Leather-Bound Field Journal — STARTS CLOSED (showing gold-foil leather front cover) and swings 180° OPEN!
   const bookRoot = new THREE.Group();
@@ -2812,16 +2196,29 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, prepareSh
   function spread(index) {
     // On touch devices every entry shares the same pair of paper textures.
     if (touchDevice) index = 0;
-    return journalSpreads[index] ??= createJournalSpreadTextures(
+    if (!createSpreadFn) {
+      loadSpreads().then(() => {
+        if (!journalOpenGoal) return;
+        const pages = spread(currentJournalIdx);
+        leftPageMat.map = pages.leftTex;
+        rightPageMat.map = pages.rightTex;
+        leftPageMat.needsUpdate = true;
+        rightPageMat.needsUpdate = true;
+      });
+      return { leftTex: frontCoverTex, rightTex: frontCoverTex };
+    }
+    return journalSpreads[index] ??= createSpreadFn(
       PORTFOLIO_DATA.projects[index], index, journalSpreads.length, maxAnisotropy, touchDevice
     );
   }
-  const frontCoverTex = createJournalFrontCoverTexture(maxAnisotropy);
+  const frontCoverTex = createJournalFrontCoverTexture(maxAnisotropy, queuePaint);
   const matFrontCoverArt = new THREE.MeshStandardMaterial({
     map: frontCoverTex,
     normalMap: matLeatherCover.normalMap,
     normalScale: new THREE.Vector2(0.85, 0.85),
-    roughness: 0.64,
+    aoMap: matLeatherCover.aoMap,
+    roughnessMap: matLeatherCover.roughnessMap,
+    roughness: 0.78,
     metalness: 0.14,
   });
 
@@ -2830,17 +2227,16 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, prepareSh
   let journalOpenCurr = 0;
 
   // RIGHT (Stationary Bottom) Leather Board + Brass Corner Protectors + Spine Bridge
-  const rightBoard = new THREE.Mesh(
-    new RoundedBoxGeometry(pageW + 0.026, coverH, pageH + 0.026, 1, 0.003),
-    matLeatherCover
-  );
+  const boardGeo = new RoundedBoxGeometry(pageW + 0.026, coverH, pageH + 0.026, 1, 0.003);
+  const guardGeo = new RoundedBoxGeometry(0.024, coverH + 0.003, 0.024, 1, 0.001);
+  const rightBoard = new THREE.Mesh(boardGeo, matLeatherCover);
   rightBoard.position.set(pageW * 0.5 + 0.015, coverH * 0.5, 0);
   rightBoard.castShadow = true;
   rightBoard.receiveShadow = true;
   bookRoot.add(rightBoard);
 
   for (const sz of [-1, 1]) {
-    const guard = new THREE.Mesh(new RoundedBoxGeometry(0.024, coverH + 0.003, 0.024, 1, 0.001), matAgedBrass);
+    const guard = new THREE.Mesh(guardGeo, matAgedBrass);
     guard.position.set(pageW + 0.018, coverH * 0.5 + 0.0005, sz * (pageH * 0.5 + 0.003));
     bookRoot.add(guard);
   }
@@ -2855,8 +2251,8 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, prepareSh
   bookRoot.add(spineBridge);
 
   function buildCurvedPageGeo(side /* -1 left, +1 right */) {
-    const segX = 24;
-    const segZ = 10;
+    const segX = 16;
+    const segZ = 6;
     const geo = new THREE.PlaneGeometry(pageW, pageH, segX, segZ);
     geo.rotateX(-Math.PI / 2);
     const pos = geo.attributes.position;
@@ -2878,7 +2274,7 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, prepareSh
   }
 
   function buildCurvedPaperBlock(side) {
-    const geo = new THREE.BoxGeometry(pageW - 0.003, stackH, pageH - 0.002, 20, 2, 2);
+    const geo = new THREE.BoxGeometry(pageW - 0.003, stackH, pageH - 0.002, 14, 1, 1);
     const pos = geo.attributes.position;
     for (let i = 0; i < pos.count; i++) {
       const lx = pos.getX(i);
@@ -2925,10 +2321,7 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, prepareSh
   bookRoot.add(bookOpenPivot);
 
   // Left leather cover board (when closed at -PI, sits cleanly ON TOP of the right page block!)
-  const leftBoard = new THREE.Mesh(
-    new RoundedBoxGeometry(pageW + 0.026, coverH, pageH + 0.026, 1, 0.003),
-    matLeatherCover
-  );
+  const leftBoard = new THREE.Mesh(boardGeo, matLeatherCover);
   leftBoard.position.set(-(pageW * 0.5 + 0.015), -openHingeY + coverH * 0.5, 0);
   leftBoard.castShadow = true;
   leftBoard.receiveShadow = true;
@@ -2944,7 +2337,7 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, prepareSh
   bookOpenPivot.add(frontCoverPlate);
 
   for (const sz of [-1, 1]) {
-    const guard = new THREE.Mesh(new RoundedBoxGeometry(0.024, coverH + 0.003, 0.024, 1, 0.001), matAgedBrass);
+    const guard = new THREE.Mesh(guardGeo, matAgedBrass);
     guard.position.set(-(pageW + 0.018), -openHingeY + coverH * 0.5 + 0.0005, sz * (pageH * 0.5 + 0.003));
     bookOpenPivot.add(guard);
   }
@@ -2981,20 +2374,25 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, prepareSh
     color: '#7c1c20',
     roughness: 0.58,
     metalness: 0.06,
-    side: THREE.DoubleSide,
   });
   const ribbonTube = new THREE.Mesh(new THREE.TubeGeometry(ribbonCurve, 28, 0.0045, 6, false), ribbonMat);
   ribbonTube.scale.y = 0.25;
   ribbonTube.castShadow = true;
+  ribbonTube.receiveShadow = true;
   bookRoot.add(ribbonTube);
 
   // REAL 3D CURLING TURNING PAGE SHEET (animates dynamically 0° -> 180° across the center spine!)
-  const turnSegX = 24;
-  const turnSegZ = 10;
+  const turnSegX = 18;
+  const turnSegZ = 8;
   const turnClearance = 0.0024;
   const turnHalfThick = 0.00035;
   const turnFrontGeo = new THREE.PlaneGeometry(pageW, pageH, turnSegX, turnSegZ);
   const turnBackGeo = new THREE.PlaneGeometry(pageW, pageH, turnSegX, turnSegZ);
+  for (let i = 0, idx = turnBackGeo.index; i < idx.count; i += 3) {
+    const b = idx.getX(i + 1);
+    idx.setX(i + 1, idx.getX(i + 2));
+    idx.setX(i + 2, b);
+  }
   const turnFrontMat = new THREE.MeshStandardMaterial({
     map: frontCoverTex,
     roughness: 1.0,
@@ -3007,12 +2405,14 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, prepareSh
     roughness: 1.0,
     metalness: 0.0,
     envMapIntensity: 0.12,
-    side: THREE.BackSide,
+    side: THREE.FrontSide,
   });
   const turnFrontMesh = new THREE.Mesh(turnFrontGeo, turnFrontMat);
   const turnBackMesh = new THREE.Mesh(turnBackGeo, turnBackMat);
   turnFrontMesh.castShadow = false;
   turnBackMesh.castShadow = false;
+  turnFrontMesh.receiveShadow = true;
+  turnBackMesh.receiveShadow = true;
   turnFrontMesh.frustumCulled = false;
   turnBackMesh.frustumCulled = false;
   turnFrontMesh.renderOrder = 2;
@@ -3143,6 +2543,9 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, prepareSh
 
   function setJournalOpen(isOpen) {
     journalOpenGoal = isOpen ? 1 : 0;
+    if (isOpen && !journalLinkHit.parent) {
+      bookRoot.add(journalLinkHit);
+    }
     // The cover hides both pages until the journal starts to open. Reuse its
     // texture for shader warmup and paint the first spread on demand.
     if (isOpen && leftPageMat.map === frontCoverTex) {
@@ -3241,7 +2644,8 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, prepareSh
   tagInteractive(spineBridge, { id: 'journal-cover', label: 'ENGINEERING LOG · OPEN PROJECTS', actionType: 'station', station: 'projects' });
   tagInteractive(frontCoverPlate, { id: 'journal-cover', label: 'ENGINEERING LOG · OPEN PROJECTS', actionType: 'station', station: 'projects' });
   tagInteractive(leftPageMesh, { id: 'journal-left', label: 'ENGINEERING JOURNAL · PREV PAGE (←)', actionType: 'journal-prev' });
-  // Invisible clickable 3D hitbox right over the inline GitHub / Demo Link on the right page (rows 9..12)
+  // Invisible clickable 3D hitbox right over the inline GitHub / Demo Link on the right page (rows 9..12).
+  // Attached to bookRoot lazily on first open so compileAsync skips compiling its invisible MeshBasicMaterial.
   const journalLinkHit = new THREE.Mesh(
     new THREE.PlaneGeometry(pageW * 0.86, pageH * 0.22),
     new THREE.MeshBasicMaterial({ visible: false })
@@ -3249,7 +2653,6 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, prepareSh
   journalLinkHit.rotation.x = -Math.PI / 2;
   journalLinkHit.position.set(pageW * 0.52, bookArchY(0.52) + 0.0045, pageH * 0.08);
   journalLinkHit.visible = false;
-  bookRoot.add(journalLinkHit);
 
   tagInteractive(journalLinkHit, { id: 'journal-link', label: 'OPEN PROJECT LINK ↗', actionType: 'journal-link' });
   tagInteractive(rightPageMesh, { id: 'journal-right', label: 'ENGINEERING JOURNAL · NEXT PAGE (→)', actionType: 'journal-next' });
@@ -3285,25 +2688,29 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, prepareSh
   cigarBoxGroup.add(cedarFloor);
 
   // 4 outer mahogany walls with warm Spanish cedar inner liners
+  const wallFBGeo = new RoundedBoxGeometry(boxW, boxH, wallT, 1, 0.002);
+  const linerFBGeo = new THREE.BoxGeometry(boxW - wallT * 2, boxH - 0.012, 0.003);
   for (const sz of [-1, 1]) {
-    const wMesh = new THREE.Mesh(new RoundedBoxGeometry(boxW, boxH, wallT, 2, 0.002), matWalnut);
+    const wMesh = new THREE.Mesh(wallFBGeo, matWalnut);
     wMesh.position.set(0, boxH * 0.5, sz * (boxD * 0.5 - wallT * 0.5));
     cigarBoxGroup.add(wMesh);
-    const liner = new THREE.Mesh(new THREE.BoxGeometry(boxW - wallT * 2, boxH - 0.012, 0.003), matCedar);
+    const liner = new THREE.Mesh(linerFBGeo, matCedar);
     liner.position.set(0, boxH * 0.5 + 0.002, sz * (boxD * 0.5 - wallT - 0.0015));
     cigarBoxGroup.add(liner);
   }
+  const wallLRGeo = new RoundedBoxGeometry(wallT, boxH, boxD - wallT * 2, 1, 0.002);
+  const linerLRGeo = new THREE.BoxGeometry(0.003, boxH - 0.012, boxD - wallT * 2);
   for (const sx of [-1, 1]) {
-    const wMesh = new THREE.Mesh(new RoundedBoxGeometry(wallT, boxH, boxD - wallT * 2, 2, 0.002), matWalnut);
+    const wMesh = new THREE.Mesh(wallLRGeo, matWalnut);
     wMesh.position.set(sx * (boxW * 0.5 - wallT * 0.5), boxH * 0.5, 0);
     cigarBoxGroup.add(wMesh);
-    const liner = new THREE.Mesh(new THREE.BoxGeometry(0.003, boxH - 0.012, boxD - wallT * 2), matCedar);
+    const liner = new THREE.Mesh(linerLRGeo, matCedar);
     liner.position.set(sx * (boxW * 0.5 - wallT - 0.0015), boxH * 0.5 + 0.002, 0);
     cigarBoxGroup.add(liner);
   }
 
   // Brass front clasp & rear quadrant hinges
-  const clasp = new THREE.Mesh(new RoundedBoxGeometry(0.032, 0.016, 0.006, 2, 0.001), matAgedBrass);
+  const clasp = new THREE.Mesh(new RoundedBoxGeometry(0.032, 0.016, 0.006, 1, 0.001), matAgedBrass);
   clasp.position.set(0, boxH * 0.72, boxD * 0.5 + 0.002);
   cigarBoxGroup.add(clasp);
 
@@ -3315,12 +2722,12 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, prepareSh
   cigarLidPivot.rotation.x = cigarLidAngleCurr;
   cigarBoxGroup.add(cigarLidPivot);
 
-  const lidTop = new THREE.Mesh(new RoundedBoxGeometry(boxW + 0.004, 0.014, boxD + 0.004, 3, 0.003), matWalnut);
+  const lidTop = new THREE.Mesh(new RoundedBoxGeometry(boxW + 0.004, 0.014, boxD + 0.004, 2, 0.003), matWalnut);
   lidTop.position.set(0, 0.007, boxD * 0.5 - wallT * 0.4);
   cigarLidPivot.add(lidTop);
 
   // Vintage gold & crimson inner-lid lithograph label facing the viewer when open!
-  const cigarLabelTex = createCigarBoxLabelTexture(maxAnisotropy);
+  const cigarLabelTex = createCigarBoxLabelTexture(maxAnisotropy, queuePaint);
   const lidLabel = new THREE.Mesh(
     new THREE.PlaneGeometry(boxW - 0.03, boxD - 0.03),
     new THREE.MeshStandardMaterial({ map: cigarLabelTex, roughness: 0.72 })
@@ -3329,37 +2736,46 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, prepareSh
   lidLabel.position.set(0, -0.0005, boxD * 0.5 - wallT * 0.4);
   cigarLidPivot.add(lidLabel);
 
+  const hingeGeo = new RoundedBoxGeometry(0.02, 0.009, 0.012, 1, 0.001);
   for (const hx of [-0.064, 0.064]) {
-    const hinge = new THREE.Mesh(new RoundedBoxGeometry(0.02, 0.009, 0.012, 2, 0.001), matAgedBrass);
+    const hinge = new THREE.Mesh(hingeGeo, matAgedBrass);
     hinge.position.set(hx, 0.001, 0.002);
     cigarLidPivot.add(hinge);
   }
 
-  // Helper to build a hand-rolled Maduro cigar with rounded cap, cut foot & gold/crimson band
-  function buildMaduroCigar(length = 0.132, radius = 0.0095) {
+  // Share geometry across all 8 hand-rolled Maduro cigars inside the cedar humidor
+  const cigarLen = 0.124;
+  const cigarRad = 0.0092;
+  const cigarBarrelGeo = new THREE.CylinderGeometry(cigarRad * 0.96, cigarRad, cigarLen, 14);
+  const cigarCapGeo = new THREE.SphereGeometry(cigarRad * 0.96, 12, 10);
+  const cigarFootGeo = new THREE.CylinderGeometry(cigarRad * 0.92, cigarRad * 0.92, 0.002, 12);
+  const cigarBandGeo = new THREE.CylinderGeometry(cigarRad * 1.03, cigarRad * 1.03, 0.014, 14);
+  const cigarTrimGeo = new THREE.CylinderGeometry(cigarRad * 1.045, cigarRad * 1.045, 0.0022, 14);
+
+  function buildMaduroCigar() {
     const cg = new THREE.Group();
-    const barrel = new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.96, radius, length, 18), matMaduro);
+    const barrel = new THREE.Mesh(cigarBarrelGeo, matMaduro);
     barrel.rotation.x = Math.PI / 2;
     cg.add(barrel);
     // Rounded triple-cap head at -Z
-    const cap = new THREE.Mesh(new THREE.SphereGeometry(radius * 0.96, 16, 12), matMaduro);
-    cap.position.z = -length * 0.5;
+    const cap = new THREE.Mesh(cigarCapGeo, matMaduro);
+    cap.position.z = -cigarLen * 0.5;
     cap.scale.z = 0.85;
     cg.add(cap);
     // Open rolled tobacco foot at +Z
-    const foot = new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.92, radius * 0.92, 0.002, 16), matCigarAshFoot);
+    const foot = new THREE.Mesh(cigarFootGeo, matCigarAshFoot);
     foot.rotation.x = Math.PI / 2;
-    foot.position.z = length * 0.5;
+    foot.position.z = cigarLen * 0.5;
     cg.add(foot);
     // Embossed crimson & gold cigar band
-    const band = new THREE.Mesh(new THREE.CylinderGeometry(radius * 1.03, radius * 1.03, 0.014, 18), matBandCrimson);
+    const band = new THREE.Mesh(cigarBandGeo, matBandCrimson);
     band.rotation.x = Math.PI / 2;
-    band.position.z = -length * 0.24;
+    band.position.z = -cigarLen * 0.24;
     cg.add(band);
     for (const bo of [-0.0072, 0.0072]) {
-      const trim = new THREE.Mesh(new THREE.CylinderGeometry(radius * 1.045, radius * 1.045, 0.0022, 18), matBandGold);
+      const trim = new THREE.Mesh(cigarTrimGeo, matBandGold);
       trim.rotation.x = Math.PI / 2;
-      trim.position.z = -length * 0.24 + bo;
+      trim.position.z = -cigarLen * 0.24 + bo;
       cg.add(trim);
     }
     return cg;
@@ -3367,7 +2783,7 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, prepareSh
 
   // 6 hand-rolled Maduro cigars lined neatly inside the cedar humidor (bottom layer of 4 + 2 resting on top!)
   for (let i = 0; i < 6; i++) {
-    const cigar = buildMaduroCigar(0.124, 0.0092);
+    const cigar = buildMaduroCigar();
     const xPos = -0.072 + i * 0.0245 + (i % 2) * 0.001;
     cigar.position.set(xPos, 0.027, 0.002 + ((i * 7) % 3 - 1) * 0.002);
     cigar.rotation.y = ((i % 3) - 1) * 0.018;
@@ -3375,7 +2791,7 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, prepareSh
   }
   // 2 extra cigars stacked casually atop the row inside
   for (let j = 0; j < 2; j++) {
-    const topCigar = buildMaduroCigar(0.124, 0.0092);
+    const topCigar = buildMaduroCigar();
     topCigar.position.set(-0.048 + j * 0.03, 0.043, 0.004);
     topCigar.rotation.y = (j === 0 ? 0.04 : -0.03);
     cigarBoxGroup.add(topCigar);
@@ -3401,28 +2817,22 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, prepareSh
 
   // Heavy faceted cut-crystal rocks tumbler (crystal-clear specular glass that never hides or bends away the whisky/ice inside!)
   const glassBaseY = 0.005;
-  const crystalMat = new THREE.MeshPhysicalMaterial({
+  const crystalMat = new THREE.MeshStandardMaterial({
     color: '#e8f0f6',
     transparent: true,
     opacity: 0.24,
     roughness: 0.04,
-    metalness: 0.08,
-    ior: 1.52,
-    reflectivity: 1.0,
-    clearcoat: 1.0,
-    clearcoatRoughness: 0.02,
+    metalness: 0.12,
     depthWrite: false,
-    envMapIntensity: 2.0,
+    envMapIntensity: 2.2,
   });
-  const crystalBaseMat = new THREE.MeshPhysicalMaterial({
+  const crystalBaseMat = new THREE.MeshStandardMaterial({
     color: '#d8e4ec',
     transparent: true,
     opacity: 0.44,
     roughness: 0.06,
-    metalness: 0.1,
-    clearcoat: 1.0,
-    clearcoatRoughness: 0.03,
-    envMapIntensity: 2.1,
+    metalness: 0.14,
+    envMapIntensity: 2.2,
   });
 
   // Heavy solid crystal bottom puck (classic luxury old-fashioned tumbler weight)
@@ -3448,13 +2858,12 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, prepareSh
 
   const glassRim = new THREE.Mesh(
     new THREE.TorusGeometry(0.0442, 0.0018, 10, 32),
-    new THREE.MeshPhysicalMaterial({
+    new THREE.MeshStandardMaterial({
       color: '#f2f7fb',
       transparent: true,
       opacity: 0.52,
       roughness: 0.04,
-      metalness: 0.12,
-      clearcoat: 1.0,
+      metalness: 0.14,
       envMapIntensity: 2.2,
     })
   );
@@ -3464,30 +2873,26 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, prepareSh
   whiskyGroup.add(glassRim);
 
   // Rich opaque amber single-malt whisky body + glowing golden-amber meniscus surface
-  const whiskyLiquidMat = new THREE.MeshPhysicalMaterial({
+  const whiskyLiquidMat = new THREE.MeshStandardMaterial({
     color: '#c95c0c',
     emissive: '#6e2800',
     emissiveIntensity: 0.58,
-    roughness: 0.12,
-    metalness: 0.04,
-    clearcoat: 1.0,
-    clearcoatRoughness: 0.04,
-    envMapIntensity: 1.6,
+    roughness: 0.08,
+    metalness: 0.08,
+    envMapIntensity: 1.8,
   });
   const whiskyLiquid = new THREE.Mesh(new THREE.CylinderGeometry(0.0398, 0.036, 0.048, 28), whiskyLiquidMat);
   whiskyLiquid.position.y = glassBaseY + 0.022 + 0.024;
   whiskyLiquid.renderOrder = 1;
   whiskyGroup.add(whiskyLiquid);
 
-  const meniscusMat = new THREE.MeshPhysicalMaterial({
+  const meniscusMat = new THREE.MeshStandardMaterial({
     color: '#e8821a',
     emissive: '#873502',
     emissiveIntensity: 0.52,
-    roughness: 0.05,
-    metalness: 0.06,
-    clearcoat: 1.0,
-    clearcoatRoughness: 0.02,
-    envMapIntensity: 2.0,
+    roughness: 0.04,
+    metalness: 0.1,
+    envMapIntensity: 2.1,
   });
   const whiskySurface = new THREE.Mesh(new THREE.CircleGeometry(0.04, 28), meniscusMat);
   whiskySurface.rotation.x = -Math.PI / 2;
@@ -3496,27 +2901,25 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, prepareSh
   whiskyGroup.add(whiskySurface);
 
   // Two hand-cut frosted crystal ice cubes floating visibly in the amber whisky
-  const iceMat = new THREE.MeshPhysicalMaterial({
+  const iceMat = new THREE.MeshStandardMaterial({
     color: '#e4f0f8',
     emissive: '#6b3b14',
     emissiveIntensity: 0.24,
-    roughness: 0.18,
-    metalness: 0.04,
-    clearcoat: 1.0,
-    clearcoatRoughness: 0.05,
-    envMapIntensity: 1.8,
+    roughness: 0.14,
+    metalness: 0.08,
+    envMapIntensity: 1.9,
   });
   const whiskyIceGroup = new THREE.Group();
   whiskyIceGroup.position.y = glassBaseY + 0.068;
   whiskyGroup.add(whiskyIceGroup);
 
-  const ice1 = new THREE.Mesh(new RoundedBoxGeometry(0.026, 0.024, 0.026, 3, 0.005), iceMat);
+  const ice1 = new THREE.Mesh(new RoundedBoxGeometry(0.026, 0.024, 0.026, 2, 0.005), iceMat);
   ice1.position.set(-0.009, 0.004, 0.006);
   ice1.rotation.set(0.26, 0.55, -0.2);
   ice1.renderOrder = 2;
   whiskyIceGroup.add(ice1);
 
-  const ice2 = new THREE.Mesh(new RoundedBoxGeometry(0.023, 0.021, 0.023, 3, 0.0045), iceMat);
+  const ice2 = new THREE.Mesh(new RoundedBoxGeometry(0.023, 0.021, 0.023, 2, 0.0045), iceMat);
   ice2.position.set(0.013, 0.002, -0.008);
   ice2.rotation.set(-0.32, 1.15, 0.28);
   ice2.renderOrder = 2;
@@ -3630,241 +3033,20 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, prepareSh
   const crtAnchorModelW = 0.406;
   const crtAnchorModelH = 0.313;
 
-  // Keep the volume dial on the silent TV casing. Only the channel and power controls move.
-  function splitTelevisionControls(tvRoot) {
-    let tvMesh = null;
-    tvRoot.traverse((o) => {
-      if (o.isMesh && !tvMesh) tvMesh = o;
-    });
-    if (!tvMesh || !tvMesh.geometry || !tvMesh.geometry.index) return;
-
-    const geo = tvMesh.geometry;
-    const pos = geo.attributes.position;
-    const idx = geo.index;
-    const triCount = idx.count / 3;
-
-    // Group triangles into connected mesh islands via quantized vertex positions
-    const posToTris = new Map();
-    const tris = new Array(triCount);
-    for (let t = 0; t < triCount; t++) {
-      const a = idx.getX(t * 3);
-      const b = idx.getX(t * 3 + 1);
-      const c = idx.getX(t * 3 + 2);
-      tris[t] = [a, b, c];
-      for (const vi of tris[t]) {
-        const key = `${Math.round(pos.getX(vi) * 10000)},${Math.round(pos.getY(vi) * 10000)},${Math.round(pos.getZ(vi) * 10000)}`;
-        let list = posToTris.get(key);
-        if (!list) {
-          list = [];
-          posToTris.set(key, list);
-        }
-        list.push(t);
-      }
-    }
-
-    const visited = new Uint8Array(triCount);
-    const buckets = { body: [], topKnob: [], pwrBtn: [] };
-
-    for (let t = 0; t < triCount; t++) {
-      if (visited[t]) continue;
-      const queue = [t];
-      visited[t] = 1;
-      const comp = [];
-      let minX = Infinity, maxX = -Infinity;
-      let minY = Infinity, maxY = -Infinity;
-      let minZ = Infinity, maxZ = -Infinity;
-
-      while (queue.length) {
-        const cur = queue.pop();
-        comp.push(cur);
-        for (const vi of tris[cur]) {
-          const x = pos.getX(vi), y = pos.getY(vi), z = pos.getZ(vi);
-          if (x < minX) minX = x; if (x > maxX) maxX = x;
-          if (y < minY) minY = y; if (y > maxY) maxY = y;
-          if (z < minZ) minZ = z; if (z > maxZ) maxZ = z;
-          const key = `${Math.round(x * 10000)},${Math.round(y * 10000)},${Math.round(z * 10000)}`;
-          const neighbors = posToTris.get(key);
-          if (neighbors) {
-            for (const nxt of neighbors) {
-              if (!visited[nxt]) {
-                visited[nxt] = 1;
-                queue.push(nxt);
-              }
-            }
-          }
-        }
-      }
-
-      if (minZ > 0.194 && minX > 0.185 && maxX < 0.24 && minY > 0.315) {
-        buckets.topKnob.push(...comp);
-      } else if (minZ > 0.188 && minX > 0.235 && maxY < 0.218) {
-        buckets.pwrBtn.push(...comp);
-      } else {
-        buckets.body.push(...comp);
-      }
-    }
-
-    const buildSubsetGeo = (triList, pivot = null) => {
-      const sub = new THREE.BufferGeometry();
-      const remap = new Map();
-      const usedVerts = [];
-      const newIndices = [];
-      for (const ti of triList) {
-        for (const vi of tris[ti]) {
-          let ni = remap.get(vi);
-          if (ni === undefined) {
-            ni = usedVerts.length;
-            remap.set(vi, ni);
-            usedVerts.push(vi);
-          }
-          newIndices.push(ni);
-        }
-      }
-      for (const [attrName, attr] of Object.entries(geo.attributes)) {
-        const itemSize = attr.itemSize;
-        const TypedArrayCtor = attr.array.constructor;
-        const arr = new TypedArrayCtor(usedVerts.length * itemSize);
-        for (let i = 0; i < usedVerts.length; i++) {
-          const oi = usedVerts[i];
-          for (let k = 0; k < itemSize; k++) {
-            let val = attr.array[oi * itemSize + k];
-            if (attrName === 'position' && pivot) val -= pivot[k];
-            arr[i * itemSize + k] = val;
-          }
-        }
-        sub.setAttribute(attrName, new THREE.BufferAttribute(arr, itemSize, attr.normalized));
-      }
-      sub.setIndex(newIndices);
-      sub.computeBoundingBox();
-      sub.computeBoundingSphere();
-      return sub;
-    };
-
-    if (!buckets.topKnob.length) return;
-
-    // Replace main mesh geometry with body-only triangles (excluding the extracted controls)
-    tvMesh.geometry = buildSubsetGeo(buckets.body);
-    const parent = tvMesh.parent || tvRoot;
-    const hitMat = new THREE.MeshBasicMaterial({ visible: false });
-
-    const mountControl = (triList, pivotPos, hitRadius, hitDepth, meta) => {
-      const pivot = new THREE.Group();
-      pivot.position.set(pivotPos[0], pivotPos[1], pivotPos[2]);
-      const ctrlMesh = new THREE.Mesh(buildSubsetGeo(triList, pivotPos), tvMesh.material);
-      ctrlMesh.castShadow = true;
-      ctrlMesh.receiveShadow = true;
-      pivot.add(ctrlMesh);
-
-      // Generous invisible cylinder hitbox aligned to the knob face for effortless clicking
-      const hitbox = new THREE.Mesh(new THREE.CylinderGeometry(hitRadius, hitRadius, hitDepth, 16), hitMat);
-      hitbox.rotation.x = Math.PI / 2;
-      hitbox.position.z = 0.006;
-      pivot.add(hitbox);
-
-      tagInteractive(pivot, meta);
-      interactiveTargets.push(pivot);
-      parent.add(pivot);
-      return pivot;
-    };
-
-    tvChannelKnobPivot = mountControl(
-      buckets.topKnob,
-      [0.21215, 0.34495, 0.202],
-      0.036,
-      0.028,
-      { id: 'tv-knob-channel', label: 'CHANNEL DIAL · NEXT ANIME', actionType: 'tv-channel-knob' }
-    );
-
-    if (buckets.pwrBtn.length) {
-      tvPowerBtnPivot = mountControl(
-        buckets.pwrBtn,
-        [0.24735, 0.20435, 0.197],
-        0.017,
-        0.024,
-        { id: 'tv-power-btn', label: 'TV POWER · ON / OFF', actionType: 'tv-power-btn' }
-      );
-    }
-  }
-
-  stream.mount('Television_01', model => {
+  const loadCrtTv = typeof crtTv === 'function' ? crtTv : () => crtTv;
+  stream.mount('Television_01', (model, _, [tv, { splitTelevisionControls, buildCrtScreen }]) => {
     const tvRes = placeNormalizedModel(model, {
       targetHeight: 0.48,
       position: [-0.46, consoleTopY, 0.02],
       rotationY: 0.22,
       parent: consoleGroup,
     });
-    splitTelevisionControls(tvRes.model);
+    ({ tvChannelKnobPivot, tvPowerBtnPivot } = splitTelevisionControls(tvRes.model, tagInteractive, interactiveTargets));
 
-    // Exact measured rectangular inner bezel opening from Television_01_1k.bin:
-    // x ∈ [-0.2709, +0.1390] (W=0.4099, cx=-0.06595), y ∈ [0.1006, 0.4173] (H=0.3167, cy=0.25895), front rim z=0.190
-    const cx = -0.06595;
-    const cy = 0.25895;
-    const sw = 0.406;
-    const sh = 0.313;
-    const crtGeo = new THREE.PlaneGeometry(sw, sh, 28, 22);
-    const cPos = crtGeo.attributes.position;
-    for (let i = 0; i < cPos.count; i++) {
-      const lx = cPos.getX(i);
-      const ly = cPos.getY(i);
-      const nx = lx / (sw * 0.5);
-      const ny = ly / (sh * 0.5);
-      const dome = Math.max(0, 1 - nx * nx) * Math.max(0, 1 - ny * ny);
-      const z = 0.1726 + 0.0228 * dome;
-      cPos.setXYZ(i, cx + lx, cy + ly, z);
-    }
-    crtGeo.computeVertexNormals();
-    crtGeo.computeBoundingBox();
-    crtGeo.computeBoundingSphere();
-
-    // Subtle dark curved-glass CRT backing visible at oblique side angles (sharp square fit to bezel)
-    crtScreenMat = new THREE.ShaderMaterial({
-      uniforms: {
-        uScreenTex: { value: crtTv.backingTexture },
-        uTime: { value: 0 },
-      },
-      transparent: false,
-      depthWrite: true,
-      polygonOffset: true,
-      polygonOffsetFactor: -1,
-      polygonOffsetUnits: -1,
-      vertexShader: /* glsl */ `
-        varying vec2 vUv;
-        varying vec3 vNormalView;
-        varying vec3 vViewDir;
-        void main() {
-          vUv = uv;
-          vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
-          vNormalView = normalize(normalMatrix * normal);
-          vViewDir = normalize(-mvPos.xyz);
-          gl_Position = projectionMatrix * mvPos;
-        }
-      `,
-      fragmentShader: /* glsl */ `
-        uniform sampler2D uScreenTex;
-        uniform float uTime;
-        varying vec2 vUv;
-        varying vec3 vNormalView;
-        varying vec3 vViewDir;
-        void main() {
-          vec2 p = vUv * 2.0 - 1.0;
-          vec3 col = texture2D(uScreenTex, vUv).rgb;
-          float scan = 0.8 + 0.2 * sin(vUv.y * 200.0 * 3.14159);
-          col *= scan * (1.0 - dot(p, p) * 0.22);
-          float ndotv = clamp(dot(normalize(vNormalView), normalize(vViewDir)), 0.0, 1.0);
-          float fresnel = pow(1.0 - ndotv, 3.0);
-          col += vec3(0.14, 0.19, 0.24) * fresnel * 0.45;
-          gl_FragColor = vec4(col, 1.0);
-        }
-      `,
-    });
-
-    const screenMesh = new THREE.Mesh(crtGeo, crtScreenMat);
-    tvRes.model.add(screenMesh);
-
-    // Exact 3D anchor flush with Television_01's sharp rectangular inner bezel opening
-    crtScreenAnchor = new THREE.Object3D();
-    crtScreenAnchor.position.set(cx, cy, 0.19);
-    tvRes.model.add(crtScreenAnchor);
+    const builtScreen = buildCrtScreen(tv);
+    crtScreenMat = builtScreen.crtScreenMat;
+    crtScreenAnchor = builtScreen.crtScreenAnchor;
+    tvRes.model.add(builtScreen.screenMesh, crtScreenAnchor);
 
     // Tag ONLY the TV casing mesh (not our separately interactive rotary knobs/power button!)
     tvRes.model.traverse((obj) => {
@@ -3875,7 +3057,7 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, prepareSh
       }
     });
     interactiveTargets.push(tvRes.wrapper);
-  });
+  }, null, () => Promise.all([loadCrtTv(), loadStreamedProps()]));
 
   // =========================================================================
   // 9. COZY FIRESIDE CORNER: REAL POLY HAVEN ARMCHAIR, LANTERN, COCONUT WATER, BOOKSHELF
@@ -3946,7 +3128,7 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, prepareSh
   shelfAnchor.rotation.y = 0.08;
   scene.add(shelfAnchor);
   let bookshelfCtrl = null;
-  stream.mount('wooden_bookshelf_worn', (model, encyclopediaModel) => {
+  stream.mount('wooden_bookshelf_worn', (model, encyclopediaModel, { populateCuratedBookshelf }) => {
     const shRes = placeNormalizedModel(model, {
       targetHeight: 2.25,
       position: [0, 0, 0],
@@ -3967,7 +3149,7 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, prepareSh
       interactiveTargets,
     });
     prepareShelf(shRes.model);
-  }, 'book_encyclopedia_set_01');
+  }, 'book_encyclopedia_set_01', () => import('./bookshelf.js'));
   shelfAnchor.updateMatrixWorld(true);
 
   // Floating Golden Dust Motes in Warm Light
@@ -4848,6 +4030,33 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, prepareSh
       radioReadLight.position.set(cam.position.x - 0.12, cam.position.y + 0.32, cam.position.z - 0.18);
     }
   }
+
+  // Unify receiveShadow and fold plain / map-only opaque standard materials
+  // into the map+bump shader variant (using neutral 1x1 DataTextures with
+  // bumpScale = 0 -> mathematically identical, cutting 2 full 91 KB PBR
+  // shader compiles from initial startup).
+  const whiteMapTex = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
+  whiteMapTex.colorSpace = THREE.SRGBColorSpace;
+  whiteMapTex.needsUpdate = true;
+  const flatBumpTex = new THREE.DataTexture(new Uint8Array([128, 128, 128, 255]), 1, 1);
+  flatBumpTex.colorSpace = THREE.NoColorSpace;
+  flatBumpTex.needsUpdate = true;
+  scene.traverse(obj => {
+    if (!obj.isMesh) return;
+    const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+    const hasUv = Boolean(obj.geometry?.attributes?.uv);
+    for (const m of mats) {
+      if (!m?.isMeshStandardMaterial || m.transparent) continue;
+      if (hasUv && !m.normalMap && !m.roughnessMap && !m.aoMap && !m.alphaTest && !m.bumpMap) {
+        if (!m.map) m.map = whiteMapTex;
+        m.bumpMap = flatBumpTex;
+        m.bumpScale = 0;
+      }
+    }
+    if (!obj.receiveShadow && mats.every(m => m?.isMeshStandardMaterial && !m.transparent)) {
+      obj.receiveShadow = true;
+    }
+  });
 
   return {
     interactiveTargets,

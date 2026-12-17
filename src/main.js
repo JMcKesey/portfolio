@@ -1,5 +1,4 @@
 import { touchDevice } from './device.js';
-import { createMobileJournal } from './mobile-journal.js';
 import * as THREE from 'three';
 import { optimizeCabinLighting, watchShadowCasters } from './lighting.js';
 import { loadEnvironment } from './environment.js';
@@ -9,8 +8,6 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { PORTFOLIO_DATA } from './portfolio-data.js';
 import { buildCabinScene } from './scene.js';
-import { CabinAudio } from './audio.js';
-import { CabinCrtTv } from './crt-tv.js';
 
 // =========================================================================
 // DOM REFERENCES
@@ -31,9 +28,22 @@ const panelTitle = document.getElementById('panel-title');
 const panelBody = document.getElementById('panel-body');
 const btnClosePanel = document.getElementById('btn-close-panel');
 const btnBack = document.getElementById('btn-back');
-const mobileJournal = touchDevice
-  ? createMobileJournal(PORTFOLIO_DATA.projects, step => flipJournalTo(selectedDeviceIndex + step))
-  : null;
+let mobileJournal = null;
+let mobileJournalPromise = null;
+function loadMobileJournal() {
+  if (!touchDevice) return Promise.resolve(null);
+  if (!mobileJournalPromise) {
+    mobileJournalPromise = import('./mobile-journal.js').then(({ createMobileJournal }) => {
+      mobileJournal = createMobileJournal(PORTFOLIO_DATA.projects, step => flipJournalTo(selectedDeviceIndex + step));
+      if (cabin && activeStation === 'projects') {
+        mobileJournal.show(true, selectedDeviceIndex);
+        mobileJournal.fit(cabin, OVERVIEW_BASE_FOV);
+      }
+      return mobileJournal;
+    });
+  }
+  return mobileJournalPromise;
+}
 const btnShelf = document.getElementById('btn-bookshelf');
 document.documentElement.classList.toggle('touch-device', touchDevice);
 const radioHud = document.getElementById('radio-hud');
@@ -53,6 +63,7 @@ const renderer = new THREE.WebGLRenderer({
   canvas,
   antialias: false,
 });
+renderer.debug.checkShaderErrors = import.meta.env.DEV;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.shadowMap.autoUpdate = false;
@@ -76,7 +87,8 @@ watchShadowCasters(scene);
 const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 45);
 const maxAniso = Math.min(renderer.capabilities.getMaxAnisotropy(), 4);
 
-loadEnvironment(scene).catch(error => console.warn('Environment unavailable', error));
+const firstFrameDone = Promise.withResolvers();
+loadEnvironment(scene, firstFrameDone.promise).catch(error => console.warn('Environment unavailable', error));
 
 // Use the composer's default half-float buffers without multisample resolves.
 const composer = new EffectComposer(renderer);
@@ -188,26 +200,83 @@ window.addEventListener('resize', scheduleResize);
 window.addEventListener('pageshow', scheduleResize);
 
 // =========================================================================
-// AUDIO & LIVE YOUTUBE ANIME CRT TELEVISION
+// AUDIO & LIVE YOUTUBE ANIME CRT TELEVISION (loaded lazily after first frame)
 // =========================================================================
-const audio = new CabinAudio();
-const crtTv = new CabinCrtTv({
-  onClickFocus: () => {
-    if (activeStation !== 'tv') setStation('tv');
-  },
-  onHoverChange: (hovered) => {
-    if (activeStation === 'tv') return;
-    if (cabin) cabin.setHoveredId(hovered ? 'cabin-tv' : null);
-    if (hovered) {
-      audio.playHoverTick();
-      tooltipEl.textContent = 'VINTAGE CRT TV · WATCH ANIME';
-      tooltipEl.classList.add('is-visible');
-    } else {
-      tooltipEl.classList.remove('is-visible');
+let realAudio = null;
+let audioPromise = null;
+let audioWanted = false;
+let audioOpts = { autoplay: true };
+function loadAudio() {
+  if (!audioPromise) {
+    audioPromise = import('./audio.js').then(({ CabinAudio }) => {
+      realAudio = new CabinAudio();
+      if (audioWanted) realAudio.enable(audioOpts);
+      realAudio.ctx?.addEventListener('statechange', updateSoundStatus);
+      updateSoundStatus();
+      return realAudio;
+    });
+  }
+  return audioPromise;
+}
+const audio = new Proxy({}, {
+  get(_, prop) {
+    if (realAudio) {
+      const value = realAudio[prop];
+      return typeof value === 'function' ? value.bind(realAudio) : value;
     }
+    if (prop === 'enabled') return audioWanted;
+    if (prop === 'ctx') return null;
+    if (prop === 'enable') return (opts = {}) => {
+      audioWanted = true;
+      audioOpts = opts;
+      loadAudio().then(a => {
+        if (audioWanted && !a.enabled) a.enable(audioOpts);
+        a.ctx?.addEventListener('statechange', updateSoundStatus);
+        updateSoundStatus();
+      });
+    };
+    if (prop === 'disable') return () => {
+      audioWanted = false;
+      realAudio?.disable();
+    };
+    if (prop === 'activate') return () => {
+      if (audioWanted) loadAudio().then(a => { a.activate(); updateSoundStatus(); });
+    };
+    return () => {};
   },
 });
-css3dLayer.appendChild(crtTv.rootEl);
+
+let crtTv = null;
+let crtTvPromise = null;
+function loadCrtTv() {
+  if (!crtTvPromise) {
+    crtTvPromise = import('./crt-tv.js').then(({ CabinCrtTv }) => {
+      crtTv = new CabinCrtTv({
+        onClickFocus: () => {
+          if (activeStation !== 'tv') setStation('tv');
+        },
+        onHoverChange: (hovered) => {
+          if (activeStation === 'tv') return;
+          if (cabin) cabin.setHoveredId(hovered ? 'cabin-tv' : null);
+          if (hovered) {
+            audio.playHoverTick();
+            tooltipEl.textContent = 'VINTAGE CRT TV · WATCH ANIME';
+            tooltipEl.classList.add('is-visible');
+          } else {
+            tooltipEl.classList.remove('is-visible');
+          }
+        },
+      });
+      css3dLayer.appendChild(crtTv.rootEl);
+      if (activeStation === 'tv') {
+        crtTv.setFocused(true);
+        renderTvPanel();
+      }
+      return crtTv;
+    });
+  }
+  return crtTvPromise;
+}
 
 function showToast() {
   // Micro-interaction popup toasts intentionally disabled for an authentic, UI-free cabin experience
@@ -912,7 +981,7 @@ function renderTvPanel() {
 
   const chButtons = PORTFOLIO_DATA.crtChannels
     .map((c, idx) => {
-      const sel = idx === crtTv.channelIndex && crtTv.poweredOn;
+      const sel = Boolean(crtTv) && idx === crtTv.channelIndex && crtTv.poweredOn;
       return `
       <button type="button" class="crt-ch-btn ${sel ? 'is-selected' : ''}" data-crt-idx="${idx}">
         <div class="crt-ch-meta">
@@ -930,7 +999,7 @@ function renderTvPanel() {
     <div class="crt-dial-hint">
       Turn the physical dials right on the TV:<br/>
       <strong>Top Knob</strong> · Switch Channel &nbsp;|&nbsp;
-      <strong>Lower Button</strong> · ${crtTv.poweredOn ? 'Power On' : 'Power Off'}
+      <strong>Lower Button</strong> · ${crtTv?.poweredOn ? 'Power On' : 'Power Off'}
     </div>
   `;
 
@@ -943,6 +1012,10 @@ function renderTvPanel() {
 }
 
 function selectTvChannel(idx) {
+  if (!crtTv) {
+    loadCrtTv().then(() => selectTvChannel(idx));
+    return;
+  }
   crtTv.setChannel(idx, { showOsd: true, withStatic: true });
   if (cabin) {
     cabin.setTvKnobState({
@@ -954,6 +1027,10 @@ function selectTvChannel(idx) {
 }
 
 function toggleTvPowerButton() {
+  if (!crtTv) {
+    loadCrtTv().then(() => toggleTvPowerButton());
+    return;
+  }
   const isOn = crtTv.togglePower();
   if (cabin) {
     cabin.setTvKnobState({ poweredOn: isOn });
@@ -1063,7 +1140,12 @@ function setStation(stationId, { silent = false } = {}) {
     pill.classList.toggle('is-active', pill.getAttribute('data-station') === stationId);
   });
 
-  crtTv.setFocused(stationId === 'tv');
+  if (stationId === 'tv') {
+    if (crtTv) crtTv.setFocused(true);
+    else loadCrtTv();
+  } else {
+    crtTv?.setFocused(false);
+  }
 
   // Fade in live Freesound shortwave receiver static/scan ambiance while focused on 4 Contact
   const enteringRadio = stationId === 'links';
@@ -1089,6 +1171,7 @@ function setStation(stationId, { silent = false } = {}) {
 
   // Swing the leather engineering journal physically OPEN when entering 3 Projects, and close it when leaving!
   const openingJournal = stationId === 'projects';
+  if (openingJournal && touchDevice && !mobileJournal) loadMobileJournal();
   mobileJournal?.show(openingJournal, selectedDeviceIndex);
   if (openingJournal) mobileJournal?.fit(cabin, OVERVIEW_BASE_FOV);
   cabin.setJournalOpen(openingJournal);
@@ -1321,7 +1404,7 @@ function setStation(stationId, { silent = false } = {}) {
 
 // Autoplay can leave resume() pending until the first user gesture.
 function soundIsPlaying() {
-  return audio.enabled && audio.ctx.state === 'running';
+  return audio.enabled && audio.ctx?.state === 'running';
 }
 
 function updateSoundStatus() {
@@ -1486,7 +1569,7 @@ window.addEventListener('keydown', (e) => {
   }
 
   // Flip CRT TV channels with Left/Right arrows while focused on the TV
-  if (activeStation === 'tv') {
+  if (activeStation === 'tv' && crtTv) {
     if (key === 'arrowleft' || key === '[') {
       e.preventDefault();
       selectTvChannel(crtTv.channelIndex - 1);
@@ -2043,7 +2126,8 @@ canvas.addEventListener('pointerup', (e) => {
       toggleInspectWorkPaper(meta.workId);
     }
   } else if (meta.actionType === 'tv-channel-knob') {
-    selectTvChannel(crtTv.channelIndex + 1);
+    if (crtTv) selectTvChannel(crtTv.channelIndex + 1);
+    else loadCrtTv().then(tv => selectTvChannel(tv.channelIndex + 1));
   } else if (meta.actionType === 'tv-power-btn') {
     toggleTvPowerButton();
   } else if (meta.actionType === 'stoke') {
@@ -2109,7 +2193,7 @@ let contextLost = false;
 let onFirstFrame;
 canvas.addEventListener('webglcontextlost', () => {
   contextLost = true;
-  crtTv.setVisibility(0);
+  crtTv?.setVisibility(0);
   // Detach Three's disposal callbacks while they still belong to the lost
   // context. A later detail eviction must only release handles from the
   // restored context. The CPU sources remain ready for the next upload.
@@ -2154,7 +2238,7 @@ function animate(now) {
   if (delta < interval - 0.5) return;
   lastFrame = now - (delta > 2 * interval ? 0 : Math.max(0, delta - interval));
 
-  cabin.attachReadyModels();
+  if (!onFirstFrame) cabin.attachReadyModels();
   if (touchDevice && btnShelf.disabled && cabin.getBookshelfCatalog().length) {
     btnShelf.disabled = false;
   }
@@ -2302,7 +2386,7 @@ function animate(now) {
     if (hitMeta && hitMeta.actionType === 'tv-power-btn') {
       hitMeta = {
         ...hitMeta,
-        label: crtTv.poweredOn ? 'TV POWER · TURN OFF' : 'TV POWER · TURN ON',
+        label: crtTv?.poweredOn ? 'TV POWER · TURN OFF' : 'TV POWER · TURN ON',
       };
     }
 
@@ -2361,9 +2445,9 @@ function animate(now) {
     cabin.updateAboutPostcard(dt, camera, pointerSmooth);
     cabin.updateContactSheet(dt, camera, pointerSmooth);
     cabin.updateReadingLights();
-    cabin.syncCrtScreen(crtTv, camera, activeStation);
+    if (crtTv) cabin.syncCrtScreen(crtTv, camera, activeStation);
   }
-  crtTv.update(dt, elapsed);
+  crtTv?.update(dt, elapsed);
   if (activeStation === 'links') {
     drawAnalogTunerCanvas(elapsed);
   }
@@ -2388,19 +2472,29 @@ function prepareShelf(root) {
 
 export async function startCabin(onReady) {
   canvas.addEventListener('webglcontextrestored', () => { onFirstFrame = onReady; });
-  // Precompile the lens and bloom passes while the room is built.
-  // Three's scene compiler only sees the regular color-pass materials.
-  const quad = new THREE.BufferGeometry();
-  const passes = new THREE.Scene();
-  passes.add(new THREE.Mesh(quad, [
-    bloomPass.materialHighPassFilter, ...bloomPass.separableBlurMaterials,
-    bloomPass.compositeMaterial, bloomPass.blendMaterial,
-  ]));
+  // Precompile the bloom, finish, and shadow passes asynchronously while the
+  // scene is constructed. Compile each pass as a standalone mesh (not inside
+  // a Scene) so its program cache key matches FullScreenQuad / WebGLShadowMap.
+  const passCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  // Match FullScreenQuad's geometry (position + uv, no normal) so the
+  // precompiled bloom and finish programs match its exact cache key.
+  const quad = new THREE.PlaneGeometry(2, 2);
+  quad.deleteAttribute('normal');
+  const bloomGroup = new THREE.Group();
+  for (const material of [
+    bloomPass.materialHighPassFilter,
+    ...bloomPass.separableBlurMaterials,
+    bloomPass.compositeMaterial,
+    bloomPass.blendMaterial,
+  ]) {
+    bloomGroup.add(new THREE.Mesh(quad, material));
+  }
   renderer.setRenderTarget(composer.readBuffer);
-  renderer.compile(passes, camera);
+  const bloomReady = renderer.compileAsync(bloomGroup, passCamera);
   renderer.setRenderTarget(null);
-  renderer.compile(new THREE.Mesh(quad, finishPass.material), camera, new THREE.Scene());
-  cabin = await buildCabinScene(scene, crtTv, maxAniso, prepareShelf);
+  const finishReady = renderer.compileAsync(new THREE.Mesh(quad, finishPass.material), passCamera);
+
+  cabin = await buildCabinScene(scene, loadCrtTv, maxAniso, prepareShelf, firstFrameDone.promise);
   camGoalPos.copy(cabin.cameraPresets.overview.pos);
   camGoalTarget.copy(cabin.cameraPresets.overview.target);
   camCurrentPos.copy(camGoalPos);
@@ -2408,14 +2502,46 @@ export async function startCabin(onReady) {
   camera.position.copy(camCurrentPos);
   camera.lookAt(camCurrentTarget);
 
-  // Warm the actual HDR shader variants asynchronously, while the HTML is usable.
+  // Warm the actual HDR color and shadow shader variants asynchronously while
+  // the HTML and low-poly room remain usable.
+  const shadowDummyTex = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
+  shadowDummyTex.needsUpdate = true;
+  const shadowBox = new THREE.BoxGeometry(1, 1, 1);
+  const shadowDepthMat = new THREE.MeshDepthMaterial({ side: THREE.BackSide, map: shadowDummyTex });
+  const shadowDistMat = new THREE.MeshDistanceMaterial({ side: THREE.BackSide, map: shadowDummyTex });
+  const shadowGroup = new THREE.Group();
+  for (const mat of [shadowDepthMat, shadowDistMat]) {
+    const mesh = new THREE.Mesh(shadowBox, mat);
+    mesh.receiveShadow = true;
+    shadowGroup.add(mesh);
+  }
   renderer.setRenderTarget(composer.readBuffer);
   const ready = renderer.compileAsync(scene, camera);
+  // WebGLShadowMap renders with scene's lights in renderState but passes null
+  // for scene (so fog is disabled). Temporarily clear scene.fog to match its
+  // exact program cache key and eliminate both Frame 1 shadow compiles.
+  const sceneFog = scene.fog;
+  scene.fog = null;
+  const shadowReady = renderer.compileAsync(shadowGroup, camera, scene);
+  scene.fog = sceneFog;
   renderer.setRenderTarget(null);
-  await Promise.all([ready, cabin.paintTextures(renderer)]);
+  await Promise.all([bloomReady, shadowReady, finishReady, ready, cabin.paintTextures(renderer)]);
   onFirstFrame = setStation => {
     onReady(setStation);
-    setSound(true, { autoplay: true });
+    // Yield a macrotask so Frame 1 commits and input unlocks before background
+    // HDRI unpacking, model fetching, and audio initialization start.
+    // Dispose the shadow warmup materials here (after Frame 1's WebGLShadowMap
+    // has acquired their cached programs so usedTimes stays > 0).
+    setTimeout(() => {
+      quad.dispose();
+      shadowDummyTex.dispose();
+      shadowBox.dispose();
+      shadowDepthMat.dispose();
+      shadowDistMat.dispose();
+      firstFrameDone.resolve();
+      setSound(true, { autoplay: true });
+      if (touchDevice) loadMobileJournal();
+    }, 0);
   };
   animate(performance.now());
 }

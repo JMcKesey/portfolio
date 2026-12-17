@@ -32,7 +32,7 @@ function sampleCrumpleHeight(u, v, seed) {
  * Builds a subdivided crumpled paper mesh with real 3D crease folds & curled bottom corners.
  */
 function createCrumpledPaperGeometry(w, h, seed) {
-  const geo = new THREE.PlaneGeometry(w, h, 20, 20);
+  const geo = new THREE.PlaneGeometry(w, h, 14, 14);
   const pos = geo.attributes.position;
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i);
@@ -53,18 +53,19 @@ function createCrumpledPaperGeometry(w, h, seed) {
  * with horizontally mirrored UVs so when the paper flips 180° around Y, penciled back notes
  * read cleanly left-to-right and right-side-up.
  */
-function createCrumpledPaperBackGeometry(w, h, seed) {
-  const geo = new THREE.PlaneGeometry(w, h, 20, 20);
+function createCrumpledPaperBackGeometry(frontGeo) {
+  const geo = frontGeo.clone();
   const pos = geo.attributes.position;
   const uv = geo.attributes.uv;
   for (let i = 0; i < pos.count; i++) {
-    const x = pos.getX(i);
-    const y = pos.getY(i);
-    const u = x / w + 0.5;
-    const v = y / h + 0.5;
-    const z = sampleCrumpleHeight(u, v, seed) - 0.0007;
-    pos.setZ(i, z);
+    pos.setZ(i, pos.getZ(i) - 0.0007);
     uv.setX(i, 1 - uv.getX(i));
+  }
+  const index = geo.index;
+  for (let i = 0; i < index.count; i += 3) {
+    const b = index.getX(i + 1);
+    index.setX(i + 1, index.getX(i + 2));
+    index.setX(i + 2, b);
   }
   geo.computeVertexNormals();
   geo.computeBoundingBox();
@@ -212,12 +213,15 @@ function createDossierBackTexture(spec, { orgTitle, roleSubtitle, notesText }, m
     ctx.fillStyle = bg;
     ctx.fillRect(0, 0, w, h);
 
-    // Fine organic paper fiber speckles
+    // Fine organic paper fiber speckles (batched by fillStyle)
+    ctx.fillStyle = 'rgba(84, 62, 38, 0.045)';
     for (let i = 0; i < 2400; i++) {
-      const px = hash2(i + spec.seed * 41, 2.7) * w;
-      const py = hash2(i + spec.seed * 23, 6.1) * h;
-      ctx.fillStyle = i % 3 !== 0 ? 'rgba(84, 62, 38, 0.045)' : 'rgba(255, 250, 240, 0.075)';
-      ctx.fillRect(px, py, 2, 1.5);
+      if (i % 3 === 0) continue;
+      ctx.fillRect(hash2(i + spec.seed * 41, 2.7) * w, hash2(i + spec.seed * 23, 6.1) * h, 2, 1.5);
+    }
+    ctx.fillStyle = 'rgba(255, 250, 240, 0.075)';
+    for (let i = 0; i < 2400; i += 3) {
+      ctx.fillRect(hash2(i + spec.seed * 41, 2.7) * w, hash2(i + spec.seed * 23, 6.1) * h, 2, 1.5);
     }
 
     // Gentle aged perimeter patina
@@ -314,13 +318,16 @@ function createDossierPaperPBR(spec, maxAniso, queuePaint) {
     ctx.fillStyle = bg;
     ctx.fillRect(0, 0, w, h);
 
-    // Fine organic paper fiber speckles
-    for (let i = 0; i < (cCol.width < w ? 400 : 3800); i++) {
-      const px = hash2(i + spec.seed * 31, 1.9) * w;
-      const py = hash2(i + spec.seed * 17, 7.3) * h;
-      const dark = i % 3 !== 0;
-      ctx.fillStyle = dark ? 'rgba(84, 62, 38, 0.065)' : 'rgba(255, 250, 240, 0.09)';
-      ctx.fillRect(px, py, 2 + (i % 2), 1.5);
+    // Fine organic paper fiber speckles (batched by fillStyle)
+    const speckles = cCol.width < w ? 240 : 3800;
+    ctx.fillStyle = 'rgba(84, 62, 38, 0.065)';
+    for (let i = 0; i < speckles; i++) {
+      if (i % 3 === 0) continue;
+      ctx.fillRect(hash2(i + spec.seed * 31, 1.9) * w, hash2(i + spec.seed * 17, 7.3) * h, 2 + (i % 2), 1.5);
+    }
+    ctx.fillStyle = 'rgba(255, 250, 240, 0.09)';
+    for (let i = 0; i < speckles; i += 3) {
+      ctx.fillRect(hash2(i + spec.seed * 31, 1.9) * w, hash2(i + spec.seed * 17, 7.3) * h, 2 + (i % 2), 1.5);
     }
 
     // Subtle aged edge darkening & faint handling patina
@@ -373,6 +380,7 @@ function createDossierPaperPBR(spec, maxAniso, queuePaint) {
     bctx.fillRect(0, 0, w, h);
 
     // Draw subtle diagonal fold crease lines & soft shadow/highlight gradients
+    const full = cCol.width >= w;
     const creaseCount = 6;
     for (let k = 0; k < creaseCount; k++) {
       const x1 = hash2(spec.seed * 11 + k, 2.3) * w;
@@ -384,10 +392,10 @@ function createDossierPaperPBR(spec, maxAniso, queuePaint) {
 
       // Soft shadowed side of paper crease
       ctx.save();
-      ctx.strokeStyle = 'rgba(54, 36, 18, 0.085)';
+      ctx.strokeStyle = full ? 'rgba(54, 36, 18, 0.085)' : 'rgba(54, 36, 18, 0.065)';
       ctx.lineWidth = 10 + (k % 3) * 4;
       ctx.lineCap = 'round';
-      ctx.filter = 'blur(5px)';
+      if (full) ctx.filter = 'blur(5px)';
       ctx.beginPath();
       ctx.moveTo(x1, y1);
       ctx.lineTo(x2, y2);
@@ -396,7 +404,7 @@ function createDossierPaperPBR(spec, maxAniso, queuePaint) {
       // Thin bright catchlight ridge along fold crest
       ctx.strokeStyle = 'rgba(255, 250, 240, 0.22)';
       ctx.lineWidth = 2.2;
-      ctx.filter = 'blur(1px)';
+      if (full) ctx.filter = 'blur(1px)';
       ctx.beginPath();
       ctx.moveTo(x1 + 2.5, y1 + 2.5);
       ctx.lineTo(x2 + 2.5, y2 + 2.5);
@@ -408,7 +416,7 @@ function createDossierPaperPBR(spec, maxAniso, queuePaint) {
       bctx.strokeStyle = k % 2 === 0 ? '#444444' : '#bcbcbc';
       bctx.lineWidth = 12;
       bctx.lineCap = 'round';
-      bctx.filter = 'blur(4px)';
+      if (full) bctx.filter = 'blur(4px)';
       bctx.beginPath();
       bctx.moveTo(x1, y1);
       bctx.lineTo(x2, y2);
@@ -416,12 +424,15 @@ function createDossierPaperPBR(spec, maxAniso, queuePaint) {
       bctx.restore();
     }
 
-    // Subtle mottled paper grain over bumpMap
-    for (let i = 0; i < 2400; i++) {
-      const px = hash2(i + spec.seed * 7, 5.1) * w;
-      const py = hash2(i + spec.seed * 29, 9.7) * h;
-      bctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.12)' : 'rgba(0,0,0,0.12)';
-      bctx.fillRect(px, py, 3, 3);
+    // Subtle mottled paper grain over bumpMap (batched by fillStyle)
+    const bumpGrains = full ? 2400 : 200;
+    bctx.fillStyle = 'rgba(255,255,255,0.12)';
+    for (let i = 0; i < bumpGrains; i += 2) {
+      bctx.fillRect(hash2(i + spec.seed * 7, 5.1) * w, hash2(i + spec.seed * 29, 9.7) * h, 3, 3);
+    }
+    bctx.fillStyle = 'rgba(0,0,0,0.12)';
+    for (let i = 1; i < bumpGrains; i += 2) {
+      bctx.fillRect(hash2(i + spec.seed * 7, 5.1) * w, hash2(i + spec.seed * 29, 9.7) * h, 3, 3);
     }
 
     map.needsUpdate = true;
@@ -444,7 +455,7 @@ function createDossierPaperPBR(spec, maxAniso, queuePaint) {
 /**
  * Creates a realistic handwritten pale-yellow detective sticky note with a hand-drawn arrow!
  */
-function createStickyNoteTexture(textLines, arrowDir, maxAniso) {
+function createStickyNoteTexture(textLines, arrowDir, maxAniso, queuePaint = draw => draw()) {
   const w = 512;
   const h = 240;
   const cv = document.createElement('canvas');
@@ -465,11 +476,17 @@ function createStickyNoteTexture(textLines, arrowDir, maxAniso) {
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, w, h);
 
-    // Subtle top adhesive band tint & paper fiber grain
+    // Subtle top adhesive band tint & paper fiber grain (batched by fillStyle)
+    const full = cv.width >= w;
     ctx.fillStyle = 'rgba(130, 96, 30, 0.08)';
     ctx.fillRect(0, 0, w, 32);
-    for (let i = 0; i < 900; i++) {
-      ctx.fillStyle = i % 2 === 0 ? 'rgba(90,65,20,0.05)' : 'rgba(255,252,225,0.08)';
+    const grains = full ? 900 : 120;
+    ctx.fillStyle = 'rgba(90,65,20,0.05)';
+    for (let i = 0; i < grains; i += 2) {
+      ctx.fillRect(hash2(i, 3.1) * w, hash2(i, 9.2) * h, 2, 2);
+    }
+    ctx.fillStyle = 'rgba(255,252,225,0.08)';
+    for (let i = 1; i < grains; i += 2) {
       ctx.fillRect(hash2(i, 3.1) * w, hash2(i, 9.2) * h, 2, 2);
     }
 
@@ -482,14 +499,20 @@ function createStickyNoteTexture(textLines, arrowDir, maxAniso) {
     ctx.restore();
 
     // Handwritten marker caption ("where it all started" / "where we're at now")
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillStyle = '#241b16';
-    ctx.font = '700 58px "Caveat", "Bradley Hand", "Marker Felt", cursive';
-    const baseY = textLines.length === 1 ? 132 : 106;
-    textLines.forEach((line, idx) => {
-      ctx.fillText(line, w * 0.5, baseY + idx * 58);
-    });
+    if (full) {
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#241b16';
+      ctx.font = '700 58px "Caveat", "Bradley Hand", "Marker Felt", cursive';
+      const baseY = textLines.length === 1 ? 132 : 106;
+      textLines.forEach((line, idx) => {
+        ctx.fillText(line, w * 0.5, baseY + idx * 58);
+      });
+    } else {
+      ctx.fillStyle = '#241b16';
+      ctx.fillRect(108, 92, w - 216, 16);
+      if (textLines.length > 1) ctx.fillRect(148, 148, w - 296, 16);
+    }
 
     // Hand-drawn curved detective Sharpie arrow pointing toward the pinned company paper!
     ctx.save();
@@ -534,10 +557,10 @@ function createStickyNoteTexture(textLines, arrowDir, maxAniso) {
     tex.needsUpdate = true;
   }
 
-  render();
+  queuePaint(render, [tex], ['work']);
   if (typeof document !== 'undefined' && document.fonts) {
     Promise.all([document.fonts.load('700 58px "Caveat"'), document.fonts.ready])
-      .then(() => render())
+      .then(() => { if (cv.width >= w) render(); })
       .catch(() => {});
   }
 
@@ -739,7 +762,7 @@ export function buildDetectiveWorkBoard({
     paperMesh.receiveShadow = true;
     paperHolder.add(paperMesh);
 
-    const backGeo = createCrumpledPaperBackGeometry(spec.w, spec.h, spec.seed);
+    const backGeo = createCrumpledPaperBackGeometry(paperGeo);
     const backMat = new THREE.MeshStandardMaterial({
       // The lined back is against the cork until the first flip. Share the
       // front map to keep the material compiled without five hidden canvases.
@@ -749,7 +772,7 @@ export function buildDetectiveWorkBoard({
       roughness: 1.0,
       metalness: 0.0,
       envMapIntensity: 0.12,
-      side: THREE.BackSide,
+      side: THREE.FrontSide,
     });
     const backPaperMesh = new THREE.Mesh(backGeo, backMat);
     backPaperMesh.position.z = 0.002;
@@ -945,7 +968,7 @@ export function buildDetectiveWorkBoard({
     nShadow.position.set(0.005, -0.008, -0.001);
     ng.add(nShadow);
 
-    const nTex = createStickyNoteTexture(n.lines, n.arrow, maxAnisotropy);
+    const nTex = createStickyNoteTexture(n.lines, n.arrow, maxAnisotropy, queuePaint);
     const nGeo = createCrumpledPaperGeometry(n.w, n.h, n.seed);
     const nMesh = new THREE.Mesh(
       nGeo,
@@ -953,7 +976,7 @@ export function buildDetectiveWorkBoard({
         map: nTex,
         roughness: 0.9,
         metalness: 0.0,
-        side: THREE.DoubleSide,
+        side: THREE.FrontSide,
       })
     );
     nMesh.castShadow = true;

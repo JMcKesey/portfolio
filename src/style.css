@@ -831,7 +831,7 @@ kbd {
 
 /* Keep the canvas visible and the navigation usable before the first frame. */
 #scene-canvas[inert] ~ :is(.hud-audio-corner, .hud-bottom, #project-page, .paper-ink, .inspector-panel, .css3d-layer, .hover-tooltip, .cabin-toast) {
-  visibility: hidden;
+  display: none;
 }
 
 #station-links {

@@ -9,7 +9,7 @@ const detailAssets = import.meta.glob('../generated/detail/*.webp', {
   eager: true, query: '?url&no-inline', import: 'default',
 });
 const assets = import.meta.glob('../generated/*.{glb,webp}', {
-  eager: true, query: '?url', import: 'default',
+  eager: true, query: '?url&no-inline', import: 'default',
 });
 
 // Decompress while the transfer is in progress. Keep the ordinary GLB for
@@ -32,10 +32,10 @@ async function fetchModel(url, compressed) {
 }
 
 // The only images needed to start are tiny, embedded in the JS bundle.
-export async function createSceneStream() {
-  // Download the decoder alongside the first models. The basic scene and
-  // navigation can finish without waiting for any of them.
-  const loader = import('./model-loader.js');
+export async function createSceneStream(afterFirstFrame = Promise.resolve()) {
+  // Download the decoder alongside the first models, but keep heavy GLTF/meshopt
+  // parsing off the main thread until after the first interactive frame paints.
+  const loader = afterFirstFrame.then(() => import('./model-loader.js'));
   const models = new Map();
   const pending = [];
   const upgrades = [];
@@ -44,8 +44,9 @@ export async function createSceneStream() {
     if (!models.has(name)) {
       const url = assets[`../generated/${name}.glb`];
       const compressed = packed[`../generated/packed/${name}.bin`];
-      const bytes = fetchModel(url, compressed);
-      models.set(name, Promise.all([loader, bytes]).then(([{ parseModel }, buffer]) => parseModel(buffer)).catch(error => {
+      models.set(name, afterFirstFrame.then(() =>
+        Promise.all([loader, fetchModel(url, compressed)])
+      ).then(([{ parseModel }, buffer]) => parseModel(buffer)).catch(error => {
         console.warn(`Failed to load model ${name}`, error);
         return null;
       }));
@@ -57,17 +58,19 @@ export async function createSceneStream() {
   for (const name of Object.keys(tables)) model(name);
 
   const images = {};
-  await Promise.all(Object.entries(previews).map(async ([name, src]) => {
+  const previewsReady = Promise.all(Object.entries(previews).map(async ([name, src]) => {
     const image = new Image();
     image.src = src;
-    await image.decode();
     images[name] = image;
+    await image.decode().catch(() => {});
   }));
 
-  function mount(name, attach, companion) {
-    Promise.all([model(name), companion && model(companion)]).then(([mesh, extra]) => {
-      if (mesh) pending.push({ name, attach() {
-        attach(mesh, extra);
+  function mount(name, attach, companion, loadExtra) {
+    Promise.all([model(name), companion && model(companion)]).then(async ([mesh, extra]) => {
+      if (!mesh) return;
+      const mod = loadExtra ? await loadExtra() : null;
+      pending.push({ name, attach() {
+        attach(mesh, extra, mod);
         if (detailStations[name]) trackModel(name, mesh);
       } });
     });
@@ -91,16 +94,8 @@ export async function createSceneStream() {
     } while (--remaining && pending.length && performance.now() < deadline);
   }
 
-  function pixel(color) {
-    const canvas = document.createElement('canvas');
-    canvas.width = canvas.height = 1;
-    const ctx = canvas.getContext('2d');
-    ctx.fillStyle = color;
-    ctx.fillRect(0, 0, 1, 1);
-    return canvas;
-  }
-
-  const defaults = { nor: pixel('#8080ff'), arm: pixel('#ffdd00') };
+  const pixel = (r, g, b) => new ImageData(new Uint8ClampedArray([r, g, b, 255]), 1, 1);
+  const defaults = { nor: pixel(128, 128, 255), arm: pixel(255, 221, 0) };
   const imageLoader = new THREE.ImageLoader();
   // Keep the overview source so that leaving a station can release its
   // large GPU allocation. Every UV transform of a map shares one source.
@@ -191,10 +186,12 @@ export async function createSceneStream() {
       // detail for the models, artwork and the interactive forest view.
       const level = track([view], detailStations[name], touchDevice && channel ? null : detailAssets[`../generated/detail/${file}.webp`]);
       maps.set(file, level);
-      imageLoader.load(assets[`../generated/${file}.webp`], image => {
-        upgrades.push(() => {
-          level.base = new THREE.TextureSource(image);
-          if (!level.full) apply(level, level.base);
+      afterFirstFrame.then(() => {
+        imageLoader.load(assets[`../generated/${file}.webp`], image => {
+          upgrades.push(() => {
+            level.base = new THREE.TextureSource(image);
+            if (!level.full) apply(level, level.base);
+          });
         });
       });
       return view;
@@ -209,7 +206,18 @@ export async function createSceneStream() {
     track([view], [stationId], url, tile);
   }
 
-  return { mount, flush, texture, detail, focus };
+  async function initTextures(renderer) {
+    await previewsReady;
+    for (const { views } of maps.values()) {
+      const view = views[0];
+      if (view.image) {
+        view.needsUpdate = true;
+        renderer.initTexture(view);
+      }
+    }
+  }
+
+  return { mount, flush, texture, detail, focus, initTextures };
 }
 
 // A table must support the journal, radio or lantern even on a failed download.

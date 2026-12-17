@@ -34,9 +34,14 @@ function createFrequencySheetTexture(stations, maxAniso, queuePaint) {
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, w, h);
 
-    // Organic paper fiber speckles
-    for (let i = 0; i < 1600; i++) {
-      ctx.fillStyle = i % 2 === 0 ? 'rgba(84, 60, 20, 0.05)' : 'rgba(255, 252, 228, 0.08)';
+    // Organic paper fiber speckles (batched by fillStyle; lighter on overview LOD)
+    const speckles = cv.width < w ? 240 : 1600;
+    ctx.fillStyle = 'rgba(84, 60, 20, 0.05)';
+    for (let i = 0; i < speckles; i += 2) {
+      ctx.fillRect(hash2(i, 2.1) * w, hash2(i, 7.9) * h, 2, 1.5);
+    }
+    ctx.fillStyle = 'rgba(255, 252, 228, 0.08)';
+    for (let i = 1; i < speckles; i += 2) {
       ctx.fillRect(hash2(i, 2.1) * w, hash2(i, 7.9) * h, 2, 1.5);
     }
 
@@ -69,6 +74,24 @@ function createFrequencySheetTexture(stations, maxAniso, queuePaint) {
       return;
     }
 
+    // At overview distance this slip occupies ~20px on the console table; sketch
+    // the header and frequency lines cheaply and paint full Sharpie copy on focus.
+    if (cv.width < w) {
+      ctx.fillStyle = '#1f1814';
+      ctx.fillRect(150, 68, w - 300, 14);
+      ctx.fillStyle = '#9e211b';
+      ctx.fillRect(148, 95, w - 296, 4);
+      for (let idx = 0; idx < stations.length; idx++) {
+        const y = rowStart + idx * rowStep;
+        ctx.fillStyle = '#9c201a';
+        ctx.fillRect(46, y - 10, 74, 14);
+        ctx.fillStyle = '#201915';
+        ctx.fillRect(236, y - 10, 190 + (idx % 3) * 42, 14);
+      }
+      tex.needsUpdate = true;
+      return;
+    }
+
     // Handwritten Sharpie header: "FREQUENCIES"
     ctx.save();
     ctx.textAlign = 'center';
@@ -97,15 +120,28 @@ function createFrequencySheetTexture(stations, maxAniso, queuePaint) {
       ctx.font = '600 24px ui-monospace, Menlo, monospace';
       ctx.fillText('MHz', 132, y + 4);
 
+      // Drawn Sharpie arrow avoids system fallback font lookup for '→' on initial paint.
+      ctx.strokeStyle = '#201915';
+      ctx.lineWidth = 2.6;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      ctx.moveTo(198, y - 6);
+      ctx.lineTo(222, y - 6);
+      ctx.moveTo(215, y - 12);
+      ctx.lineTo(222, y - 6);
+      ctx.lineTo(215, y);
+      ctx.stroke();
+
       ctx.fillStyle = '#201915';
       ctx.font = '700 42px "Caveat", "Shadows Into Light", cursive';
-      ctx.fillText(`→  ${st.sheetLabel}`, 196, y + 6);
+      ctx.fillText(st.sheetLabel, 236, y + 6);
     });
 
     // Subtle bottom scribble hint
     ctx.textAlign = 'right';
     ctx.fillStyle = 'rgba(44, 34, 24, 0.58)';
-    ctx.font = '600 26px "Caveat", cursive';
+    ctx.font = '700 26px "Caveat", cursive';
     ctx.fillText('(click freq or spin dial)', w - 34, h - 18);
 
     // Gentle edge patina
@@ -121,7 +157,7 @@ function createFrequencySheetTexture(stations, maxAniso, queuePaint) {
   queuePaint(render, [tex], touchDevice ? [] : ['links']);
   if (typeof document !== 'undefined' && document.fonts) {
     Promise.all([document.fonts.load('700 44px "Caveat"'), document.fonts.ready])
-      .then(() => render())
+      .then(() => { if (cv.width >= w) render(); })
       .catch(() => {});
   }
 
@@ -202,9 +238,11 @@ export function buildRadioFrequencySheet({
   sheetHolder.add(sheetMesh);
 
   // 5 individually clickable invisible row hitboxes aligned directly to the handwritten frequency lines!
-  const hitMat = new THREE.MeshBasicMaterial({ visible: false });
+  // Reuse the transparent mapped MeshBasicMaterial variant so compileAsync avoids an extra opaque basic shader.
+  const hitMat = new THREE.MeshBasicMaterial({ map: sheet.tex, transparent: true, visible: false });
   const rowStepZ = (66 / 512) * sheetH;
   const rowStartZ = (138 / 512 - 0.5) * sheetH;
+  const hitGeo = new THREE.PlaneGeometry(sheetW * 0.92, rowStepZ * 0.92);
 
   stations.forEach((st, idx) => {
     if (ink) {
@@ -214,7 +252,7 @@ export function buildRadioFrequencySheet({
       row.append(frequency, '→  ' + st.sheetLabel);
       ink.page.querySelector('ol').append(row);
     }
-    const hit = new THREE.Mesh(new THREE.PlaneGeometry(sheetW * 0.92, rowStepZ * 0.92), hitMat);
+    const hit = new THREE.Mesh(hitGeo, hitMat);
     hit.rotation.x = -Math.PI / 2;
     hit.position.set(0, 0.006, rowStartZ + idx * rowStepZ);
     sheetHolder.add(hit);

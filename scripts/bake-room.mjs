@@ -32,27 +32,74 @@ try {
     const path = route.request().url();
     if (path === url) return route.fulfill({ contentType: 'text/html', body: '<link rel="stylesheet" href="/src/style.css">' });
     if (!path.startsWith(url)) return route.abort();
-    // Only the built-in overview materials belong in this LOD.
-    if (/\.(glb|bin|webp)$/.test(path)) return;
+    // Only the built-in overview materials and inline previews belong in this LOD.
+    if (/\.(glb|bin|webp)$/.test(path) && !path.includes('/generated/preview/')) return;
     return route.continue();
   });
   await page.goto(url);
-  const { vertices, indices, width, height, pixels } = await page.evaluate(bake);
-  if (vertices.length / 6 > 65535 || vertices.some(value => value < -32768 || value > 32767)) {
-    throw Error('Initial geometry exceeds 16-bit storage');
-  }
-  const data = Buffer.alloc(8 + vertices.length * 2 + indices.length * 2);
-  data.writeUInt32LE(vertices.length * 2, 0);
-  data.writeUInt32LE(indices.length, 4);
-  new Int16Array(data.buffer, 8, vertices.length).set(vertices);
-  new Uint16Array(data.buffer, 8 + vertices.length * 2, indices.length).set(indices);
-  console.log(vertices.length / 6, 'vertices,', indices.length / 3, 'triangles,', width, 'x', height);
+  const { groups, width, height, pixels } = await page.evaluate(bake);
+  const data = encodeRoom(groups);
+  const verts = groups.reduce((n, g) => n + g.verts.length / 3, 0);
+  const tris = groups.reduce((n, g) => n + g.indices.length / 3, 0);
+  console.log(verts, 'vertices,', tris, 'triangles,', groups.length, 'charts,', width, 'x', height, ',', data.length, 'B mesh');
   await writeFile('src/room.bin', data);
   await sharp(Buffer.from(pixels, 'base64'), { raw: { width, height, channels: 4 } })
-    .removeAlpha().webp({ quality: 76, effort: 6 }).toFile('src/room.webp');
+    .removeAlpha().webp({ quality: 74, effort: 6 }).toFile('src/room.webp');
 } finally {
   await browser.close();
   await server.close();
+}
+
+function encodeRoom(groups) {
+  let vCount = 0;
+  let iCount = 0;
+  for (const g of groups) {
+    vCount += g.verts.length / 3;
+    iCount += g.indices.length;
+  }
+  if (vCount > 65535 || iCount > 65535) throw Error('Initial geometry exceeds 16-bit storage');
+  const meta = new Int16Array(groups.length * 4);
+  const coords = [new Int16Array(vCount), new Int16Array(vCount), new Int16Array(vCount)];
+  const deltas = new Int32Array(iCount);
+  let vo = 0, io = 0, hi = 0;
+  groups.forEach((g, idx) => {
+    const n = g.verts.length / 3;
+    meta.set([g.tx, g.ty, g.ts, n], idx * 4);
+    for (let k = 0; k < n; k++) {
+      for (let c = 0; c < 3; c++) {
+        const value = g.verts[k * 3 + c];
+        if (value < -32768 || value > 32767) throw Error('Initial geometry exceeds 16-bit storage');
+        coords[c][vo + k] = value;
+      }
+    }
+    for (const index of g.indices) {
+      const v = vo + index;
+      deltas[io++] = v - hi;
+      if (v > hi) hi = v;
+    }
+    vo += n;
+  });
+  const header = Buffer.alloc(6);
+  header.writeUInt16LE(groups.length, 0);
+  header.writeUInt16LE(vCount, 2);
+  header.writeUInt16LE(iCount, 4);
+  const encoded = [];
+  const pushVarint = signed => {
+    let u = ((signed << 1) ^ (signed >> 31)) >>> 0;
+    while (u >= 128) {
+      encoded.push((u & 127) | 128);
+      u >>>= 7;
+    }
+    encoded.push(u);
+  };
+  for (const axis of coords) {
+    for (let i = 0, prev = 0; i < axis.length; i++) {
+      pushVarint(axis[i] - prev);
+      prev = axis[i];
+    }
+  }
+  for (let i = 0; i < deltas.length; i++) pushVarint(deltas[i]);
+  return Buffer.concat([header, Buffer.from(meta.buffer), Buffer.from(encoded)]);
 }
 
 async function bake() {
@@ -81,9 +128,11 @@ async function bake() {
   scene.background = null;
   const vp = new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
   const frustum = new THREE.Frustum().setFromProjectionMatrix(vp);
-  const charts = [];
-  // Bake a separate lightmap for each opaque mesh. Decimate the geometry,
-  // preserving its real silhouette and depth. Glass and particles stay dynamic.
+  const baseMeshes = [];
+  const lettering = [];
+  // Bake the opaque room into one composited overview layer, keeping the real
+  // 3D depth for window snow, firebox flames and vertical breathing motion.
+  // Give small painted lettering surfaces dedicated 2x tiles below the room.
   scene.traverseVisible(mesh => {
     if (!mesh.geometry) return;
     if (!mesh.isMesh || mesh.material.transparent || mesh.material.side === THREE.BackSide || !frustum.intersectsObject(mesh)) {
@@ -99,7 +148,7 @@ async function bake() {
     const remap = simplify.generatePositionRemap(points.array, 3);
     let indices = geometry.index ? Uint32Array.from(geometry.index.array, i => remap[i]) : remap;
     if (indices.length > 36) {
-      [indices] = simplify.simplify(indices, points.array, 3, 12, 0.009, ['ErrorAbsolute', 'Sparse']);
+      [indices] = simplify.simplify(indices, points.array, 3, 12, 0.018, ['ErrorAbsolute', 'Sparse']);
     }
     // Cull triangles facing away from the overview camera.
     if (mesh.material.side !== THREE.DoubleSide) {
@@ -127,52 +176,99 @@ async function bake() {
       mesh.visible = false;
       return;
     }
-    // Spend more of the atlas on lettering than on walls or the floor.
-    const scale = w * h < 6000 && mesh.material.map ? 2 : 1;
-    charts.push({ mesh, u: u * scale, v: v * scale, w: w * scale, h: h * scale, scale, points, indices });
+    const map = mesh.material.map;
+    const isLettering = w * h < 6000 && map && (map.isCanvasTexture || map.image instanceof HTMLCanvasElement);
+    if (isLettering) {
+      lettering.push({ mesh, u: u * 2, v: v * 2, w: w * 2, h: h * 2, points, indices });
+    } else {
+      baseMeshes.push({ mesh, points, indices });
+    }
   });
-  const width = 1600;
-  const vertices = [], indices = [];
-  let x = 2, y = 2, row = 0;
-  for (const c of charts.sort((a, b) => b.h - a.h)) {
+
+  const groups = [];
+  const baseVerts = [];
+  const baseIndices = [];
+  for (const item of baseMeshes) {
+    const remap = new Map();
+    for (const i of item.indices) {
+      if (!remap.has(i)) {
+        remap.set(i, baseVerts.length / 3);
+        const pos = new THREE.Vector3().fromBufferAttribute(item.points, i).multiplyScalar(500).round();
+        baseVerts.push(pos.x, pos.y, -pos.z);
+      }
+      baseIndices.push(remap.get(i));
+    }
+  }
+  groups.push({ tx: W / 2, ty: H / 2, ts: H / 2, verts: baseVerts, indices: baseIndices });
+
+  const width = W;
+  let x = 2, y = H + 4, row = 0;
+  for (const c of lettering.sort((a, b) => b.h - a.h)) {
     if (x + c.w + 2 > width) {
       x = 2;
       y += row + 4;
       row = 0;
     }
     const dx = x - c.u, dy = y - c.v;
+    const verts = [], indices = [];
     const remap = new Map();
     for (const i of c.indices) {
       if (!remap.has(i)) {
-        remap.set(i, vertices.length / 6);
-        const pos = new THREE.Vector3().fromBufferAttribute(c.points, i).multiplyScalar(1000).round();
-        vertices.push(pos.x, pos.y, -pos.z, dx + W * c.scale / 2, dy + H * c.scale / 2, H * c.scale / 2);
+        remap.set(i, verts.length / 3);
+        const pos = new THREE.Vector3().fromBufferAttribute(c.points, i).multiplyScalar(500).round();
+        verts.push(pos.x, pos.y, -pos.z);
       }
       indices.push(remap.get(i));
     }
-    const left = x, bottom = y;
-    c.mesh.onBeforeRender = () => {
-      renderer.setViewport(dx, dy, W * c.scale, H * c.scale);
-      renderer.setScissor(left, bottom, c.w, c.h);
-      renderer.setScissorTest(true);
-    };
+    groups.push({ tx: dx + W, ty: dy + H, ts: H, verts, indices });
+    c.left = x;
+    c.bottom = y;
+    c.dx = dx;
+    c.dy = dy;
     x += c.w + 4;
     row = Math.max(row, c.h);
   }
-  const height = y + row + 2;
+  const height = row ? y + row + 2 : H;
   renderer.setSize(width, height);
+  renderer.autoClear = false;
+  renderer.setViewport(0, 0, width, height);
+  renderer.setScissorTest(false);
+  renderer.setClearColor(0, 0);
+  renderer.clear();
+
+  // Pass 1: composite the opaque overview into [0..W, 0..H].
+  renderer.setViewport(0, 0, W, H);
+  renderer.setScissor(0, 0, W, H);
+  renderer.setScissorTest(true);
   renderer.render(scene, camera);
+
+  // Pass 2: render each lettering surface into its dedicated 2x tile.
+  for (const item of baseMeshes) item.mesh.visible = false;
+  for (const c of lettering) c.mesh.visible = false;
+  for (const c of lettering) {
+    c.mesh.visible = true;
+    renderer.setViewport(c.dx, c.dy, W * 2, H * 2);
+    renderer.setScissor(c.left, c.bottom, c.w, c.h);
+    renderer.setScissorTest(true);
+    renderer.clearDepth();
+    renderer.render(scene, camera);
+    c.mesh.visible = false;
+  }
+
   const gl = renderer.getContext();
   const pixels = new Uint8Array(width * height * 4);
   gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
   if (gl.getError() !== gl.NO_ERROR) throw Error('Could not read room lightmaps');
-  // Pad lightmap islands for bilinear filtering and chroma subsampling.
   const colors = new Uint32Array(pixels.buffer);
+  // Clamp the top border of the base layer before padding lettering islands.
+  for (let rowOffset = 0; rowOffset < 2 && H + rowOffset < height; rowOffset++) {
+    colors.copyWithin((H + rowOffset) * width, (H - 1) * width, H * width);
+  }
   for (let k = 0; k < 2; k++) {
     const src = colors.slice();
-    for (let p = 0; p < colors.length; ++p) {
+    for (let p = (H + 2) * width; p < colors.length; ++p) {
       if (!src[p]) colors[p] = src[p - 1] || src[p + 1] || src[p - width] || src[p + width];
     }
   }
-  return { vertices, indices, width, height, pixels: pixels.toBase64() };
+  return { groups, width, height, pixels: pixels.toBase64() };
 }

@@ -4,7 +4,7 @@ import fireplaceUrl from './fireplace.webp';
 // Same layout as Three's PMREMGenerator for a 1024x512 equirectangular HDR.
 // Bind the final cube layout immediately to avoid recompiling every PBR shader
 // when the image arrives. The GPU allocates storage but skips the initial upload.
-export async function loadEnvironment(scene) {
+export async function loadEnvironment(scene, afterFirstFrame = Promise.resolve()) {
   const faces = Array.from({ length: 6 }, () => ({
     width: 256, height: 256,
     mipmaps: [256, 128, 64, 32, 16, 8].map(size => ({ width: size, height: size })),
@@ -21,7 +21,7 @@ export async function loadEnvironment(scene) {
   try {
     const image = new Image();
     image.src = fireplaceUrl;
-    await image.decode();
+    await Promise.all([image.decode(), afterFirstFrame]);
     if (image.naturalWidth !== 256 || image.naturalHeight !== 2048) throw new Error('Invalid reflection map');
     const canvas = document.createElement('canvas');
     canvas.width = image.naturalWidth;

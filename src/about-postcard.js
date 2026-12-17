@@ -115,10 +115,13 @@ function createPostcardFrontTexture(photoUrl, maxAniso, queuePaint) {
     ctx.fillRect(fx, fy, fw, fh);
 
     // Classic vintage postcard script title along the lower-left
+    const full = cv.width >= w;
     ctx.save();
-    ctx.shadowColor = 'rgba(12, 8, 5, 0.72)';
-    ctx.shadowBlur = 14;
-    ctx.shadowOffsetY = 3;
+    if (full) {
+      ctx.shadowColor = 'rgba(12, 8, 5, 0.72)';
+      ctx.shadowBlur = 14;
+      ctx.shadowOffsetY = 3;
+    }
     ctx.textAlign = 'left';
     ctx.fillStyle = '#f6ebd4';
     ctx.font = '400 84px "Great Vibes", "Caveat", cursive';
@@ -138,12 +141,15 @@ function createPostcardFrontTexture(photoUrl, maxAniso, queuePaint) {
     ctx.lineWidth = 2;
     ctx.strokeRect(fx, fy, fw, fh);
 
-    // Subtle tactile paper fiber speckles across entire postcard face
-    for (let i = 0; i < 2400; i++) {
-      const px = hash2(i * 1.3, 4.7) * w;
-      const py = hash2(i * 2.1, 8.9) * h;
-      ctx.fillStyle = i % 2 === 0 ? 'rgba(64, 46, 26, 0.035)' : 'rgba(255, 250, 238, 0.05)';
-      ctx.fillRect(px, py, 2, 1.5);
+    // Subtle tactile paper fiber speckles across entire postcard face (batched by fillStyle)
+    const speckles = full ? 2400 : 240;
+    ctx.fillStyle = 'rgba(64, 46, 26, 0.035)';
+    for (let i = 0; i < speckles; i += 2) {
+      ctx.fillRect(hash2(i * 1.3, 4.7) * w, hash2(i * 2.1, 8.9) * h, 2, 1.5);
+    }
+    ctx.fillStyle = 'rgba(255, 250, 238, 0.05)';
+    for (let i = 1; i < speckles; i += 2) {
+      ctx.fillRect(hash2(i * 1.3, 4.7) * w, hash2(i * 2.1, 8.9) * h, 2, 1.5);
     }
 
     // Gentle aged perimeter patina
@@ -308,7 +314,24 @@ function createPostcardBackTexture(portfolioData, maxAniso, queuePaint, ink) {
     drawPostage(stamp, 286);
   }
 
+  let fontsRequested = false;
   function render() {
+    if (cv.width < w) {
+      ctx.fillStyle = '#ebdfc6';
+      ctx.fillRect(0, 0, w, h);
+      tex.needsUpdate = true;
+      return;
+    }
+    if (!fontsRequested && !ink && typeof document !== 'undefined' && document.fonts) {
+      fontsRequested = true;
+      Promise.all([
+        document.fonts.load('400 40px "Shadows Into Light"'),
+        document.fonts.load('700 32px "Cormorant Garamond"'),
+        document.fonts.ready,
+      ])
+        .then(() => { if (cv.width >= w) render(); })
+        .catch(() => {});
+    }
     // 1. Aged cream cotton-rag postcard stock
     const bg = ctx.createLinearGradient(0, 0, w, h);
     bg.addColorStop(0, '#f3ebd8');
@@ -431,18 +454,8 @@ function createPostcardBackTexture(portfolioData, maxAniso, queuePaint, ink) {
     tex.needsUpdate = true;
   }
 
-  queuePaint(render, [tex], ink ? [] : ['about']);
-  if (ink) return tex;
-  if (typeof document !== 'undefined' && document.fonts) {
-    Promise.all([
-      document.fonts.load('400 40px "Shadows Into Light"'),
-      document.fonts.load('700 32px "Cormorant Garamond"'),
-      document.fonts.ready,
-    ])
-      .then(() => render())
-      .catch(() => {});
-  }
-
+  // The back faces the stone chimney on overview; only paint full ink when inspecting About.
+  queuePaint(render, [tex], ink ? [] : ['about'], 0.0625);
   return tex;
 }
 

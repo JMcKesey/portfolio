@@ -444,7 +444,7 @@ export function createLeatherPBR(anisotropy = 8) {
  * Fine Heavy Linen Curtain Fabric PBR
  */
 export function createLinenCurtainPBR(anisotropy = 8) {
-  const size = 256;
+  const size = 128;
   const cColor = document.createElement('canvas');
   const cBump = document.createElement('canvas');
   cColor.width = cBump.width = size;
@@ -457,13 +457,19 @@ export function createLinenCurtainPBR(anisotropy = 8) {
   ctxB.fillStyle = '#808080';
   ctxB.fillRect(0, 0, size, size);
 
-  for (let i = 0; i < size; i += 3) {
-    const shade = i % 6 === 0 ? 'rgba(255,244,230,0.05)' : 'rgba(0,0,0,0.06)';
-    ctxC.fillStyle = shade;
+  ctxC.fillStyle = 'rgba(255,244,230,0.05)';
+  ctxB.fillStyle = '#9c9c9c';
+  for (let i = 0; i < size; i += 6) {
     ctxC.fillRect(0, i, size, 1);
     ctxC.fillRect(i, 0, 1, size);
-
-    ctxB.fillStyle = i % 6 === 0 ? '#9c9c9c' : '#646464';
+    ctxB.fillRect(0, i, size, 1);
+    ctxB.fillRect(i, 0, 1, size);
+  }
+  ctxC.fillStyle = 'rgba(0,0,0,0.06)';
+  ctxB.fillStyle = '#646464';
+  for (let i = 3; i < size; i += 6) {
+    ctxC.fillRect(0, i, size, 1);
+    ctxC.fillRect(i, 0, 1, size);
     ctxB.fillRect(0, i, size, 1);
     ctxB.fillRect(i, 0, 1, size);
   }
@@ -493,14 +499,8 @@ export function createMantelPlaqueTexture(anisotropy = 8, queuePaint = draw => d
   cBump.height = h;
   const bctx = cBump.getContext('2d');
 
-  const cRough = document.createElement('canvas');
-  cRough.width = w;
-  cRough.height = h;
-  const rctx = cRough.getContext('2d');
-
   const map = finalizeClampTexture(cColor, { isColor: true, anisotropy });
   const bumpMap = finalizeClampTexture(cBump, { isColor: false, anisotropy });
-  const roughnessMap = finalizeClampTexture(cRough, { isColor: false, anisotropy });
 
   let woodImg = null;
 
@@ -578,6 +578,7 @@ export function createMantelPlaqueTexture(anisotropy = 8, queuePaint = draw => d
   }
 
   function renderPlaque() {
+    const full = cColor.width >= w;
     // ---- 1. BASE TIMBER BOARD (Poly Haven 2K dark_wood grain + deeper oiled walnut patina) ----
     if (woodImg && woodImg.complete && woodImg.naturalWidth > 0) {
       ctx.drawImage(woodImg, 0, 0, w, h);
@@ -591,14 +592,15 @@ export function createMantelPlaqueTexture(anisotropy = 8, queuePaint = draw => d
       baseGrad.addColorStop(1, '#442c1c');
       ctx.fillStyle = baseGrad;
       ctx.fillRect(0, 0, w, h);
-      for (let y = 0; y < h; y += 2) {
+      const step = full ? 2 : 6;
+      for (let y = 0; y < h; y += step) {
         const wave = Math.sin(y * 0.065) * 0.5 + 0.5;
         const streak = hash2(y * 0.37, 4.1);
         ctx.fillStyle =
           streak > 0.52
             ? `rgba(26, 14, 7, ${0.09 + wave * 0.09})`
             : `rgba(156, 110, 68, ${0.04 + wave * 0.05})`;
-        ctx.fillRect(0, y, w, 2);
+        ctx.fillRect(0, y, w, step);
       }
     }
 
@@ -649,17 +651,19 @@ export function createMantelPlaqueTexture(anisotropy = 8, queuePaint = draw => d
       dy: 0,
       strokeWidth: 6.5,
       strokeColor: 'rgba(28, 14, 6, 0.62)',
-      blur: 1.5,
+      blur: full ? 1.5 : 0,
     });
 
     // Pass C: Deep upper-lip occluded shadow inside the carved groove
-    drawEngravedCopy(ctx, {
-      color: '#0b0502',
-      dx: -0.8,
-      dy: -1.8,
-      strokeWidth: 2.2,
-      strokeColor: '#080401',
-    });
+    if (full) {
+      drawEngravedCopy(ctx, {
+        color: '#0b0502',
+        dx: -0.8,
+        dy: -1.8,
+        strokeWidth: 2.2,
+        strokeColor: '#080401',
+      });
+    }
 
     // Pass D: Deep charred-walnut engraved wood core with faint aged-gold rub so it stays effortlessly readable
     drawCarvedFlourishes(ctx, '#160b05', 4.0, 0);
@@ -669,11 +673,13 @@ export function createMantelPlaqueTexture(anisotropy = 8, queuePaint = draw => d
       dy: 0,
     });
     // Ultra-delicate warm amber-wood inner V-ridge glint (recessed raw cedar grain catching firelight)
-    drawEngravedCopy(ctx, {
-      color: 'rgba(218, 168, 108, 0.24)',
-      dx: 0.6,
-      dy: 0.8,
-    });
+    if (full) {
+      drawEngravedCopy(ctx, {
+        color: 'rgba(218, 168, 108, 0.24)',
+        dx: 0.6,
+        dy: 0.8,
+      });
+    }
 
     // Four recessed dark-bronze corner mounting studs
     const studs = [
@@ -701,14 +707,15 @@ export function createMantelPlaqueTexture(anisotropy = 8, queuePaint = draw => d
     bctx.fillStyle = '#dcdcdc';
     bctx.fillRect(0, 0, w, h);
     // Fine horizontal wood grain micro-relief
-    for (let y = 0; y < h; y += 2) {
+    const bStep = full ? 2 : 8;
+    for (let y = 0; y < h; y += bStep) {
       const v = Math.round(205 + hash2(y * 0.43, 8.2) * 32);
       bctx.fillStyle = `rgb(${v},${v},${v})`;
-      bctx.fillRect(0, y, w, 2);
+      bctx.fillRect(0, y, w, bStep);
     }
     // Recessed routed border grooves in bump map
     bctx.save();
-    bctx.filter = 'blur(2px)';
+    if (full) bctx.filter = 'blur(2px)';
     drawRoundedRectPath(bctx, 36, 36, w - 72, h - 72, 24);
     bctx.strokeStyle = '#181818';
     bctx.lineWidth = 8;
@@ -724,28 +731,19 @@ export function createMantelPlaqueTexture(anisotropy = 8, queuePaint = draw => d
       color: '#1a1a1a',
       strokeWidth: 7,
       strokeColor: '#666666',
-      blur: 2.2,
+      blur: full ? 2.2 : 0,
     });
-    drawEngravedCopy(bctx, {
-      color: '#060606',
-    });
-
-    // ---- 5. MATCHING ROUGHNESS MAP (Satin oiled timber surface = 0.56, matte carved raw wood = 0.96) ----
-    rctx.fillStyle = '#929292'; // ~0.57 satin oiled walnut sheen
-    rctx.fillRect(0, 0, w, h);
-    drawCarvedFlourishes(rctx, '#f2f2f2', 6, 0);
-    drawEngravedCopy(rctx, {
-      color: '#f5f5f5',
-      strokeWidth: 5,
-      strokeColor: '#e2e2e2',
-    });
+    if (full) {
+      drawEngravedCopy(bctx, {
+        color: '#060606',
+      });
+    }
 
     map.needsUpdate = true;
     bumpMap.needsUpdate = true;
-    roughnessMap.needsUpdate = true;
   }
 
-  queuePaint(renderPlaque, [map, bumpMap, roughnessMap], ['about', 'clock'], 0.375);
+  queuePaint(renderPlaque, [map, bumpMap], ['about', 'clock'], 0.375);
 
   // Upgrade seamlessly once the wood texture loads
   const img = new Image();
@@ -767,7 +765,7 @@ export function createMantelPlaqueTexture(anisotropy = 8, queuePaint = draw => d
       .catch(() => {});
   }
 
-  return { map, bumpMap, roughnessMap };
+  return { map, bumpMap };
 }
 
 /**
@@ -789,7 +787,7 @@ export function createCorkboardMapTexture(anisotropy = 8, queuePaint = draw => d
 
   const map = finalizeClampTexture(c, { isColor: true, anisotropy });
   const bumpMap = finalizeClampTexture(cBump, { isColor: false, anisotropy });
-  queuePaint(() => paintCork(ctx, bctx, w, h), [map, bumpMap], ['work'], 0.5);
+  queuePaint(() => paintCork(ctx, bctx, w, h), [map, bumpMap], ['work'], 0.25);
   return { map, bumpMap };
 }
 
@@ -815,37 +813,40 @@ function paintCork(ctx, bctx, w, h) {
     '#4c301a',
     '#a67f56',
   ];
-  const grains = ctx.canvas.width < w ? 5600 : 16500;
-  for (let i = 0; i < grains; i++) {
-    const px = hash2(i, 1.37) * w;
-    const py = hash2(i, 7.91) * h;
-    const sz = i < 4500 ? 5 + hash2(i, 3.3) * 7 : i < 11000 ? 2.5 + hash2(i, 5.1) * 4 : 1.5 + hash2(i, 9.7) * 2;
-    const sh = sz * (0.55 + hash2(i, 2.7) * 0.65);
-    const colIdx = Math.floor(hash2(i, 4.9) * granulePalette.length);
-    ctx.fillStyle = granulePalette[colIdx];
-    ctx.globalAlpha = i < 4500 ? 0.36 : 0.42;
-    ctx.fillRect(px, py, sz, sh);
-
-    const bv = Math.round(70 + hash2(i, 8.3) * 130);
-    bctx.fillStyle = `rgb(${bv},${bv},${bv})`;
-    bctx.globalAlpha = 0.45;
-    bctx.fillRect(px, py, sz, sh);
+  const bumpPalette = ['#4b4b4b', '#606060', '#757575', '#8a8a8a', '#9f9f9f', '#b4b4b4', '#c8c8c8'];
+  const full = ctx.canvas.width >= w;
+  const grains = full ? 16500 : 320;
+  ctx.globalAlpha = 0.39;
+  bctx.globalAlpha = 0.45;
+  for (let c = 0; c < granulePalette.length; c++) {
+    ctx.fillStyle = granulePalette[c];
+    bctx.fillStyle = bumpPalette[c];
+    for (let i = c; i < grains; i += granulePalette.length) {
+      const px = hash2(i, 1.37) * w;
+      const py = hash2(i, 7.91) * h;
+      const sz = i < 4500 ? 5 + hash2(i, 3.3) * 7 : i < 11000 ? 2.5 + hash2(i, 5.1) * 4 : 1.5 + hash2(i, 9.7) * 2;
+      const sh = sz * (0.55 + hash2(i, 2.7) * 0.65);
+      ctx.fillRect(px, py, sz, sh);
+      bctx.fillRect(px, py, sz, sh);
+    }
   }
   ctx.globalAlpha = 1;
   bctx.globalAlpha = 1;
 
   // Faint old pinholes scattered across the lived-in corkboard
-  for (let p = 0; p < 85; p++) {
-    const hx = 40 + hash2(p, 11.1) * (w - 80);
-    const hy = 40 + hash2(p, 17.7) * (h - 80);
-    ctx.beginPath();
-    ctx.arc(hx, hy, 1.8, 0, Math.PI * 2);
+  if (full) {
     ctx.fillStyle = 'rgba(22, 11, 4, 0.58)';
-    ctx.fill();
-    bctx.beginPath();
-    bctx.arc(hx, hy, 2.2, 0, Math.PI * 2);
     bctx.fillStyle = '#181818';
-    bctx.fill();
+    for (let p = 0; p < 85; p++) {
+      const hx = 40 + hash2(p, 11.1) * (w - 80);
+      const hy = 40 + hash2(p, 17.7) * (h - 80);
+      ctx.beginPath();
+      ctx.arc(hx, hy, 1.8, 0, Math.PI * 2);
+      ctx.fill();
+      bctx.beginPath();
+      bctx.arc(hx, hy, 2.2, 0, Math.PI * 2);
+      bctx.fill();
+    }
   }
 
   // Natural recessed shadow vignette right inside the walnut wooden frame
@@ -863,10 +864,14 @@ function paintCork(ctx, bctx, w, h) {
   ctx.fillStyle = 'rgba(228, 212, 174, 0.86)';
   ctx.fillRect(-114, -18, 228, 36);
   ctx.fillStyle = '#2a1f16';
-  ctx.font = '700 18px ui-monospace, Menlo, monospace';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText('WORK // TIMELINE', 0, 1);
+  if (full) {
+    ctx.font = '700 18px ui-monospace, Menlo, monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('WORK // TIMELINE', 0, 1);
+  } else {
+    ctx.fillRect(-84, -4, 168, 8);
+  }
   ctx.restore();
 }
 
