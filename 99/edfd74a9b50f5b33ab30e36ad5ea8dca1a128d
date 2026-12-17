@@ -1,0 +1,50 @@
+src/handwriting.js
+  s_31758dc43a4bd1::t_4705e18c5ce503 41-56,60,62,64,66-68,71,74-75,77-99,101-127,129-130,132-145,147-160,162-173,175-176,179-189,193-214
+  s_31758dc43a4bd1::t_94e0d3008911c7 1-2,65
+  s_31758dc43a4bd1::t_345139776be57e 3-40,57-59,61,69-70,76,100,128,131,146,161,174,177-178,190-192,215
+  s_31758dc43a4bd1::t_d9150b2716407a 63,72-73
+src/postcard-art.js
+  s_31758dc43a4bd1::t_345139776be57e 1-15,17-241
+  s_31758dc43a4bd1::t_94e0d3008911c7 242-280
+  s_31758dc43a4bd1::t_19b3aa0208d278 16
+src/entry.js
+  s_31758dc43a4bd1::t_4705e18c5ce503 1,12-13,77-78
+src/audio.js
+  s_31758dc43a4bd1::t_4705e18c5ce503 1250-1275
+src/welcome.js
+  s_31758dc43a4bd1::t_4705e18c5ce503 1-101,104-187
+  s_31758dc43a4bd1::t_5116a87c38f3e1 102-103
+src/style.css
+  s_31758dc43a4bd1::t_94e0d3008911c7 1,2134-2135
+src/about-postcard.js
+  s_31758dc43a4bd1::t_345139776be57e 4,6,8-13,16-19,22-23,25-36,38-44,47,91
+src/paper-ink.js
+  s_31758dc43a4bd1::t_2c70da68f9a372 54
+src/portfolio-data.js
+  s_31758dc43a4bd1::t_345139776be57e 8
+index.html
+  s_31758dc43a4bd1::t_94e0d3008911c7 29-40,53,106-107
+src/main.js
+  s_31758dc43a4bd1::t_4705e18c5ce503 2674
+src/welcome.css
+  s_31758dc43a4bd1::t_94e0d3008911c7 1-109
+scripts/test-mobile.mjs
+  s_31758dc43a4bd1::t_2c70da68f9a372 312-321
+  s_31758dc43a4bd1::t_c6f9b46876284b 124-125,142-149,473
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "99edfd74a9b50f5b33ab30e36ad5ea8dca1a128d",
+  "prompts": {},
+  "sessions": {
+    "s_31758dc43a4bd1": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27fcd-4afb-7112-b5cc-87ebb812f66c",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Jonathan Mckesey <jonathanmckesey@gmail.com>"
+    }
+  }
+}
