@@ -1,0 +1,19 @@
+src/scene.js
+  s_31758dc43a4bd1::t_2ac1c7f130eeb4 913,1485-1489,1491-1492,1499-1500
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "505879e3fb4a8f972a786cf92025b79b62599c46",
+  "prompts": {},
+  "sessions": {
+    "s_31758dc43a4bd1": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27fcd-4afb-7112-b5cc-87ebb812f66c",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Jonathan Mckesey <jonathanmckesey@gmail.com>"
+    }
+  }
+}
