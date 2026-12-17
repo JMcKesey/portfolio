@@ -164,7 +164,7 @@ try {
     await page.waitForTimeout(800);
     if (id === 'work') {
       await page.mouse.click(639, 402);
-      await page.waitForFunction(() => document.querySelector('#hover-tooltip').textContent.includes('PIN BACK'));
+      await page.waitForFunction(() => document.querySelector('#hover-tooltip').textContent.includes('PIN IT BACK'));
     }
     if (id === 'projects') {
       await page.keyboard.press('ArrowRight');

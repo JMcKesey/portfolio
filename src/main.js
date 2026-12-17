@@ -914,7 +914,7 @@ function renderProjectsPanel() {
     .join('');
 
   panelBody.innerHTML = `
-    <div class="section-label">Flip pages on the journal or pick a spread</div>
+    <div class="section-label">Flip through the journal or pick a spread</div>
     <div class="device-grid">${tabs}</div>
     <div class="detail-spotlight" style="--accent:${esc(proj.accent)}">
       <div class="detail-meta">
@@ -1055,8 +1055,8 @@ function renderTvPanel() {
   panelBody.innerHTML = `
     <div class="crt-ch-list">${chButtons}</div>
     <div class="crt-dial-hint">
-      Turn the physical dials right on the TV:<br/>
-      <strong>Top Knob</strong> · Switch Channel &nbsp;|&nbsp;
+      Use the controls on the TV<br/>
+      <strong>Top Knob</strong> · Switch Channels &nbsp;|&nbsp;
       <strong>Bottom Knob</strong> · ${crtTv?.muted !== false ? 'Audio Muted' : 'Audio On'} &nbsp;|&nbsp;
       <strong>Lower Button</strong> · ${crtTv?.poweredOn ? 'Power On' : 'Power Off'}
     </div>
@@ -2540,7 +2540,7 @@ function animate(now) {
     if (hitMeta && activeStation === 'work') {
       const heldWorkId = cabin.getInspectedWorkPaper();
       if (heldWorkId) {
-        hitMeta = { id: `held-${heldWorkId}`, label: 'CLICK ANYWHERE TO PIN BACK', actionType: 'work-held' };
+        hitMeta = { id: `held-${heldWorkId}`, label: 'CLICK ANYWHERE TO PIN IT BACK', actionType: 'work-held' };
       } else if (hitMeta.actionType === 'work-pin') {
         hitMeta = { ...hitMeta, label: `${hitMeta.label.split('·')[0].trim()} · CLICK TO FLIP · DRAG TO REPIN` };
       }

@@ -247,9 +247,9 @@ export function createJournalSpreadTextures(project, idx, total, maxAnisotropy =
       }
     }
 
-    // 2. INLINE CLICKABLE LINK SECTION (no box — clean penciled "Click to open links" cue above inline GitHub / Demo Link!)
+    // Penciled cue above the project's GitHub or demo link.
     const linkStartRow = Math.max(row + 2, 9);
-    drawPencilText(rctx, 'Click to open links', rightTextX, RULE_START_Y + linkStartRow * RULE_STEP_Y - 10, 34, {
+    drawPencilText(rctx, 'Click to open the link', rightTextX, RULE_START_Y + linkStartRow * RULE_STEP_Y - 10, 34, {
       alpha: 0.62,
     });
 

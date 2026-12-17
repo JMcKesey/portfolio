@@ -198,7 +198,7 @@ function createDossierBackTexture(spec, { orgTitle, roleSubtitle, notesText }, m
     }
 
     // Subtle penciled cue along bottom right edge
-    drawBackPencilText(ctx, 'click anywhere to pin back', w - 62, h - 34, 28, {
+    drawBackPencilText(ctx, 'click anywhere to pin it back', w - 62, h - 34, 28, {
       align: 'right',
       alpha: 0.52,
     });
@@ -498,7 +498,7 @@ function createStickyNoteTexture(textLines, arrowDir, maxAniso, queuePaint = dra
     ctx.fillRect(-68, -14, 136, 32);
     ctx.restore();
 
-    // Handwritten marker caption ("where it all started" / "where we're at now")
+    // Handwritten marker caption ("where it all started" / "where we are now")
     if (full) {
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
@@ -593,7 +593,7 @@ function createRealisticPushpinGeometry() {
  *  - Chronological story arc connected by draped crimson yarn: 42 Macros -> Intuit -> Verily -> Lyft -> Notion
  *  - Crumpled 3D paper dossier sheets with real official company SVG logos printed onto the paper
  *  - Realistic static lathe-turned pushpins (zero sci-fi pulsing or glowing rings!)
- *  - Handwritten sticky notes: "where it all started" beside 42 Macros & "where we're at now" beside Notion
+ *  - Handwritten sticky notes: "where it all started" beside 42 Macros & "where we are now" beside Notion
  */
 export function buildDetectiveWorkBoard({
   queuePaint,
@@ -940,7 +940,7 @@ export function buildDetectiveWorkBoard({
     {
       id: 'sticky-now',
       label: 'STICKY NOTE · DRAG TO MOVE',
-      lines: ["where we're", 'at now'],
+      lines: ['where we', 'are now'],
       arrow: 'up',
       x: 0.7,
       y: -0.49,

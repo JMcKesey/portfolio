@@ -366,11 +366,11 @@ function createPostcardBackTexture(portfolioData, maxAniso, queuePaint, ink) {
     ctx.lineWidth = 2;
     ctx.strokeRect(24, 24, w - 48, h - 48);
 
-    // Classic POST CARD vintage header
+    // Vintage postcard header
     ctx.textAlign = 'center';
     ctx.fillStyle = 'rgba(56, 42, 30, 0.82)';
     ctx.font = '700 32px "Cormorant Garamond", Georgia, serif';
-    ctx.fillText('P O S T   C A R D', w * 0.5, 68);
+    ctx.fillText('P O S T C A R D', w * 0.5, 68);
 
     ctx.fillStyle = 'rgba(84, 64, 44, 0.58)';
     ctx.font = '600 13px ui-monospace, Menlo, monospace';
@@ -445,8 +445,8 @@ function createPostcardBackTexture(portfolioData, maxAniso, queuePaint, ink) {
     });
 
     // Subtle bottom penciled cues
-    drawPencilText(ctx, 'click postcard to flip', leftX, h - 36, 24, { alpha: 0.54 });
-    drawPencilText(ctx, 'click outside to set down', rightEndX, h - 36, 24, {
+    drawPencilText(ctx, 'click the postcard to flip it', leftX, h - 36, 24, { alpha: 0.54 });
+    drawPencilText(ctx, 'click outside to put it down', rightEndX, h - 36, 24, {
       align: 'right',
       alpha: 0.54,
     });

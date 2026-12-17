@@ -142,7 +142,7 @@ function createFrequencySheetTexture(stations, maxAniso, queuePaint) {
     ctx.textAlign = 'right';
     ctx.fillStyle = 'rgba(44, 34, 24, 0.58)';
     ctx.font = '700 26px "Caveat", cursive';
-    ctx.fillText('(click freq or spin dial)', w - 34, h - 18);
+    ctx.fillText('(click a frequency or spin the dial)', w - 34, h - 18);
 
     // Gentle edge patina
     const vig = ctx.createRadialGradient(w * 0.5, h * 0.5, h * 0.3, w * 0.5, h * 0.5, w * 0.66);
