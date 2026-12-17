@@ -1,0 +1,24 @@
+scripts/test-mobile.mjs
+  h_afbf005c859c2c 68-82,116,125-128,152,155,165,170,173-174,233,237,241,245,408
+src/main.js
+  h_afbf005c859c2c 11,282-324,1079,1087-1092,1105-1107,1220,1496-1510,1515-1600,1614,2282-2283,2680
+src/portfolio-data.js
+  h_afbf005c859c2c 197-245
+src/scene.js
+  h_afbf005c859c2c 350,1926-1927,2038,2082,2122-2148,3828,3846-3847,4150-4151,4158
+src/soundcloud-player.js
+  h_afbf005c859c2c 1-178
+src/streamed-props.js
+  h_afbf005c859c2c 323-327
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "6f300bc7ca580c74a56aea6653dd92a02204c7c0",
+  "prompts": {},
+  "humans": {
+    "h_afbf005c859c2c": {
+      "author": "Jonathan Mckesey <jonathanmckesey@gmail.com>"
+    }
+  }
+}
