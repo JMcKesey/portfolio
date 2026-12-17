@@ -320,11 +320,11 @@ export function splitCassetteButtons(bodyMesh, cassetteButtons, tagInteractive, 
   const parent = bodyMesh.parent;
   const hitMat = new THREE.MeshBasicMaterial({ visible: false });
   const keySpecs = [
-    { key: 'pause', id: 'cas-btn-pause', label: 'CASSETTE · PAUSE REELS (❚❚)', actionType: 'cassette-btn', btn: 'pause' },
-    { key: 'next', id: 'cas-btn-next', label: 'CASSETTE · NEXT TAPE (►►)', actionType: 'cassette-btn', btn: 'next' },
-    { key: 'prev', id: 'cas-btn-prev', label: 'CASSETTE · PREVIOUS TAPE (◄◄)', actionType: 'cassette-btn', btn: 'prev' },
-    { key: 'play', id: 'cas-btn-play', label: 'CASSETTE · SPIN REELS (►)', actionType: 'cassette-btn', btn: 'play' },
-    { key: 'stop', id: 'cas-btn-stop', label: 'CASSETTE · STOP (■)', actionType: 'cassette-btn', btn: 'stop' },
+    { key: 'pause', id: 'cas-btn-pause', label: 'CASSETTE · PAUSE (❚❚)', actionType: 'cassette-btn', btn: 'pause' },
+    { key: 'next', id: 'cas-btn-next', label: 'CASSETTE · NEXT TRACK (►►)', actionType: 'cassette-btn', btn: 'next' },
+    { key: 'prev', id: 'cas-btn-prev', label: 'CASSETTE · PREVIOUS TRACK (◄◄)', actionType: 'cassette-btn', btn: 'prev' },
+    { key: 'play', id: 'cas-btn-play', label: 'CASSETTE · PLAY (►)', actionType: 'cassette-btn', btn: 'play' },
+    { key: 'stop', id: 'cas-btn-stop', label: 'CASSETTE · STOP / PAUSE (■)', actionType: 'cassette-btn', btn: 'stop' },
   ];
 
   btnIslands.forEach((isl, i) => {

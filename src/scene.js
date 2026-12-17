@@ -347,7 +347,7 @@ function createSmokeShaderMaterial(seedOffset = 0) {
   });
 }
 
-export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, prepareShelf, afterFirstFrame = Promise.resolve()) {
+export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, prepareShelf, afterFirstFrame = Promise.resolve(), initialTapeId = null) {
   scene.background = new THREE.Color('#080c15');
   scene.fog = new THREE.FogExp2('#0b0908', 0.026);
 
@@ -1923,7 +1923,8 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, prepareSh
   let flapAngleCurrent = 0;
 
   // Interactive 3D mechanical piano-key buttons extracted directly from cassette_player_body
-  let latchedCassetteKey = null;
+  let cassettePlaying = false;
+  let cassettePaused = false;
   const cassetteButtons = {
     pause: { pivot: null, baseY: 0.036, baseZ: 0.079, curr: 0, pulse: 0 },
     prev: { pivot: null, baseY: 0.036, baseZ: 0.079, curr: 0, pulse: 0 },
@@ -2034,7 +2035,7 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, prepareSh
   const stackSlotRotY = [0.05, -0.08, 0.09, -0.05, 0.07, -0.09];
 
   const cassetteTapes = new Map();
-  let loadedTapeId = tapeSpecs[0].id;
+  let loadedTapeId = tapeSpecs.some((s) => s.id === initialTapeId) ? initialTapeId : tapeSpecs[0].id;
   let tapeStackOrder = tapeSpecs
     .filter((s) => s.id !== loadedTapeId)
     .map((s) => s.id)
@@ -2078,7 +2079,7 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, prepareSh
       anim: null,
     });
 
-    registerInteractive(`tape-${spec.id}`, built.group, `CASSETTE · ${spec.sharpieTitle}`, 'cassette-tape', {
+    registerInteractive(`tape-${spec.id}`, built.group, `TAPE · ${spec.sharpieTitle} (${spec.artist})`, 'cassette-tape', {
       tapeId: spec.id,
     });
   }
@@ -2118,18 +2119,34 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, prepareSh
     return true;
   }
 
-  function pressCassetteButton(key) {
-    cassetteButtons[key].pulse = key === 'stop' ? 0.2 : 0.26;
-    if (key === 'next' || key === 'prev') {
-      const index = tapeSpecs.findIndex(tape => tape.id === loadedTapeId);
-      const step = key === 'next' ? 1 : -1;
-      reelFastSpinVel = -14 * step;
-      return selectTape(tapeSpecs[(index + step + tapeSpecs.length) % tapeSpecs.length].id);
+  function cycleNextTape() {
+    const idx = tapeSpecs.findIndex((s) => s.id === loadedTapeId);
+    const nextSpec = tapeSpecs[(idx + 1) % tapeSpecs.length];
+    if (nextSpec) {
+      selectTape(nextSpec.id);
+      return nextSpec.id;
     }
-    if (key === 'stop') latchedCassetteKey = null;
-    else if (key === 'pause' && latchedCassetteKey === 'pause') latchedCassetteKey = 'play';
-    else latchedCassetteKey = key;
-    return false;
+    return loadedTapeId;
+  }
+
+  function cyclePrevTape() {
+    const idx = tapeSpecs.findIndex((s) => s.id === loadedTapeId);
+    const prevSpec = tapeSpecs[(idx - 1 + tapeSpecs.length) % tapeSpecs.length];
+    if (prevSpec) {
+      selectTape(prevSpec.id);
+      return prevSpec.id;
+    }
+    return loadedTapeId;
+  }
+
+  function setCassetteTransport({ playing, paused, pulseButton } = {}) {
+    if (typeof playing === 'boolean') cassettePlaying = playing;
+    if (typeof paused === 'boolean') cassettePaused = paused;
+    if (pulseButton && cassetteButtons[pulseButton]) {
+      cassetteButtons[pulseButton].pulse = pulseButton === 'stop' ? 0.2 : 0.26;
+      if (pulseButton === 'next') reelFastSpinVel = -14;
+      if (pulseButton === 'prev') reelFastSpinVel = 14;
+    }
   }
 
   await yieldIfBusy();
@@ -3808,7 +3825,7 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, prepareSh
       }
 
       if (id === loadedTapeId && !tape.anim) {
-        const spinSpeed = Math.abs(reelFastSpinVel) > 0.2 ? reelFastSpinVel : latchedCassetteKey === 'play' ? -2.4 : 0;
+        const spinSpeed = Math.abs(reelFastSpinVel) > 0.2 ? reelFastSpinVel : cassettePlaying ? -2.4 : 0;
         if (spinSpeed !== 0) {
           for (const reel of tape.reels) {
             reel.rotation.y += safeDt * spinSpeed;
@@ -3826,7 +3843,8 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, prepareSh
     for (const [key, b] of Object.entries(cassetteButtons)) {
       if (!b.pivot) continue;
       if (b.pulse > 0) b.pulse = Math.max(0, b.pulse - safeDt);
-      const target = key === latchedCassetteKey || b.pulse > 0 ? 1 : 0;
+      const latched = (key === 'play' && cassettePlaying) || (key === 'pause' && cassettePaused);
+      const target = latched || b.pulse > 0 ? 1 : 0;
       b.curr += (target - b.curr) * Math.min(1, safeDt * 22);
       b.pivot.rotation.x = b.curr * 0.28; // Depresses front of piano key down into slot!
       b.pivot.position.y = b.baseY - b.curr * 0.0055;
@@ -4129,13 +4147,15 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, prepareSh
     },
     setMorseKeyPressed,
     selectTape,
+    cycleNextTape,
+    cyclePrevTape,
     setCassettePickedUp,
     frameMobileCassette(portrait, ease) {
       // Keep the player above the tapes in portrait and alongside them in landscape.
       deckPickedPos.lerp(portrait ? deckPortraitPos : deckWidePos, ease);
       return portrait ? cameraPresets.cassettePortrait : cameraPresets.cassetteLandscape;
     },
-    pressCassetteButton,
+    setCassetteTransport,
     getLoadedTapeId: () => loadedTapeId,
   };
 }

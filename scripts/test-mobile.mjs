@@ -21,7 +21,6 @@ try {
   page.on('framenavigated', frame => { if (frame === page.mainFrame()) navigations++; });
   await page.route('**/*', route => {
     const src = route.request().url();
-    if (/soundcloud\.com|sndcdn\.com|soundcloud\.cloud/i.test(src)) errors.push('Unexpected music request: ' + src);
     return src.startsWith(url) || src.startsWith('blob:' + url) ? route.continue() : route.abort();
   });
   await page.addInitScript(() => {
@@ -66,6 +65,21 @@ try {
         stats.active--;
       }
     };
+    const cassette = window.cassette = { playing: false, volume: 0, url: null };
+    const Events = { READY: 'ready', PLAY: 'play', FINISH: 'finish', ERROR: 'error' };
+    window.SC = { Widget: Object.assign((el) => ({
+      bind(event, handler) {
+        cassette[event] = handler;
+        if (event === Events.READY) {
+          cassette.url = new URL(el.src).searchParams.get('url');
+          queueMicrotask(() => handler());
+        }
+      },
+      play() { cassette.playing = true; },
+      pause() { cassette.playing = false; },
+      setVolume(value) { cassette.volume = value; },
+      load(trackUrl, opts) { cassette.url = trackUrl; opts?.callback?.(); },
+    }), { Events }) };
     window.YT = { Player: class {
       constructor(el, options) {
         window.tvMuted = options.playerVars.mute === 1;
@@ -99,6 +113,7 @@ try {
   await page.waitForFunction(() => ['suspended', 'interrupted'].includes(window.cabinContext?.state));
   assert.equal(await page.locator('#sound-label').textContent(), 'Play sound');
   assert.equal(await page.locator('#btn-sound').getAttribute('aria-pressed'), 'false');
+  assert.equal(await page.locator('#sc-cassette-iframe').count(), 0);
   await tap('#btn-sound');
   await page.waitForFunction(() => {
     const samples = new Float32Array(window.outputMeter.fftSize);
@@ -107,7 +122,10 @@ try {
   });
   assert.equal(await page.locator('#sound-label').textContent(), 'Sound On');
   assert.equal(await page.locator('#btn-sound').getAttribute('aria-pressed'), 'true');
-  console.log('First tap started audible output after blocked autoplay');
+  await page.waitForSelector('#sc-cassette-iframe', { state: 'attached' });
+  assert.equal(await page.locator('#sc-cassette-iframe').getAttribute('allow'), "autoplay; encrypted-media 'none'");
+  await page.waitForFunction(() => window.cassette.playing === true && window.cassette.volume === 2.5);
+  console.log('First tap started audible output and DRM-free cassette stream after blocked autoplay');
   for (let i = 0; i < 8; i++) {
     await tap('#btn-sound');
     await page.waitForTimeout(130);
@@ -131,8 +149,10 @@ try {
   }
   await changeVisibility(true);
   await page.waitForFunction(() => window.cabinContext.state !== 'running');
+  assert.deepEqual(await page.evaluate(() => [window.cassette.playing, window.cassette.volume]), [false, 0]);
   await changeVisibility(false);
   await page.waitForFunction(() => window.cabinContext.state === 'running');
+  assert.deepEqual(await page.evaluate(() => [window.cassette.playing, window.cassette.volume]), [true, 2.5]);
   await changeVisibility(true);
   await changeVisibility(false);
   // WebKit can still report the pre-switch 'running' state until the
@@ -142,13 +162,16 @@ try {
     document.getElementById('sound-label').textContent === 'Sound On');
   await page.keyboard.press('m');
   assert.equal(await page.locator('#sound-label').textContent(), 'Sound Off');
+  assert.equal(await page.evaluate(() => window.cassette.playing), false);
   await changeVisibility(true);
   await changeVisibility(false);
   await page.waitForFunction(() => window.cabinContext.state !== 'running');
   assert.equal(await page.locator('#sound-label').textContent(), 'Sound Off');
+  assert.equal(await page.evaluate(() => window.cassette.playing), false);
   await tap('#btn-sound');
   await page.waitForFunction(() => window.cabinContext.state === 'running');
-  console.log('Cabin ambience, tab visibility and mute shortcut passed');
+  assert.equal(await page.evaluate(() => window.cassette.playing), true);
+  console.log('Cabin ambience, cassette visibility and mute shortcut passed');
 
   // Tap the actual 3D spines at their projected centers on the 390 x 844 viewport.
   await tap('#btn-bookshelf');
@@ -207,15 +230,19 @@ try {
   await page.touchscreen.tap(volKnobX, volKnobY);
   assert.equal(await page.evaluate(() => window.tvMuted), false);
   assert.equal(await page.evaluate(() => window.tvVolume), 82);
+  assert.equal(await page.evaluate(() => window.cassette.playing), false);
   assert((await page.locator('.crt-osd').textContent()).includes('VOL'));
   await page.touchscreen.tap(volKnobX, volKnobY);
   assert.equal(await page.evaluate(() => window.tvMuted), true);
+  assert.equal(await page.evaluate(() => window.cassette.playing), true);
   assert((await page.locator('.crt-osd').textContent()).includes('MUTE'));
   await page.touchscreen.tap(volKnobX, volKnobY);
   assert.equal(await page.evaluate(() => window.tvMuted), false);
+  assert.equal(await page.evaluate(() => window.cassette.playing), false);
   await tap('#btn-home');
   await page.waitForFunction(() => !window.playing);
   assert.equal(await page.evaluate(() => window.tvMuted), true);
+  assert.equal(await page.evaluate(() => window.cassette.playing), true);
   assert.equal(await page.locator('.crt-static-burst').evaluate(el => el.classList.contains('is-active')), true);
 
   // Watch the actual lift and turn. At rest the letters should be rendered
@@ -378,7 +405,7 @@ try {
     await page.waitForTimeout(1050);
   }
   assert.equal(await page.evaluate(() => window.audioStats.peak), 1);
-  assert.equal(await page.locator('#sc-cassette-iframe').count(), 0);
+  assert.equal(await page.locator('#sc-cassette-iframe').count(), 1);
   assert.equal(navigations, 1);
   assert.deepEqual(errors, []);
   console.log('TV, station navigation, rotation and sound toggles passed without reloads');
