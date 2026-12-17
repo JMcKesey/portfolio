@@ -124,6 +124,17 @@ function workNotes(spec, workEntry) {
   return { orgTitle, roleSubtitle, notesText };
 }
 
+// The same 240 × 180 sketch sits on the desktop texture or scrolls with the mobile ink.
+function drawBackDoodle(ctx, doodle, right, bottom, height) {
+  ctx.save();
+  ctx.translate(right, bottom);
+  ctx.scale(height / 180, height / 180);
+  ctx.translate(-240, -180);
+  ctx.lineCap = ctx.lineJoin = 'round';
+  doodle(ctx);
+  ctx.restore();
+}
+
 /**
  * Renders the matte lined back side of each pinned work experience sheet in #2 graphite pencil,
  * ready for Jonathan's personal notes on what he did at each role/internship.
@@ -187,6 +198,7 @@ function createDossierBackTexture(spec, { orgTitle, roleSubtitle, notesText }, m
 
     // Jonathan's penciled role write-up starting cleanly on ruled line 2 (one blank line breathing room!)
     const bodyMaxW = marginR - marginL;
+    let textEnd = ruleStartY;
     if (notesText.trim()) {
       ctx.save();
       ctx.font = '400 34px "Shadows Into Light", "Caveat", cursive';
@@ -196,9 +208,15 @@ function createDossierBackTexture(spec, { orgTitle, roleSubtitle, notesText }, m
       const bodyCap = ruleCount - startRow;
       lines.slice(0, bodyCap).forEach((line, idx) => {
         if (line) {
-          drawBackPencilText(ctx, line, marginL, ruleStartY + (startRow + idx) * ruleStepY - 9, 34, { alpha: 0.94 });
+          textEnd = ruleStartY + (startRow + idx) * ruleStepY;
+          drawBackPencilText(ctx, line, marginL, textEnd - 9, 34, { alpha: 0.94 });
         }
       });
+    }
+
+    if (spec.doodle) {
+      const bottom = h - 76;
+      drawBackDoodle(ctx, spec.doodle, marginR, bottom, Math.min(184, bottom - textEnd - 8));
     }
 
     // Subtle penciled cue along bottom right edge
@@ -684,6 +702,13 @@ export function buildDetectiveWorkBoard({
           ink.page.querySelector('h2').textContent = notes.orgTitle;
           ink.page.querySelector('.work-role').textContent = notes.roleSubtitle;
           ink.page.querySelector('p').textContent = notes.notesText;
+          const art = ink.page.querySelector('canvas');
+          art.hidden = !spec.doodle;
+          if (spec.doodle) {
+            const ctx = art.getContext('2d');
+            ctx.clearRect(0, 0, art.width, art.height);
+            drawBackDoodle(ctx, spec.doodle, art.width, art.height, art.height);
+          }
         }
         if (backMat.map === paperPBR.map) {
           backMat.map = createDossierBackTexture(spec, notes, maxAnisotropy);

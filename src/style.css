@@ -2171,6 +2171,18 @@ html, body {
   color: #6a3424;
 }
 .work-writing p { white-space: pre-line; }
+.work-copy {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+}
+.work-copy canvas:not([hidden]) {
+  display: block;
+  width: min(32cqw, 136px);
+  height: auto;
+  margin: auto 0 0 auto;
+  padding-top: 0.5em;
+}
 #work-ink footer {
   text-align: right;
   margin: 1cqh 7cqw 4cqh;

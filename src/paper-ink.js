@@ -22,7 +22,7 @@ export function createPaperInk(id, onSize) {
   const clip = new Matrix4();
   const tabletop = id === 'frequency-ink' ? new Matrix4().makeRotationX(-Math.PI / 2) : null;
   const writing = page.querySelector('.work-writing');
-  if (writing) watchPaperScroll(writing, writing.querySelector('p'));
+  if (writing) watchPaperScroll(writing, writing.querySelector('.work-copy'));
   let screenW, screenH, width, height, offset;
   let lastProjectionX;
   let settled = false;

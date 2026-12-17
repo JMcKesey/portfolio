@@ -59,15 +59,30 @@ function graph(c, image) {
     box(c, '#8a664a', 7, y, 18, 15, 4);
     box(c, '#fff8d5', 5, y + 15, 19, 3);
   }
-  logo(c, image, 254, 127, 360);
-  path(c, 'M91 215 Q93 312 90 378 L425 378 M83 223 L91 209 99 224 M413 370 L427 378 414 386', null, ink, 5);
-  for (let i = 0; i < 24; i++) {
-    const x = 115 + i * 12;
-    const y = 358 - (x - 110) * 0.47 + Math.sin(i * 8) * 26 + Math.sin(i * 5) * 11;
-    dot(c, '#305d9b', x, y, 5.5);
+  logo(c, image, 254, 114, 346);
+
+  // Abandon the high-order polynomial for the straight line below it.
+  c.save();
+  c.translate(251, 217);
+  c.rotate(-0.038);
+  pen(c, 'y = a₀ + a₁x + a₂x² + ⋯ + aₙxⁿ', 0, 0, 39, 357);
+  path(c, 'M-177 -7 Q-66 11 174 -10 Q16 2 -166 8 Q-72 -12 160 7', null, red, 4);
+  c.restore();
+  path(c, 'M425 215 Q469 266 388 295 M403 274 L385 296 414 301', null, red, 5);
+
+  path(c, 'M86 272 Q88 315 85 388 L253 388 M79 280 L86 266 94 279 M244 381 L256 388 243 395', null, ink, 4);
+  for (let i = 0; i < 17; i++) {
+    const x = 101 + i * 8.4;
+    const y = 372 - (x - 98) * 0.64 + Math.sin(i * 2.3) * 18 + Math.cos(i * 5) * 9;
+    dot(c, '#305d9b', x, y, 4.6);
   }
-  path(c, 'M104 362 Q246 299 410 217', null, red, 7);
-  pen(c, 'y = mx + b', 184, 244, 45, 146);
+  path(c, 'M96 376 Q160 333 245 280', null, red, 5.5);
+  c.save();
+  c.translate(344, 339);
+  c.rotate(0.045);
+  pen(c, 'y = mx + b', 0, 0, 53, 192);
+  path(c, 'M-82 37 Q-12 27 83 33 L-32 41', null, ink, 3);
+  c.restore();
 }
 
 function badge(c, image, photo) {
@@ -86,75 +101,121 @@ function badge(c, image, photo) {
 function verilyNote(c, image) {
   logo(c, image, 230, 146, 382);
 
-  // Keep the pen lines legible when the doodle is printed in the bottom margin.
+  // A margin doodle, with both runners just off the ground.
+  c.save();
+  c.translate(292, 304);
+  c.rotate(-0.21);
+  c.scale(0.67, 0.67);
+  c.translate(-226, -300);
   const black = '#121212';
   const paper = '#fffefa';
-  const sketch = (d, width = 6, fill) => path(c, d, fill, black, width * 1.35);
-  c.save();
-  c.translate(148, 228);
-  c.scale(0.46, 0.46);
-  c.rotate(-0.035);
+  const sketch = (d, width = 4, fill) => path(c, d, fill, black, width * 1.15);
 
-  // Ears, paws and the little tail peeking round the edge.
-  sketch('M72 68 C21 64 33 4 67 14 Q92 18 89 46 M245 43 C258 -3 315 25 300 58 Q291 82 265 71');
-  sketch('M70 51 Q42 40 61 31 Q70 26 78 40 M260 44 C274 22 301 44 275 57', 6, black);
-  sketch('M109 286 Q66 306 81 324 Q102 334 129 304 M218 304 Q233 335 254 323 Q266 306 234 286', 5);
-  sketch('M94 327 L100 317 M110 322 L113 314 M238 324 L235 314 M249 323 L246 315', 3);
-  sketch('M270 241 C351 168 326 274 270 277 M293 242 L313 252 M304 229 L320 242', 5);
+  // Speed lines, a trailing tail and two feet mid-stride.
+  sketch('M45 254 L104 253 M24 273 L86 271 M46 284 L71 283 M24 332 L49 331', 3.2);
+  sketch('M113 306 C83 284 70 303 77 314 Q86 326 110 325 M83 303 L95 318 M93 303 L103 315', 3.4);
+  sketch('M131 340 Q114 367 85 361 L78 349 C66 328 56 344 65 365 Q67 375 80 373 Q127 381 151 347', 4, paper);
+  sketch('M161 346 Q181 352 201 373 C224 381 243 349 222 354 L211 358 Q197 338 177 331', 4, paper);
+  sketch('M70 346 L71 354 M77 347 L77 353 M224 359 L219 364 M229 364 L224 368', 2.5);
 
+  // The back paw swings out while the front paw reaches for the file.
   sketch(
-    'M60 150 Q52 124 55 101 C52 45 118 19 166 20 C242 15 287 65 282 122 L284 157 Q290 246 271 278 C248 317 192 317 148 313 Q69 309 60 252 Q51 198 60 150Z',
-    7,
-    paper,
-  );
-  sketch(
-    'M58 128 Q39 47 137 22 M185 19 Q260 14 280 83 M63 177 Q44 271 100 302 M166 317 Q260 330 278 273',
-    2.5,
-  );
-  sketch(
-    'M57 173 Q30 177 23 203 C24 224 49 205 64 189 M283 170 C314 175 332 201 308 208 Q288 206 274 183',
-    6,
-    paper,
-  );
-  sketch('M24 201 L36 196 M31 208 L41 201 M310 205 L303 196 M318 199 L308 190', 3);
-
-  // One eye is a little bigger, the other has a retraced outline.
-  sketch('M165 103 C169 166 56 169 64 95 Q67 49 118 52 C150 55 172 77 165 103Z', 6);
-  sketch('M166 93 Q173 45 220 50 C285 52 296 149 222 151 Q161 153 166 93Z', 7);
-  sketch('M81 135 Q42 92 87 60 M172 79 Q205 13 263 70 M269 118 Q256 157 211 148', 3);
-  sketch(
-    'M131 92 Q148 94 144 113 C140 138 108 128 112 106 Q115 89 131 92 M207 92 C182 91 181 130 202 128 Q224 128 221 106 Q217 93 207 92',
+    'M127 276 C99 260 74 281 92 289 Q101 294 119 293 M212 291 Q243 287 257 270 C273 260 279 277 261 294 Q240 312 202 312',
     4,
-    black,
+    paper,
   );
-  dot(c, paper, 134, 102, 5);
-  dot(c, paper, 211, 102, 4);
-  sketch('M153 177 L154 210 189 208 187 178 M171 181 L170 206', 5, paper);
-  sketch('M135 166 C134 130 210 131 205 168 Q202 187 173 178 Q135 190 135 166Z', 5, paper);
-  sketch('M150 147 Q149 131 174 132 C214 132 178 176 156 156Z', 3, black);
-  sketch('M113 158 L102 170 M123 159 L115 168 M220 160 L211 172 M232 159 L222 172', 3);
-  // A few rushed hatch marks and a scribble where it meets the page.
+  sketch('M89 282 L98 282 M91 287 L99 286 M265 269 L262 275 M270 274 L265 279', 2.4);
+  sketch('M126 248 C99 237 122 204 143 228 M207 234 C220 211 251 235 229 254', 4, paper);
+  sketch('M128 240 Q117 228 134 232 M217 237 Q232 230 226 246', 4, black);
   sketch(
-    'M270 208 l-11 20 M271 223 l-14 22 M269 238 l-21 35 M263 258 l-20 28 M246 279 l-8 10 M89 281 l-13 -24 M96 277 l-8 -16',
-    3.5,
+    'M110 294 Q117 276 124 250 C135 213 206 207 223 246 Q240 265 211 315 C201 338 180 363 134 350 Q91 340 110 294Z',
+    4.5,
+    paper,
   );
-  sketch('M31 335 Q79 325 139 329 L91 334 M171 331 L283 330 217 336 M42 340 L262 338', 3);
+  sketch(
+    'M128 239 Q149 208 196 222 M108 302 Q93 335 133 353 M117 314 l8 13 M117 324 l5 7 M126 321 l5 8',
+    2.2,
+  );
+
+  // Eyes looking ahead, with a retraced outline and crooked front teeth.
+  sketch('M188 256 C194 287 136 294 136 257 Q137 232 162 232 C179 231 189 243 188 256Z', 4);
+  sketch('M189 252 C197 219 244 241 230 270 Q225 284 204 281 Q184 277 189 252Z', 4);
+  sketch('M141 275 Q128 251 145 237 M191 244 Q203 225 226 242', 2);
+  for (const x of [172, 215]) {
+    dot(c, black, x, 257, 8.8);
+    dot(c, paper, x + 2, 254, 2.4);
+  }
+  sketch('M180 291 L177 307 194 309 198 291 M187 294 L185 307', 3.2, paper);
+  sketch('M173 285 C177 269 210 272 208 289 Q205 297 190 293 Q170 297 173 285Z', 3, paper);
+  sketch('M181 277 Q184 270 195 272 C215 273 192 297 182 282Z', 2, black);
+  sketch('M158 287 l-5 5 M164 287 l-5 5 M101 232 l-10 -10 M104 221 l-3 -10', 3);
+
+  // A dog-eared document making a break for it.
+  sketch('M263 238 L316 236 M281 253 L304 252 M292 288 L313 287', 3);
+  sketch('M341 318 Q336 348 310 347 L302 335 M361 319 L382 350 399 340', 5);
+  sketch('M302 337 Q296 322 305 329 L310 346 M394 344 Q412 331 405 343 L384 351', 3, black);
+  sketch('M331 227 L380 226 403 251 386 324 310 323 Q319 290 331 227Z', 4.5, paper);
+  sketch('M380 227 L374 252 402 251 M338 267 L380 266 M335 283 L376 282 M331 299 L356 298', 4);
+  sketch('M405 227 L417 216 M410 236 L428 231', 3.5);
+  sketch('M54 389 Q98 383 166 386 L108 391 M194 387 L240 386 M307 366 L393 365 355 370', 2.8);
+  c.restore();
+}
+
+// Uneven stain where the cup sat. Keep it identical across texture repaints.
+function coffeeRing(c) {
+  c.save();
+  c.translate(38, 77);
+  c.rotate(-0.25);
+  c.scale(1, 0.92);
+  c.globalCompositeOperation = 'multiply';
+  const stain = c.createRadialGradient(0, 0, 67, 0, 0, 92);
+  stain.addColorStop(0, '#88401a0d');
+  stain.addColorStop(0.62, '#92430f2b');
+  stain.addColorStop(0.8, '#85420852');
+  stain.addColorStop(1, '#b45d0a00');
+  dot(c, stain, 0, 0, 92);
+  for (let i = 0; i < 46; i++) {
+    const angle = i * 0.24;
+    c.beginPath();
+    c.arc(0, 0, 86 + Math.sin(i * 11) * 2, angle, angle + 0.07 + (i % 6) * 0.039);
+    c.strokeStyle = '#7d390e47';
+    c.lineWidth = 1 + (i % 5);
+    c.stroke();
+  }
+  for (const [x, y, r] of [
+    [89, 57, 5],
+    [107, 50, 2.5],
+    [95, 65, 1.7],
+    [-16, 104, 6],
+    [-21, 119, 2],
+  ]) {
+    dot(c, '#883e0d68', x, y, r);
+  }
   c.restore();
 }
 
 function receipt(c, image) {
   box(c, '#fc6997', 0, 0, 374, 13);
   logo(c, image, 187, 139, 185);
+  coffeeRing(c);
   for (const y of [222, 354, 494]) {
     for (let i = 24; i < 352; i += 18) box(c, '#72334d', i, y, 11, 3);
   }
   const type = 'bold 27px Menlo, monospace';
-  print(c, 'TRIP  #04     00:00', 187, 254, type, 320, '#732143');
-  path(c, 'M51 288 L51 331', null, '#bb2469', 5);
-  dot(c, '#c72d80', 51, 290, 9);
-  box(c, ink, 43, 321, 16, 16);
-  print(c, 'Forecasting', 187, 292, type, 238);
-  print(c, 'Splunk logs', 187, 329, type, 238);
+  print(c, 'TRIP #04', 94, 252, type, 137, '#732143');
+  print(c, '11:59 PM', 277, 252, type, 145, '#732143');
+  path(c, 'M202 249 Q253 259 349 244 L211 259', null, red, 4.4);
+  path(c, 'M36 288 L36 331', null, '#bb2469', 5);
+  dot(c, '#c72d80', 36, 290, 8);
+  box(c, ink, 29, 321, 14, 14);
+  print(c, 'Forecasting', 125, 292, type, 142);
+  print(c, 'Splunk logs', 125, 329, type, 142);
+  c.save();
+  c.translate(278, 301);
+  c.rotate(-0.15);
+  pen(c, '12:43 AM', 0, 0, 44, 147, '#172349');
+  path(c, 'M-61 24 Q1 18 64 22', null, '#172349', 3);
+  c.restore();
   c.save();
   // Use the postcard's pen strokes with separate baselines and pen angles.
   c.translate(24, 419);
@@ -186,18 +247,80 @@ function polaroid(c, image, photo) {
   c.restore();
 }
 
+// The last frame of the chase is on the back of the Verily sheet.
+function fileHug(c) {
+  const pen = (d, weight = 3, fill) => path(c, d, fill, '#241d17', weight);
+  const paper = '#fff7df';
+  // Tail, ears and feet.
+  pen('M70 114 C26 80 23 132 69 135 M47 108 l13 19 M42 118 l10 10', 2.6);
+  pen('M76 46 C42 37 65 3 88 25 M149 25 C177 3 193 42 168 49');
+  pen('M77 36 Q62 30 75 27 L82 32 M158 31 Q171 21 171 33 L164 39', 2.5, '#241d17');
+  pen('M91 147 Q56 159 74 168 Q86 173 108 154 M144 151 Q152 173 171 165 Q178 156 160 148');
+  pen('M77 167 l5 -6 M86 167 l3 -5 M157 166 l-3 -5 M166 166 l-4 -6', 1.8);
+  pen('M71 83 C64 31 85 16 120 16 C163 14 179 37 173 82 Q184 148 150 153 C75 169 56 149 71 83Z', 3.6);
+  pen('M64 126 Q63 159 115 158 M73 44 Q83 11 129 14', 1.5);
+  // Closed eyes, cheeks and buck teeth.
+  pen(
+    'M121 53 C121 88 74 84 76 53 C78 22 121 24 121 53Z M122 55 C121 23 166 20 168 52 C170 82 125 85 122 55Z',
+  );
+  pen('M87 57 Q98 46 111 56 M133 55 Q144 43 157 54', 3.7);
+  pen('M89 81 l-4 5 M96 81 l-4 6 M149 80 l-4 5 M156 79 l-4 6', 2);
+  pen('M115 86 L116 98 131 97 130 84 M123 88 L123 97', 2.4);
+  pen('M106 78 Q106 68 124 69 C149 66 141 95 123 87 Q105 92 106 78Z', 2.6, paper);
+  pen('M114 71 Q113 65 123 66 Q140 65 128 76 Q117 82 114 71Z', 2, '#241d17');
+  // The same folded corner, with the paws drawn over the page.
+  pen('M94 103 L151 90 171 103 182 145 107 161 Z', 3, paper);
+  pen('M151 90 L155 108 171 103 M113 116 L146 109 M116 127 L155 118 M122 137 L145 132', 2.5);
+  pen(
+    'M78 108 Q89 120 111 116 C126 112 137 131 112 135 Q82 138 72 121 M173 100 Q167 111 150 112 C132 116 137 137 157 129 Q185 120 179 105',
+    3.4,
+    '#f3e3c9',
+  );
+  pen('M122 121 l-7 2 M123 128 l-7 1 M142 118 l6 1 M141 124 l7 1', 1.8);
+  pen('M52 173 Q111 168 189 172 L130 174', 2);
+  pen('M207 46 C179 23 204 11 209 28 C222 6 240 27 207 46Z', 3);
+}
+
+function climbingGrade(c) {
+  // A few climbing holds and a pencilled route on the back of the pass.
+  const pencil = '#34344a';
+  c.save();
+  c.translate(119, 88);
+  c.rotate(-0.14);
+  c.setLineDash([4, 7]);
+  path(c, 'M-91 54 Q-34 33 -74 8 T-61 -41 Q-26 -52 -10 -46', null, pencil, 2.5);
+  c.setLineDash([]);
+  for (const [x, y, angle] of [
+    [-88, 54, -0.2],
+    [-59, 26, 0.85],
+    [-89, -8, -0.32],
+    [-61, -42, -0.46],
+  ]) {
+    c.save();
+    c.translate(x, y);
+    c.rotate(angle);
+    path(c, 'M-13 3 C-18 -4 5 -13 12 -5 Q16 1 6 7 Q-10 12 -13 3Z', '#c1b7a3', pencil, 2.6);
+    dot(c, pencil, 2, 0, 1.8);
+    c.restore();
+  }
+  path(c, 'M-19 -55 L-7 -45 -22 -40', null, pencil, 2.7);
+  pen(c, 'V?', 42, 0, 67, 81, pencil);
+  path(c, 'M87 -34 C37 -70 -43 16 19 38 C77 55 136 -31 64 -46 Q47 -49 26 -40', null, pencil, 2.8);
+  c.restore();
+}
+
 // Physical size and drawing units share a scale of one thousand units per metre.
 const prints = {
   '42macros': [480, 440, '#fff6df', graph],
-  intuit: [504, 468, '#154eba', badge],
-  verily: [460, 410, '#fffefa', verilyNote],
+  intuit: [504, 468, '#154eba', badge, climbingGrade],
+  verily: [460, 410, '#fffefa', verilyNote, fileHug],
   lyft: [374, 514, '#ffd2e1', receipt],
   notion: [504, 500, '#fff9ed', polaroid],
 };
 
 export function printSpec(id) {
-  const [w, h, paper, paint] = prints[id];
-  return { w: w / 1000, h: h / 1000, paper, paint };
+  const [w, h, paper, paint, doodle] = prints[id];
+  return { w: w / 1000, h: h / 1000, paper, paint, doodle };
 }
 
 // Ink is part of the note, so the scribbles move with the paper when dragged.
