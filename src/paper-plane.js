@@ -182,11 +182,6 @@ export function createPaperFlight({
   plane.frustumCulled = false;
   plane.name = 'Ontario postcard';
   const shadow = contactShadow(aspect < 1);
-  // The folded edges are only a few pixels tall in the overview.
-  const hitbox = new THREE.Mesh(
-    new THREE.BoxGeometry(0.94, 0.62, 0.43),
-    new THREE.MeshBasicMaterial({ visible: false }),
-  );
   shadow.visible = false;
   scene.add(plane, shadow);
 
@@ -360,7 +355,6 @@ export function createPaperFlight({
     parked.copy(plane.quaternion);
     geometry.computeBoundingSphere();
     plane.frustumCulled = true;
-    plane.add(hitbox);
     // The parked plane needs only thumbnail maps. Keep the large bitmaps
     // out of the idle scene and out of WebGL context restoration.
     for (const material of materials) {
@@ -417,8 +411,6 @@ export function createPaperFlight({
       material.dispose();
     }
     geometry.dispose();
-    hitbox.material.dispose();
-    hitbox.geometry.dispose();
     shadow.geometry.dispose();
   }
 

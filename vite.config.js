@@ -67,6 +67,9 @@ async function encodeRoomMip0(webpBuffer, mw = 128, mh = 36, qY = 3, qC = 3) {
 export default defineConfig({
   build: {
     copyPublicDir: false,
+    // The page inlines the entire stylesheet below. Lazy desk and shelf
+    // modules share entry code, but shouldn't fetch the CSS and fonts again.
+    cssCodeSplit: false,
     rolldownOptions: { input: ['index.html', 'src/room.js'] },
   },
   plugins: [{

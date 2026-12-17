@@ -9,9 +9,15 @@ npm install
 npm run dev
 ```
 
-Each visit starts on the front of the Ontario postcard. Flip it to read the note. Tap the writing to finish it early. Click outside the note or choose **Explore the cabin** to fold it into a plane. As it lands on the desk, the laptop opens. Select the plane to replay the intro. About unfolds the plane from the desk. Leaving About folds it back into the same spot.
+Each visit starts on the front of the Ontario postcard. Flip it to read the note. Tap the writing to finish it early. Click outside the note to fold it into a plane. As it lands on the desk, the laptop opens. Select the plane to replay the intro. About unfolds the plane from the desk. Leaving About folds it back into the same spot.
 
-From the desk, choose **Explore the cabin** for a wider view or **Replay landing** to repeat the approach. For a quick preview, open `/?ready` to start with the laptop closed or `/?desk` to start with it open.
+From the desk, use the bottom-right expand icon for a wider view. For a quick preview, open `/?ready` to start with the laptop closed or `/?desk` to start with it open.
+
+The laptop shortcuts take you to the Bookshelf, the Work board, and the Projects journal. Click an icon or its label directly from the desk. Click the wallpaper to get a closer look. Switch the desk lamp to see the cabin window change.
+
+Open Air Mail and type the message to fly a paper plane to the mailbox. Use Backspace to correct mistakes. After delivery, press Left to race your saved best or Right for the next flight.
+
+Pick up the Notion figure between the cassette player and the laptop. On narrow screens, drag the desk to the right to reveal it. Drag or use the arrow keys to turn and tilt it. Tap outside or press Escape to put it down.
 
 Escape and the header links skip the intro. Reduced motion skips the animation.
 

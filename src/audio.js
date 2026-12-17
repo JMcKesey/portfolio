@@ -1362,28 +1362,31 @@ export class CabinAudio {
     this.playPageFlip(pickingUp ? 1 : -1);
   }
 
-  // Crisp crystal rocks glass ice-cube clink
-  playGlassClink() {
+  // A short draw of air narrowing into a soft swallow, on the cabin mix.
+  playSip() {
     if (!this._ready()) return;
-    const now = this.ctx.currentTime;
-    const hits = [
-      { t: 0, f1: 2480, f2: 3920, vol: 0.065 },
-      { t: 0.11, f1: 2640, f2: 4180, vol: 0.042 },
-    ];
-    for (const h of hits) {
-      for (const freq of [h.f1, h.f2]) {
-        const osc = this.ctx.createOscillator();
-        const g = this.ctx.createGain();
-        osc.type = 'sine';
-        osc.frequency.setValueAtTime(freq, now + h.t);
-        g.gain.setValueAtTime(h.vol, now + h.t);
-        g.gain.exponentialRampToValueAtTime(0.0001, now + h.t + 0.28);
-        osc.connect(g);
-        g.connect(this.masterGain);
-        osc.start(now + h.t);
-        osc.stop(now + h.t + 0.3);
-      }
-    }
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+    const air = ctx.createBufferSource();
+    air.buffer = this.whiteBuffer;
+    const flow = (offset, length, q, hz, volume) => {
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.Q.value = q;
+      filter.frequency.setValueCurveAtTime(hz, now + offset, length);
+      const gain = ctx.createGain();
+      gain.gain.value = 0;
+      gain.gain.setValueCurveAtTime(volume, now + offset, length);
+      air.connect(filter).connect(gain).connect(this.masterGain);
+    };
+    flow(0, 0.29, 4, [1440, 2120, 1900, 2610, 2380, 2620],
+      [0, .02, .052, .022, .045, .032, .075, .04, .01, .06, .035, .054, .02, .05, 0]);
+    flow(0.035, 0.24, 12, [540, 680, 730, 570, 810, 920, 740, 1050, 1140],
+      [0, .14, .05, .13, .06, .17, .03, .12, 0]);
+    flow(0.295, 0.16, 7, [180, 255, 390, 450, 190, 130],
+      [0, .24, .45, .085, .38, .12, 0]);
+    air.start(now, Math.random());
+    air.stop(now + 0.47);
   }
 
   // Real Freesound (lmbubec #119798, 1.3s-end) corkboard thumbtack pull-out sound

@@ -48,14 +48,20 @@ export function showWelcome(replay = false) {
     scratch = null;
   }
 
+  function showNote() {
+    letter.dataset.face = 'note';
+    letter.classList.remove('turning');
+    const action = matchMedia('(pointer: coarse)').matches ? 'Tap' : 'Click';
+    enter.textContent = action + ' outside the card to continue →';
+  }
+
   function finish() {
     stop();
     phase = 'read';
-    letter.dataset.face = 'note';
-    letter.classList.remove('turning');
+    showNote();
     progress = 1;
     write(1);
-    letter.setAttribute('aria-label', copy + ' Explore the cabin.');
+    letter.setAttribute('aria-label', copy + ' Continue.');
     welcome.querySelector('p').textContent = copy;
   }
 
@@ -86,8 +92,7 @@ export function showWelcome(replay = false) {
     turn.onfinish = () => {
       if (phase !== 'flipping') return;
       cancelAnimationFrame(frame);
-      letter.dataset.face = 'note';
-      letter.classList.remove('turning');
+      showNote();
       phase = 'writing';
       const start = performance.now();
       scratch = sound?.startHandwriting();
@@ -113,9 +118,7 @@ export function showWelcome(replay = false) {
       if (skipFlight) {
         phase = 'flying';
         letter.inert = true;
-        enter.textContent = 'Skip flight →';
         welcome.classList.add('flying');
-        enter.focus({ preventScroll: true });
         return;
       }
     }
@@ -135,7 +138,6 @@ export function showWelcome(replay = false) {
     photo.width = note.width = 1;
   }
 
-  enter.textContent = 'Explore the cabin →';
   letter.inert = false;
   letter.setAttribute('aria-label', 'Greetings from Ontario. Flip the postcard');
   delete letter.dataset.face;

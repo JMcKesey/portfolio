@@ -1,4 +1,5 @@
 import { buildComputer, hangStudioPass } from './workstation.js';
+import { buildEarbuds } from './earbuds.js';
 import { touchDevice } from './device.js';
 import * as THREE from 'three';
 import { batchFixedMeshes } from './batch.js';
@@ -1269,7 +1270,7 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, prepareSh
   plaqueFace.position.z = 0.031;
   plaqueFace.receiveShadow = true;
   plaqueGroup.add(plaqueFace);
-  registerInteractive('about', plaqueGroup, 'MANTEL PLAQUE · ABOUT', 'station', { station: 'about' });
+  registerInteractive('mantel-plaque', plaqueGroup, 'MANTEL PLAQUE · INSPECT', 'station', { station: 'plaque' });
 
   // Real-Time Working Poly Haven Mantel Clock (synced live to user's local time!)
   let clockHourPivot = null;
@@ -1847,16 +1848,30 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, prepareSh
   benchGroup.rotation.y = -0.22;
   scene.add(benchGroup);
 
-  const deskPlaceholder = tablePlaceholder('WoodenTable_01', 2.48, benchGroup);
+  // Untagged surfaces stop the ray without activating anything behind the desk.
+  // Keep that behavior while the temporary table is replaced by the real one.
+  const table = new THREE.Group();
+  benchGroup.add(table);
+  interactiveTargets.push(table);
+  const deskPlaceholder = tablePlaceholder('WoodenTable_01', 2.48, table);
   const deskSurfaceY = deskPlaceholder.height;
   // Keep the landing clear of the keyboard and cassette deck.
   const planeLanding = benchGroup.localToWorld(new THREE.Vector3(-0.702, deskSurfaceY + 0.004, 0.192));
   const computer = buildComputer(benchGroup, deskSurfaceY, registerInteractive);
+  afterFirstFrame.then(computer.screen.paint);
+  buildEarbuds(benchGroup, deskSurfaceY);
+  const notionFigure = afterFirstFrame
+    .then(() => import('./notion-figure.js'))
+    .then(({ buildNotionFigure }) => buildNotionFigure(benchGroup, deskSurfaceY, registerInteractive))
+    .catch(error => {
+      console.warn('Notion figure unavailable', error);
+      return null;
+    });
   stream.mount('WoodenTable_01', model => {
     const tableRes = placeNormalizedModel(model, {
       targetWidth: 2.48,
       position: [0, 0, 0],
-      parent: benchGroup,
+      parent: table,
     });
     // Hand-oiled satin cabin timber finish (eliminates harsh glossy moon/window mirror glare on the tabletop!)
     tableRes.model.traverse((obj) => {
@@ -1869,7 +1884,6 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, prepareSh
       }
     });
     deskPlaceholder.remove();
-    registerInteractive('workbench', tableRes.wrapper, 'WORKBENCH · PROJECTS', 'station', { station: 'projects' });
   });
 
   // Real Poly Haven Articulated Desk Lamp (desk_lamp_arm_01) — C-clamped cleanly onto the LEFT EDGE of WoodenTable_01
@@ -2188,6 +2202,12 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, prepareSh
 
   batchFixedMeshes(journalGroup);
   clipGeo.dispose();
+  interactiveTargets.push(blotter);
+
+  let deskDetails;
+  afterFirstFrame.then(() => import('./desk-details.js')).then(({ buildDeskDetails }) => {
+    deskDetails = buildDeskDetails(benchGroup, deskSurfaceY + blotterH, registerInteractive);
+  }).catch(error => console.warn('Desk details unavailable', error));
 
   // Leather-Bound Field Journal — STARTS CLOSED (showing gold-foil leather front cover) and swings 180° OPEN!
   const bookRoot = new THREE.Group();
@@ -2370,6 +2390,8 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, prepareSh
   const leftPagesHost = new THREE.Group();
   leftPagesHost.position.set(0, -openHingeY, 0);
   leftPagesHost.visible = false;
+  // Three's raycaster visits hidden children unless the parent stops traversal.
+  leftPagesHost.raycast = () => leftPagesHost.visible;
   bookOpenPivot.add(leftPagesHost);
 
   const leftPaperBlock = buildCurvedPaperBlock(-1);
@@ -2443,6 +2465,8 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, prepareSh
   turnBackMesh.renderOrder = 2;
   turnFrontMesh.visible = false;
   turnBackMesh.visible = false;
+  // The animated sheet is decorative. Keep the underlying page controls stable.
+  turnFrontMesh.raycast = turnBackMesh.raycast = () => {};
   bookRoot.add(turnFrontMesh, turnBackMesh);
 
   let journalFlipAnim = null;
@@ -2567,9 +2591,6 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, prepareSh
 
   function setJournalOpen(isOpen) {
     journalOpenGoal = isOpen ? 1 : 0;
-    if (isOpen && !journalLinkHit.parent) {
-      bookRoot.add(journalLinkHit);
-    }
     // The cover hides both pages until the journal starts to open. Reuse its
     // texture for shader warmup and paint the first spread on demand.
     if (isOpen && leftPageMat.map === frontCoverTex) {
@@ -2641,7 +2662,7 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, prepareSh
 
   // Hand-turned Ebony & Brass Fountain Pen resting visibly beside the left edge of the open journal
   const penGroup = new THREE.Group();
-  penGroup.position.set(-0.32, blotterH + 0.006, 0.06);
+  penGroup.position.set(-0.214, blotterH + 0.006, 0.092);
   penGroup.rotation.y = -0.18;
   const ebonyMat = new THREE.MeshStandardMaterial({ color: '#171412', roughness: 0.28, metalness: 0.12 });
   const penBarrel = new THREE.Mesh(new THREE.CylinderGeometry(0.0052, 0.0044, 0.145, 16), ebonyMat);
@@ -2662,12 +2683,10 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, prepareSh
   batchFixedMeshes(penGroup);
   journalGroup.add(penGroup);
 
-  // Register interactive targets: closed cover opens Projects; left/right pages flip spreads once open!
-  tagInteractive(leftBoard, { id: 'journal-cover', label: 'ENGINEERING LOG · OPEN PROJECTS', actionType: 'station', station: 'projects' });
-  tagInteractive(rightBoard, { id: 'journal-cover', label: 'ENGINEERING LOG · OPEN PROJECTS', actionType: 'station', station: 'projects' });
-  tagInteractive(spineBridge, { id: 'journal-cover', label: 'ENGINEERING LOG · OPEN PROJECTS', actionType: 'station', station: 'projects' });
-  tagInteractive(frontCoverPlate, { id: 'journal-cover', label: 'ENGINEERING LOG · OPEN PROJECTS', actionType: 'station', station: 'projects' });
-  tagInteractive(leftPageMesh, { id: 'journal-left', label: 'ENGINEERING JOURNAL · PREV PAGE (←)', actionType: 'journal-prev' });
+  // The boards, page edges and spine inherit one target until the book opens.
+  bookRoot.userData.interactive = { id: 'journal-cover', label: 'ENGINEERING LOG · OPEN PROJECTS', actionType: 'station', station: 'projects' };
+  const prevPage = { id: 'journal-left', label: 'ENGINEERING JOURNAL · PREV PAGE (←)', actionType: 'journal-prev' };
+  const nextPage = { id: 'journal-right', label: 'ENGINEERING JOURNAL · NEXT PAGE (→)', actionType: 'journal-next' };
   // Invisible clickable 3D hitbox right over the inline GitHub / Demo Link on the right page (rows 9..12).
   // Attached to bookRoot lazily on first open so compileAsync skips compiling its invisible MeshBasicMaterial.
   const journalLinkHit = new THREE.Mesh(
@@ -2676,12 +2695,9 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, prepareSh
   );
   journalLinkHit.rotation.x = -Math.PI / 2;
   journalLinkHit.position.set(pageW * 0.52, bookArchY(0.52) + 0.0045, pageH * 0.08);
-  journalLinkHit.visible = false;
 
   tagInteractive(journalLinkHit, { id: 'journal-link', label: 'OPEN PROJECT LINK ↗', actionType: 'journal-link' });
-  tagInteractive(rightPageMesh, { id: 'journal-right', label: 'ENGINEERING JOURNAL · NEXT PAGE (→)', actionType: 'journal-next' });
-  tagInteractive(blotter, { id: 'journal-blotter', label: 'ENGINEERING JOURNAL · PROJECTS', actionType: 'station', station: 'projects' });
-  interactiveTargets.push(frontCoverPlate, leftBoard, rightBoard, spineBridge, leftPageMesh, journalLinkHit, rightPageMesh, blotter);
+  interactiveTargets.push(bookRoot);
 
   await yieldIfBusy();
 
@@ -3074,6 +3090,7 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, prepareSh
   // =========================================================================
   // 11. CURATED CAMERA PRESETS (INCLUDING CRT TV & CASSETTE DECK!)
   // =========================================================================
+  const plaqueCenter = plaqueFace.getWorldPosition(new THREE.Vector3());
   const cameraPresets = {
     overview: {
       pos: new THREE.Vector3(-0.35, 2.15, 4.28),
@@ -3147,6 +3164,10 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, prepareSh
       pos: new THREE.Vector3(0.0, 1.62, 1.94).applyMatrix4(shelfAnchor.matrixWorld),
       target: new THREE.Vector3(0.0, 1.58, 0.08).applyMatrix4(shelfAnchor.matrixWorld),
     },
+    plaque: {
+      pos: plaqueCenter.clone().add(new THREE.Vector3(0, 0, 1.45)),
+      target: plaqueCenter,
+    },
     clock: {
       // Straight-on intimate close-up of the working Poly Haven mantel clock so you can read the live hands directly
       pos: new THREE.Vector3(-1.96, 2.08, -2.49),
@@ -3171,6 +3192,7 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, prepareSh
   const tossedLogs = [];
 
   function syncLightingState() {
+    computer.screen.lamp(deskLampOn);
     lanternLight.intensity = lanternOn ? 2.9 : 0;
     deskLampLight.intensity = deskLampOn ? 5.1 : 0;
     boardLight.intensity = lanternOn || deskLampOn ? 3.2 : 1.0;
@@ -3326,6 +3348,7 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, prepareSh
 
   function update(dt, elapsed) {
     const safeDt = Math.min(dt, 0.05);
+    deskDetails?.update(elapsed);
     if (crtScreenMat) crtScreenMat.uniforms.uTime.value = elapsed;
 
     // Smooth delayed stoke flare-up rise & warm natural decay
@@ -3618,7 +3641,14 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, prepareSh
     bookRoot.rotation.x = liftEase * readingAngle;
     bookRoot.rotation.y = THREE.MathUtils.lerp(-0.05, 0.0, liftEase);
     journalReadLight.intensity = liftEase * (touchDevice ? 1.4 : 0.95);
-    journalLinkHit.visible = journalOpenCurr > 0.75;
+    // Raycasting ignores material visibility. Detach the link while the cover is down.
+    const pagesActive = journalOpenGoal === 1 && journalOpenCurr > 0.75;
+    if (pagesActive !== Boolean(journalLinkHit.parent)) {
+      leftPageMesh.userData.interactive = pagesActive ? prevPage : null;
+      rightPageMesh.userData.interactive = pagesActive ? nextPage : null;
+      if (pagesActive) bookRoot.add(journalLinkHit);
+      else journalLinkHit.removeFromParent();
+    }
     // Spine wraps vertically around the closed book, then flattens cleanly underneath the open center pages!
     spineBridge.position.y = THREE.MathUtils.lerp(coverH + stackH * 0.65, coverH * 0.52, journalOpenCurr);
     spineBridge.scale.y = THREE.MathUtils.lerp(2.2, 0.85, journalOpenCurr);
@@ -3834,7 +3864,8 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, prepareSh
     updateDetails,
     updateDetectiveBoard,
     updateAboutPostcard,
-    planeLanding, computer,
+    planeLanding, computer, notionFigure,
+    get deskDetails() { return deskDetails; },
     setPostcardFlight: aboutPostcardCtrl.setFlight,
     updateContactSheet,
     setAboutPostcardPicked: (picked, opts) => aboutPostcardCtrl.setPicked(picked, opts),

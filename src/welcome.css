@@ -7,17 +7,6 @@
   font-size: 16px;
   overflow-wrap: anywhere;
 }
-.hud-left .byline { display: none; }
-.welcoming .hud-top { align-items: flex-start; }
-.welcoming .hud-left { flex-direction: column; align-items: flex-start; }
-.welcoming .byline {
-  display: block;
-  margin-left: 2px;
-  font: clamp(14px, 1.4vw, 17px)/1.34 Georgia, serif;
-  color: var(--text);
-  text-shadow: 0 1px 7px #110600;
-  pointer-events: none;
-}
 .welcoming #hud-audio-corner {
   right: auto;
   left: max(4vw, env(safe-area-inset-left));
@@ -34,15 +23,20 @@
 }
 #welcome button { background: none; color: var(--text); cursor: pointer; border: 0; }
 .letter-stage {
+  --footer: max(78px, 9vh);
+  --hint-size: clamp(20px, 2.6vw, 28px);
   position: absolute;
-  inset: var(--welcome-top, 114px) 0 max(78px, 9vh);
+  inset: var(--welcome-top, 114px) 0 var(--footer);
   display: grid;
+  grid-template: auto / 100%;
+  align-content: center;
   place-items: center;
   container-type: size;
   pointer-events: none;
   transform-style: preserve-3d;
 }
 #letter {
+  grid-area: 1 / 1;
   position: relative;
   width: min(90cqw, 148cqh, 790px);
   aspect-ratio: 1.5;
@@ -72,32 +66,41 @@
   top: calc(100% + 5px);
   left: 0;
   width: 100%;
+  transform: translateZ(1px);
+}
+#letter span,
+#welcome:not(.flying) #letter[data-face="note"]:not(.turning) + #enter-cabin {
   color: var(--text);
   text-shadow: 0 1px 5px #140900;
-  font: 600 clamp(20px, 2.6vw, 28px)/1.3 Caveat, cursive;
+  font: 600 var(--hint-size)/1.3 Caveat, cursive;
 }
 #letter:not([data-face="note"]) .letter-note,
 #letter[data-face="note"] :is(.letter-photo, span),
 #letter.turning span { visibility: hidden; }
 #letter[data-face="note"] { transform: rotateZ(1deg) rotateY(180deg); }
 #letter :is(canvas, span) { pointer-events: auto; }
-#enter-cabin {
-  position: absolute;
-  bottom: max(10px, env(safe-area-inset-bottom));
-  right: max(4vw, env(safe-area-inset-right));
-  font: 400 clamp(14px, 1.6vw, 18px) Calistoga, Georgia, serif;
-  text-shadow: 0 1px 6px #170600;
+#enter-cabin { display: none; }
+/* Share the card's grid cell so the hint follows the taller phone layout. */
+#welcome:not(.flying) #letter[data-face="note"]:not(.turning) + #enter-cabin {
+  display: block;
+  pointer-events: auto;
   min-height: 44px;
+  grid-area: 1 / 1;
+  align-self: end;
+  transform: translate3d(0, 100%, 1px) rotateZ(1deg);
+  max-width: 96vw;
+  text-wrap: balance;
 }
 @container (aspect-ratio < 1.1) {
   #letter { width: min(91cqw, 88cqh, 505px); aspect-ratio: .89; }
   #letter span { top: calc(79.667% + 10px); }
 }
 @media (max-height: 500px) {
-  .welcoming .hud-top .byline { display: none; }
-  .letter-stage { bottom: 46px; }
+  .letter-stage { --hint-size: 18px; }
+}
+@media (max-height: 500px) and (min-width: 480px) {
+  .letter-stage { --footer: 46px; }
   #letter { width: min(75cqw, 144cqh); }
-  #letter span { font-size: 18px; }
 }
 @media (prefers-reduced-motion: reduce) {
   #letter { transition: none; }

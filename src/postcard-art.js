@@ -270,11 +270,12 @@ export function drawNote(canvas, message, intro) {
   ctx.translate(0, -38);
   drawPostage(ctx, 42);
   ctx.restore();
-  ctx.textAlign = tall ? 'center' : 'right';
-  ctx.font = '600 ' + (tall ? 49 : 34) + 'px Caveat, Georgia, serif';
-  ctx.fillStyle = '#120f0b';
-  const action = matchMedia('(pointer: coarse)').matches ? 'Tap' : 'Click';
-  const hint = intro ? action + ' outside the card to explore the cabin →' : action + ' to flip · ' + action + ' outside to put it down';
-  ctx.fillText(hint, tall ? 500 : 940, h - (tall ? 64 : 43), 875);
+  if (!intro) {
+    ctx.textAlign = tall ? 'center' : 'right';
+    ctx.font = '600 ' + (tall ? 49 : 34) + 'px Caveat, Georgia, serif';
+    ctx.fillStyle = '#120f0b';
+    const action = matchMedia('(pointer: coarse)').matches ? 'Tap' : 'Click';
+    ctx.fillText(action + ' to flip · ' + action + ' outside to put it down', tall ? 500 : 940, h - (tall ? 64 : 43), 875);
+  }
   return writeNote(ctx, message, tall);
 }

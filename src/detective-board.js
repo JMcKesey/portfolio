@@ -1,4 +1,7 @@
 import * as THREE from 'three';
+import { drawSticky, printSpec } from './work-art.js';
+import notionPhoto from './notion-team.avif';
+import intuitPhoto from './intuit-team.avif';
 import { touchDevice } from './device.js';
 import { createPaperInk } from './paper-ink.js';
 
@@ -39,7 +42,8 @@ function createCrumpledPaperGeometry(w, h, seed) {
     const y = pos.getY(i);
     const u = x / w + 0.5;
     const v = y / h + 0.5;
-    const z = sampleCrumpleHeight(u, v, seed);
+    // Leave space for the next sheet when two keepsakes are stacked.
+    const z = sampleCrumpleHeight(u, v, seed) * 0.36;
     pos.setZ(i, z);
   }
   geo.computeVertexNormals();
@@ -283,8 +287,7 @@ function createDossierBackTexture(spec, { orgTitle, roleSubtitle, notesText }, m
 }
 
 /**
- * Creates a realistic crumpled-paper dossier texture + matching crumple bumpMap
- * with the real company SVG logo printed directly onto the paper (multiply ink filter + crease lighting!).
+ * Paint a keepsake at the current canvas resolution with a matching paper bump map.
  */
 function createDossierPaperPBR(spec, maxAniso, queuePaint) {
   const w = 640;
@@ -307,16 +310,17 @@ function createDossierPaperPBR(spec, maxAniso, queuePaint) {
   bumpMap.colorSpace = THREE.NoColorSpace;
   bumpMap.anisotropy = maxAniso;
 
-  let logoImg = null;
+  const logoImg = spec.logoUrl ? new Image() : null;
+  const photo = spec.photoUrl ? new Image() : null;
 
   function render() {
-    // 1. Aged cream/manila cotton-rag paper base
-    const bg = ctx.createLinearGradient(0, 0, w, h);
-    bg.addColorStop(0, '#ebe0cc');
-    bg.addColorStop(0.55, '#e2d4bc');
-    bg.addColorStop(1, '#d6c4a7');
-    ctx.fillStyle = bg;
+    ctx.fillStyle = spec.paper;
     ctx.fillRect(0, 0, w, h);
+    ctx.save();
+    ctx.scale(w / (1000 * spec.w), h / (1000 * spec.h));
+    ctx.lineJoin = ctx.lineCap = 'round';
+    spec.paint(ctx, logoImg, photo);
+    ctx.restore();
 
     // Fine organic paper fiber speckles (batched by fillStyle)
     const speckles = cCol.width < w ? 240 : 3800;
@@ -344,38 +348,7 @@ function createDossierPaperPBR(spec, maxAniso, queuePaint) {
     ctx.fillStyle = 'rgba(42, 28, 16, 0.32)';
     ctx.fill();
 
-    // 2. PRINTED REAL COMPANY LOGO ON PAPER — logo only, centered cleanly below the pushpin!
-    if (logoImg && logoImg.complete && logoImg.naturalWidth > 0) {
-      const maxW = w * Math.min(0.8, (spec.logoScaleW || 0.68) * 1.15);
-      const maxH = h * Math.min(0.62, (spec.logoScaleH || 0.38) * 1.45);
-      const aspect = logoImg.naturalWidth / logoImg.naturalHeight;
-      let dw = maxW;
-      let dh = dw / aspect;
-      if (dh > maxH) {
-        dh = maxH;
-        dw = dh * aspect;
-      }
-      const lx = (w - dw) * 0.5;
-      const ly = h * 0.53 - dh * 0.5;
-
-      // Render logo onto offscreen canvas with subtle ink-on-paper filter (slightly toned contrast & warm photocopy feel)
-      const tmp = document.createElement('canvas');
-      tmp.width = Math.ceil(dw);
-      tmp.height = Math.ceil(dh);
-      const tctx = tmp.getContext('2d');
-      tctx.filter = 'saturate(0.84) contrast(0.96) sepia(0.14)';
-      tctx.drawImage(logoImg, 0, 0, tmp.width, tmp.height);
-
-      ctx.save();
-      // Multiply blends white areas seamlessly into the aged cream paper and inks colors naturally into the fibers!
-      ctx.globalCompositeOperation = 'multiply';
-      ctx.globalAlpha = 0.92;
-      ctx.drawImage(tmp, lx, ly, dw, dh);
-      ctx.restore();
-    }
-
-    // 3. REALISTIC CRUMPLED PAPER FOLDS OVERLAY (drawn ON TOP of the printed logo so creases visibly bend & shade the ink!)
-    // Also populate matching height/bumpMap from the exact same crumple field!
+    // Use the same paper creases in the printed face and its bump map.
     bctx.fillStyle = '#808080';
     bctx.fillRect(0, 0, w, h);
 
@@ -441,129 +414,38 @@ function createDossierPaperPBR(spec, maxAniso, queuePaint) {
 
   queuePaint(render, [map, bumpMap], ['work']);
 
-  const img = new Image();
-  img.crossOrigin = 'anonymous';
-  img.onload = () => {
-    logoImg = img;
-    render();
-  };
-  img.src = spec.logoUrl;
+  if (logoImg) {
+    logoImg.onload = render;
+    logoImg.src = spec.logoUrl;
+  }
+  if (photo) {
+    photo.fetchPriority = 'low';
+    photo.onload = render;
+    photo.src = spec.photoUrl;
+  }
 
   return { map, bumpMap };
 }
 
-/**
- * Creates a realistic handwritten pale-yellow detective sticky note with a hand-drawn arrow!
- */
-function createStickyNoteTexture(textLines, arrowDir, maxAniso, queuePaint = draw => draw()) {
-  const w = 512;
-  const h = 240;
+function createStickyNoteTexture(note, maxAniso, queuePaint) {
   const cv = document.createElement('canvas');
+  const w = 512;
+  const h = 4 * Math.round(128 * note.h / note.w);
   cv.width = w;
   cv.height = h;
   const ctx = cv.getContext('2d');
-
   const tex = new THREE.CanvasTexture(cv);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = maxAniso;
 
-  function render() {
-    // Warm aged yellow sticky-note paper
-    const g = ctx.createLinearGradient(0, 0, w, h);
-    g.addColorStop(0, '#f0db8b');
-    g.addColorStop(0.6, '#e7cd73');
-    g.addColorStop(1, '#d9ba58');
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, w, h);
-
-    // Subtle top adhesive band tint & paper fiber grain (batched by fillStyle)
-    const full = cv.width >= w;
-    ctx.fillStyle = 'rgba(130, 96, 30, 0.08)';
-    ctx.fillRect(0, 0, w, 32);
-    const grains = full ? 900 : 120;
-    ctx.fillStyle = 'rgba(90,65,20,0.05)';
-    for (let i = 0; i < grains; i += 2) {
-      ctx.fillRect(hash2(i, 3.1) * w, hash2(i, 9.2) * h, 2, 2);
-    }
-    ctx.fillStyle = 'rgba(255,252,225,0.08)';
-    for (let i = 1; i < grains; i += 2) {
-      ctx.fillRect(hash2(i, 3.1) * w, hash2(i, 9.2) * h, 2, 2);
-    }
-
-    // Translucent piece of masking/scotch tape at top center
+  queuePaint(() => {
     ctx.save();
-    ctx.translate(w * 0.5, 16);
-    ctx.rotate(-0.04);
-    ctx.fillStyle = 'rgba(246, 240, 222, 0.58)';
-    ctx.fillRect(-68, -14, 136, 32);
+    ctx.scale(w / (1000 * note.w), h / (1000 * note.h));
+    ctx.lineJoin = ctx.lineCap = 'round';
+    drawSticky(ctx, note);
     ctx.restore();
-
-    // Handwritten marker caption ("where it all started" / "where we are now")
-    if (full) {
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillStyle = '#241b16';
-      ctx.font = '700 58px "Caveat", "Bradley Hand", "Marker Felt", cursive';
-      const baseY = textLines.length === 1 ? 132 : 106;
-      textLines.forEach((line, idx) => {
-        ctx.fillText(line, w * 0.5, baseY + idx * 58);
-      });
-    } else {
-      ctx.fillStyle = '#241b16';
-      ctx.fillRect(108, 92, w - 216, 16);
-      if (textLines.length > 1) ctx.fillRect(148, 148, w - 296, 16);
-    }
-
-    // Hand-drawn curved detective Sharpie arrow pointing toward the pinned company paper!
-    ctx.save();
-    ctx.strokeStyle = '#9e1f1c';
-    ctx.lineWidth = 6;
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-    if (arrowDir === 'up-left') {
-      ctx.beginPath();
-      ctx.moveTo(106, 98);
-      ctx.quadraticCurveTo(64, 62, 54, 24);
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.moveTo(36, 44);
-      ctx.lineTo(54, 22);
-      ctx.lineTo(74, 42);
-      ctx.stroke();
-    } else if (arrowDir === 'up-right') {
-      ctx.beginPath();
-      ctx.moveTo(w - 104, 98);
-      ctx.quadraticCurveTo(w - 64, 62, w - 54, 24);
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.moveTo(w - 74, 42);
-      ctx.lineTo(w - 54, 22);
-      ctx.lineTo(w - 36, 44);
-      ctx.stroke();
-    } else {
-      // Point straight up toward the paper right above
-      ctx.beginPath();
-      ctx.moveTo(w * 0.5 + 14, 72);
-      ctx.quadraticCurveTo(w * 0.5 + 4, 44, w * 0.5 - 2, 18);
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.moveTo(w * 0.5 - 18, 38);
-      ctx.lineTo(w * 0.5 - 2, 16);
-      ctx.lineTo(w * 0.5 + 16, 36);
-      ctx.stroke();
-    }
-    ctx.restore();
-
     tex.needsUpdate = true;
-  }
-
-  queuePaint(render, [tex], ['work']);
-  if (typeof document !== 'undefined' && document.fonts) {
-    Promise.all([document.fonts.load('700 58px "Caveat"'), document.fonts.ready])
-      .then(() => { if (cv.width >= w) render(); })
-      .catch(() => {});
-  }
-
+  }, [tex], ['work']);
   return tex;
 }
 
@@ -588,13 +470,8 @@ function createRealisticPushpinGeometry() {
   return geo;
 }
 
-/**
- * Populates the framed right-wall corkboard as a grounded, tactile detective story board:
- *  - Chronological story arc connected by draped crimson yarn: 42 Macros -> Intuit -> Verily -> Lyft -> Notion
- *  - Crumpled 3D paper dossier sheets with real official company SVG logos printed onto the paper
- *  - Realistic static lathe-turned pushpins (zero sci-fi pulsing or glowing rings!)
- *  - Handwritten sticky notes: "where it all started" beside 42 Macros & "where we are now" beside Notion
- */
+// The pins trace the internships in chronological order. Only the keepsakes
+// flip over for reading, but the handwritten scraps can be moved too.
 export function buildDetectiveWorkBoard({
   queuePaint,
   workGroup,
@@ -611,91 +488,68 @@ export function buildDetectiveWorkBoard({
   const storyCards = [
     {
       id: '42macros',
+      logoUrl: '/assets/logos/42macros.svg',
       order: 1,
       displayName: '42 Macros LLC',
       roleLine: 'QUANT MACRO RESEARCH',
-      tag: 'START',
-      logoUrl: '/assets/logos/42macros.svg',
-      logoScaleW: 0.7,
-      logoScaleH: 0.34,
-      x: -0.7,
-      y: -0.14,
-      w: 0.4,
-      h: 0.35,
-      rotZ: 0.065,
-      pinColor: '#a8221e',
+      x: -0.72,
+      y: -0.13,
+      rotZ: 0.115,
+      pinColor: '#c43224',
       seed: 1.1,
       label: '42 MACROS LLC · WHERE IT ALL STARTED',
     },
     {
       id: 'intuit',
+      logoUrl: '/assets/logos/intuit.svg',
       order: 2,
       displayName: 'Intuit',
       roleLine: 'SOFTWARE ENGINEERING',
-      tag: 'FINTECH',
-      logoUrl: '/assets/logos/intuit.svg',
-      logoScaleW: 0.72,
-      logoScaleH: 0.24,
-      x: -0.44,
-      y: 0.36,
-      w: 0.41,
-      h: 0.34,
-      rotZ: -0.055,
-      pinColor: '#a8221e',
+      photoUrl: intuitPhoto,
+      x: -0.368,
+      y: 0.35,
+      rotZ: -0.068,
+      pinColor: '#5283df',
       seed: 2.7,
       label: 'INTUIT · SOFTWARE',
     },
     {
       id: 'verily',
+      logoUrl: '/assets/logos/verily.svg',
       order: 3,
       displayName: 'Alphabet — Verily',
       roleLine: 'SOFTWARE ENGINEERING',
-      tag: 'HEALTH TECH',
-      logoUrl: '/assets/logos/verily.svg',
-      logoScaleW: 0.68,
-      logoScaleH: 0.32,
-      x: 0.03,
-      y: -0.18,
-      w: 0.41,
-      h: 0.35,
-      rotZ: 0.042,
-      pinColor: '#a8221e',
+      x: -0.014,
+      y: -0.153,
+      rotZ: 0.078,
+      pinColor: '#0a8a72',
       seed: 4.3,
       label: 'ALPHABET — VERILY · WORK',
     },
     {
       id: 'lyft',
+      logoUrl: '/assets/logos/lyft.svg',
       order: 4,
       displayName: 'Lyft',
       roleLine: 'SOFTWARE ENGINEERING',
-      tag: 'MOBILITY',
-      logoUrl: '/assets/logos/lyft.svg',
-      logoScaleW: 0.46,
-      logoScaleH: 0.36,
-      x: 0.34,
-      y: 0.35,
-      w: 0.39,
-      h: 0.34,
-      rotZ: -0.048,
-      pinColor: '#a8221e',
+      x: 0.253,
+      y: 0.338,
+      rotZ: -0.078,
+      pinColor: '#c3275b',
       seed: 5.9,
       label: 'LYFT · SOFTWARE',
     },
     {
       id: 'notion',
+      logoUrl: '/assets/logos/notion.svg',
       order: 5,
       displayName: 'Notion',
       roleLine: 'SWE INTERN · FALL 26 / SUM 27',
-      tag: 'CURRENT',
-      logoUrl: '/assets/logos/notion.svg',
-      logoScaleW: 0.38,
-      logoScaleH: 0.38,
-      x: 0.72,
-      y: -0.1,
-      w: 0.41,
-      h: 0.36,
-      rotZ: 0.052,
-      pinColor: '#c92a22',
+      photoUrl: notionPhoto,
+      x: 0.707,
+      y: -0.015,
+      rotZ: 0.094,
+      pinColor: '#cb3027',
       seed: 7.4,
       label: 'NOTION · WHERE WE ARE NOW',
     },
@@ -710,34 +564,63 @@ export function buildDetectiveWorkBoard({
   shadowCv.width = 128;
   shadowCv.height = 128;
   const sctx = shadowCv.getContext('2d');
-  const sg = sctx.createRadialGradient(64, 64, 24, 64, 64, 62);
-  sg.addColorStop(0, 'rgba(12, 6, 2, 0.56)');
-  sg.addColorStop(0.75, 'rgba(12, 6, 2, 0.32)');
-  sg.addColorStop(1, 'rgba(12, 6, 2, 0)');
-  sctx.fillStyle = sg;
-  sctx.fillRect(0, 0, 128, 128);
+  sctx.shadowColor = 'rgba(23, 9, 3, 0.74)';
+  sctx.shadowBlur = 7;
+  sctx.fillStyle = 'rgba(23, 9, 3, 0.64)';
+  sctx.fillRect(7, 8, 114, 112);
   const shadowTex = new THREE.CanvasTexture(shadowCv);
 
   const dragItems = new Map();
   const storyOrderIds = [];
-  const boardFrontZ = 0.033;
-  let zStackCounter = 0;
+  const boardFrontZ = 0.052;
+  const layerDepth = 0.014;
+  const pinDepth = 0.24;
 
-  for (const spec of storyCards) {
+  function makePin(color, y, tiltX = 0, tiltY = 0) {
+    const group = new THREE.Group();
+    group.position.set(0, y, 0.004);
+    group.rotation.set(tiltX, tiltY, 0);
+    group.scale.z = pinDepth;
+    const needle = new THREE.Mesh(needleGeo, matBrushedAlum);
+    needle.position.z = -0.004;
+    const head = new THREE.Mesh(pinGeo, new THREE.MeshStandardMaterial({
+      color, roughness: 0.28, metalness: 0.06,
+    }));
+    head.castShadow = true;
+    group.add(needle, head);
+    return group;
+  }
+
+  function updatePin(item) {
+    if (!item.pinGroup) return;
+    const { pinGroup, pinPull } = item;
+    pinGroup.scale.z = THREE.MathUtils.lerp(pinDepth, 1, pinPull);
+    pinGroup.position.z = 0.004 + pinPull * 0.058;
+    pinGroup.rotation.x = item.basePinRotX - pinPull * 0.36;
+    pinGroup.rotation.y = item.basePinRotY + pinPull * 0.16;
+  }
+
+  function makeShadow(w, h) {
+    const shadow = new THREE.Mesh(
+      new THREE.PlaneGeometry(w * 1.12, h * 1.12),
+      new THREE.MeshBasicMaterial({
+        color: 0x291308, map: shadowTex, transparent: true, opacity: 0.9, depthWrite: false,
+      })
+    );
+    shadow.position.set(0.008, -0.012, -0.001);
+    shadow.raycast = () => {};
+    return shadow;
+  }
+
+  for (const card of storyCards) {
+    const spec = { ...card, ...printSpec(card.id) };
     const cardGroup = new THREE.Group();
     cardGroup.position.set(spec.x, spec.y, boardFrontZ);
     cardGroup.rotation.z = spec.rotZ;
     workGroup.add(cardGroup);
 
     // Subtle drop shadow right on the corkboard behind the paper
-    const shadowMat = new THREE.MeshBasicMaterial({
-      map: shadowTex,
-      transparent: true,
-      opacity: 0.9,
-      depthWrite: false,
-    });
-    const shadowPlane = new THREE.Mesh(new THREE.PlaneGeometry(spec.w * 1.12, spec.h * 1.12), shadowMat);
-    shadowPlane.position.set(0.008, -0.012, 0.0006);
+    const shadowPlane = makeShadow(spec.w, spec.h);
     cardGroup.add(shadowPlane);
 
     // Slightly crumpled 3D paper sheet (front logo side + lined penciled back side) inside its own paperHolder
@@ -784,23 +667,7 @@ export function buildDetectiveWorkBoard({
     const pinLocalY = spec.h * 0.4;
     const basePinRotX = 0.06 + (spec.order % 2 === 0 ? 0.04 : -0.02);
     const basePinRotY = (spec.order - 3) * 0.04;
-    const pinGroup = new THREE.Group();
-    pinGroup.position.set(0, pinLocalY, 0.004);
-    pinGroup.rotation.x = basePinRotX;
-    pinGroup.rotation.y = basePinRotY;
-
-    const needle = new THREE.Mesh(needleGeo, matBrushedAlum);
-    needle.position.z = -0.004;
-    pinGroup.add(needle);
-
-    const pinMat = new THREE.MeshStandardMaterial({
-      color: spec.pinColor,
-      roughness: 0.28,
-      metalness: 0.06,
-    });
-    const pinHead = new THREE.Mesh(pinGeo, pinMat);
-    pinHead.castShadow = true;
-    pinGroup.add(pinHead);
+    const pinGroup = makePin(spec.pinColor, pinLocalY, basePinRotX, basePinRotY);
     cardGroup.add(pinGroup);
 
     const item = {
@@ -829,7 +696,7 @@ export function buildDetectiveWorkBoard({
         backMat.map = paperPBR.map;
       },
       shadowPlane,
-      shadowMat,
+      shadowMat: shadowPlane.material,
       pinGroup,
       pinLocalY,
       basePinRotX,
@@ -843,7 +710,7 @@ export function buildDetectiveWorkBoard({
       velX: 0,
       velY: 0,
       baseRotZ: spec.rotZ,
-      restZ: boardFrontZ + zStackCounter * 0.0005,
+      restZ: boardFrontZ,
       phase: 'pinned', // 'pinned' | 'pulling' | 'dragging' | 'placing' | 'pushing' | 'inspecting' | 'returning'
       pinPull: 0,      // 0 = firmly pushed into cork, 1 = pulled out between fingers
       paperLift: 0,    // 0 = resting flat on cork, 1 = lifted off board while moving
@@ -851,17 +718,81 @@ export function buildDetectiveWorkBoard({
       onPinPushCb: null,
       onReturnRepinCb: null,
     };
-    zStackCounter++;
-    cardGroup.position.z = item.restZ;
     dragItems.set(spec.id, item);
     storyOrderIds.push(spec.id);
 
     registerInteractive(`pin-${spec.id}`, cardGroup, spec.label, 'work-pin', { workId: spec.id });
   }
 
-  // ---- REAL 3D DRAPED CRIMSON DETECTIVE YARN (42 Macros -> Intuit -> Verily -> Lyft -> Notion) ----
+  const notes = [
+    { id: 'sticky-start', x: -0.62, y: -0.46, w: 0.48, h: 0.205, rotZ: -0.09, seed: 11.3 },
+    { id: 'sticky-intuit', x: -0.795, y: 0.33, w: 0.316, h: 0.224, rotZ: 0.13, seed: 12.1 },
+  ];
+
+  for (const n of notes) {
+    const ng = new THREE.Group();
+    ng.position.set(n.x, n.y, boardFrontZ);
+    ng.rotation.z = n.rotZ;
+
+    const nShadow = makeShadow(n.w, n.h);
+    ng.add(nShadow);
+
+    const nTex = createStickyNoteTexture(n, maxAnisotropy, queuePaint);
+    const nGeo = createCrumpledPaperGeometry(n.w, n.h, n.seed);
+    const nMesh = new THREE.Mesh(
+      nGeo,
+      new THREE.MeshStandardMaterial({
+        map: nTex,
+        roughness: 0.9,
+        metalness: 0.0,
+        side: THREE.FrontSide,
+      })
+    );
+    nMesh.castShadow = true;
+    nMesh.receiveShadow = true;
+    ng.add(nMesh);
+    workGroup.add(ng);
+
+    dragItems.set(n.id, {
+      id: n.id,
+      hasPin: false,
+      cardGroup: ng,
+      paperMesh: nMesh,
+      shadowPlane: nShadow,
+      shadowMat: nShadow.material,
+      w: n.w,
+      h: n.h,
+      x: n.x,
+      y: n.y,
+      targetX: n.x,
+      targetY: n.y,
+      velX: 0,
+      velY: 0,
+      baseRotZ: n.rotZ,
+      restZ: boardFrontZ,
+      phase: 'pinned',
+      pinPull: 0,
+      paperLift: 0,
+      onPinPushCb: null,
+    });
+
+    registerInteractive(n.id, ng, 'STICKY NOTE · DRAG TO MOVE', 'work-sticky', { stickyId: n.id });
+  }
+
+  // Reuse a fixed number of depth layers. The same order controls rendering
+  // and picking, even after repeatedly placing one paper on top of another.
+  const stack = [...dragItems.values()];
+  function arrangeStack() {
+    stack.forEach((item, i) => {
+      item.restZ = boardFrontZ + layerDepth * i;
+      item.cardGroup.position.z = item.restZ;
+    });
+  }
+  arrangeStack();
+
+  // The knots wrap around the heads. Run the string behind the prints so it never crosses the artwork.
   const yarnMat = new THREE.MeshStandardMaterial({
-    color: '#9c1c18',
+    color: '#cf3025',
     roughness: 0.94,
     metalness: 0.0,
   });
@@ -885,25 +816,23 @@ export function buildDetectiveWorkBoard({
     const rotZ = item.cardGroup.rotation.z;
     const cos = Math.cos(rotZ);
     const sin = Math.sin(rotZ);
-    const lx = 0;
-    const ly = item.pinLocalY;
-    const wx = item.cardGroup.position.x + lx * cos - ly * sin;
-    const wy = item.cardGroup.position.y + lx * sin + ly * cos;
+    const wx = item.cardGroup.position.x - item.pinLocalY * sin;
+    const wy = item.cardGroup.position.y + item.pinLocalY * cos;
     // Pin waist sits at local z = +0.013 inside pinGroup
-    const wz = item.cardGroup.position.z + item.pinGroup.position.z + 0.013;
+    const wz = item.cardGroup.position.z + item.pinGroup.position.z + 0.013 * item.pinGroup.scale.z;
     return new THREE.Vector3(wx, wy, wz);
   }
 
   function rebuildYarnGeometry() {
     const pts = storyOrderIds.map((id) => getPinWaistBoardPos(dragItems.get(id)));
-    // A moving pin affects only its immediate neighbors. Once it has
-    // settled, looking around an open paper should allocate no new tubes.
+    // Pulling a pin moves its knot in depth. Only lateral motion changes the strand.
     const moved = pts.map((point, i) => {
       const knot = yarnKnots[i].position;
       const z = point.z - 0.001;
-      if (knot.x === point.x && knot.y === point.y && knot.z === z) return false;
+      const changed = knot.x !== point.x || knot.y !== point.y;
       knot.set(point.x, point.y, z);
-      return true;
+      point.z = 0.041;
+      return changed;
     });
     for (let i = 0; i < pts.length - 1; i++) {
       if (!moved[i] && !moved[i + 1]) continue;
@@ -914,105 +843,13 @@ export function buildDetectiveWorkBoard({
       // Natural catenary sag proportional to span (tightens slightly when pulled taut across board!)
       const sag = Math.max(0.025, 0.04 + dist * 0.072);
       mid.y -= sag;
-      mid.z = Math.max(a.z, b.z) + 0.011;
       const curve = new THREE.CatmullRomCurve3([a, mid, b]);
-      const nextGeo = new THREE.TubeGeometry(curve, 20, 0.0042, 7, false);
+      const nextGeo = new THREE.TubeGeometry(curve, 20, 0.005, 7, false);
       if (yarnStrands[i].geometry) yarnStrands[i].geometry.dispose();
       yarnStrands[i].geometry = nextGeo;
     }
   }
   rebuildYarnGeometry();
-
-  // ---- HANDWRITTEN STORY STICKY NOTES BESIDE START & CURRENT PINS (ALSO DRAGGABLE!) ----
-  const notes = [
-    {
-      id: 'sticky-start',
-      label: 'STICKY NOTE · DRAG TO MOVE',
-      lines: ['where it all', 'started'],
-      arrow: 'up',
-      x: -0.68,
-      y: -0.5,
-      w: 0.34,
-      h: 0.165,
-      rotZ: -0.07,
-      seed: 11.3,
-    },
-    {
-      id: 'sticky-now',
-      label: 'STICKY NOTE · DRAG TO MOVE',
-      lines: ['where we', 'are now'],
-      arrow: 'up',
-      x: 0.7,
-      y: -0.49,
-      w: 0.35,
-      h: 0.168,
-      rotZ: 0.06,
-      seed: 15.8,
-    },
-  ];
-
-  for (const n of notes) {
-    const ng = new THREE.Group();
-    const restZ = boardFrontZ + 0.003 + zStackCounter * 0.0005;
-    zStackCounter++;
-    ng.position.set(n.x, n.y, restZ);
-    ng.rotation.z = n.rotZ;
-
-    const nShadowMat = new THREE.MeshBasicMaterial({
-      map: shadowTex,
-      transparent: true,
-      opacity: 0.85,
-      depthWrite: false,
-    });
-    const nShadow = new THREE.Mesh(new THREE.PlaneGeometry(n.w * 1.1, n.h * 1.14), nShadowMat);
-    nShadow.position.set(0.005, -0.008, -0.001);
-    ng.add(nShadow);
-
-    const nTex = createStickyNoteTexture(n.lines, n.arrow, maxAnisotropy, queuePaint);
-    const nGeo = createCrumpledPaperGeometry(n.w, n.h, n.seed);
-    const nMesh = new THREE.Mesh(
-      nGeo,
-      new THREE.MeshStandardMaterial({
-        map: nTex,
-        roughness: 0.9,
-        metalness: 0.0,
-        side: THREE.FrontSide,
-      })
-    );
-    nMesh.castShadow = true;
-    nMesh.receiveShadow = true;
-    ng.add(nMesh);
-    workGroup.add(ng);
-
-    dragItems.set(n.id, {
-      id: n.id,
-      hasPin: false,
-      cardGroup: ng,
-      paperMesh: nMesh,
-      shadowPlane: nShadow,
-      shadowMat: nShadowMat,
-      pinGroup: null,
-      pinLocalY: 0,
-      basePinRotX: 0,
-      basePinRotY: 0,
-      w: n.w,
-      h: n.h,
-      x: n.x,
-      y: n.y,
-      targetX: n.x,
-      targetY: n.y,
-      velX: 0,
-      velY: 0,
-      baseRotZ: n.rotZ,
-      restZ,
-      phase: 'pinned',
-      pinPull: 0,
-      paperLift: 0,
-      onPinPushCb: null,
-    });
-
-    registerInteractive(n.id, ng, n.label, 'work-sticky', { stickyId: n.id });
-  }
 
   // ---- INTERACTIVE PIN PULL-OUT -> MOVE PAPER -> PIN BACK IN + UNPIN/FLIP/INSPECT CONTROLLER ----
   let activeDragId = null;
@@ -1051,8 +888,10 @@ export function buildDetectiveWorkBoard({
   }
 
   function clampBoardPos(item, lx, ly) {
-    const padX = item.w * 0.5 + 0.04;
-    const padY = item.h * 0.5 + 0.04;
+    const sin = Math.abs(Math.sin(item.baseRotZ));
+    const cos = Math.abs(Math.cos(item.baseRotZ));
+    const padX = (item.w * cos + item.h * sin) * 0.5 + 0.04;
+    const padY = (item.h * cos + item.w * sin) * 0.5 + 0.04;
     return {
       x: THREE.MathUtils.clamp(lx, -boardW * 0.5 + padX, boardW * 0.5 - padX),
       y: THREE.MathUtils.clamp(ly, -boardH * 0.5 + padY, boardH * 0.5 - padY),
@@ -1068,8 +907,10 @@ export function buildDetectiveWorkBoard({
     dragOffX = item.x - local.x;
     dragOffY = item.y - local.y;
     // Bring repinned item cleanly to top of paper stacking order
-    zStackCounter++;
-    item.restZ = boardFrontZ + Math.min(0.012, zStackCounter * 0.00045);
+    stack.splice(stack.indexOf(item), 1);
+    stack.push(item);
+    arrangeStack();
+    rebuildYarnGeometry();
     item.phase = item.hasPin ? 'pulling' : 'dragging';
     item.onPinPushCb = null;
     return true;
@@ -1180,15 +1021,11 @@ export function buildDetectiveWorkBoard({
         item.cardGroup.rotation.set(0, 0, item.baseRotZ);
 
         // Animate the thumbtack pulling out / pushing back into the corkboard
-        if (item.pinGroup) {
-          item.pinGroup.position.z = 0.004 + item.pinPull * 0.056;
-          item.pinGroup.rotation.x = item.basePinRotX - item.pinPull * 0.34;
-          item.pinGroup.rotation.y = item.basePinRotY + item.pinPull * 0.14;
-        }
+        updatePin(item);
 
         // Fade contact shadow on corkboard as the paper lifts away
         const ease = item.inspectLerp * item.inspectLerp * (3 - 2 * item.inspectLerp);
-        item.shadowPlane.position.set(0.008, -0.012, 0.0006);
+        item.shadowPlane.position.set(0.008, -0.012, -0.001);
         item.shadowPlane.scale.setScalar(1);
         item.shadowMat.opacity = Math.max(0, 0.9 * (1 - ease * 1.35));
 
@@ -1205,8 +1042,14 @@ export function buildDetectiveWorkBoard({
               offset = ink.fit(item.paperHolder, camera, item.w, item.h, holdDistance, ease);
             } else {
               const width = 2 * holdDistance / camera.projectionMatrix.elements[0];
-              const fit = Math.min(1, 0.88 * width / item.w);
-              item.paperHolder.scale.setScalar(THREE.MathUtils.lerp(1, fit, ease));
+              // The prints differ in shape, but the lined backs all use a 960 × 840 canvas.
+              const readWidth = Math.min(0.41, 0.88 * width);
+              const readHeight = readWidth * 840 / 960;
+              item.paperHolder.scale.set(
+                THREE.MathUtils.lerp(1, readWidth / item.w, ease),
+                THREE.MathUtils.lerp(1, readHeight / item.h, ease),
+                1
+              );
             }
             tmpTargetWorldPos.set(0, -offset, -holdDistance).applyMatrix4(camera.matrixWorld);
             tmpTargetLocalPos.copy(tmpTargetWorldPos).applyMatrix4(tmpCardInvMat);
@@ -1316,18 +1159,13 @@ export function buildDetectiveWorkBoard({
       item.shadowPlane.position.set(
         0.008 + item.paperLift * 0.022,
         -0.012 - item.paperLift * 0.026,
-        0.0006 - liftZ
+        -0.001 - liftZ
       );
       item.shadowPlane.scale.setScalar(1 + item.paperLift * 0.12);
       item.shadowMat.opacity = 0.9 - item.paperLift * 0.36;
 
       // Animate thumbtack pulling OUT along +Z & tilting between fingers, then plunging cleanly back IN!
-      if (item.pinGroup) {
-        item.pinGroup.position.z = 0.004 + item.pinPull * 0.058;
-        item.pinGroup.rotation.x = item.basePinRotX - item.pinPull * 0.36;
-        item.pinGroup.rotation.y = item.basePinRotY + item.pinPull * 0.16;
-      }
-
+      updatePin(item);
       if (item.hasPin) yarnNeedsUpdate = true;
     }
 

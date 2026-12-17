@@ -23,6 +23,7 @@ const mark={
   u:[14,'M0 10 L4 3 C-1 21 5 16 11 3 Q7 20 14 10','M0 10 Q5 1 4 3 Q0 24 11 3 Q8 21 14 9'],
   v:[12,'M0 10 Q3 0 3 4 L5 14 Q14 1 10 2 Q8 6 13 6'],
   w:[18,'M0 10 Q4 0 4 4 Q0 23 10 5 C7 26 20 0 16 3 Q14 6 19 7'],
+  x:[13,'M0 4 C4 0 8 18 13 13 M11 2 L1 15'],
   y:[13,'M0 9 L4 3 Q-1 24 11 3 C10 31 -8 29 4 18 L13 10'],
   H:[21,'M-2 2 Q7 -16 5 -2 L1 15 M18 -9 C18 -5 10 24 21 10 M-1 7 Q13 2 23 2'],
   I:[11,'M-3 -5 Q3 -7 13 -7 M6 -6 Q3 8 4 13 M-2 15 Q6 12 12 13','M-2 -4 L14 -8 M8 -6 L3 13 M-2 15 L11 11'],
@@ -54,6 +55,36 @@ function glyph(ch, rand) {
       return Array.from({ length: n + 1 }, (_, i) => guide.getPointAtLength((length * i) / n));
     });
   return (cache[path] = { size: variants[0], strokes });
+}
+
+// Static notes can use the same pen as the postcard without sampling or
+// animating every stroke. Return the ink width for hand-drawn strikeouts.
+export function inkLine(ctx, line, x, baseline, unit, weight = 1.65) {
+  ctx.save();
+  ctx.translate(x, baseline);
+  ctx.scale(unit, unit);
+  let advance = 0;
+  for (const ch of line) {
+    if (!mark[ch]) {
+      ctx.font = '600 29px Caveat, cursive';
+      ctx.fillStyle = ctx.strokeStyle;
+      ctx.fillText(ch, advance, 0);
+      advance += ctx.measureText(ch).width;
+      continue;
+    }
+    const [width, ...variants] = mark[ch];
+    const wobble = Math.sin(advance + baseline);
+    ctx.save();
+    ctx.translate(advance, Math.sin(advance * 0.09) + wobble);
+    ctx.transform(1, 0.08 * wobble, -0.21 + wobble * 0.1, 1 + wobble * 0.07, 0, 0);
+    ctx.translate(0, -14);
+    ctx.lineWidth = weight + 0.16 * wobble;
+    ctx.stroke(new Path2D(variants.at(wobble > 0 ? -1 : 0)));
+    ctx.restore();
+    advance += width + 0.8 + wobble;
+  }
+  ctx.restore();
+  return advance * unit;
 }
 
 // Draw each stroke only once. Group delayed dots and crossbars by word.

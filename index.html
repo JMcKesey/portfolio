@@ -33,8 +33,8 @@
         <canvas class="letter-note"></canvas>
         <span>Flip me over ↷</span>
       </button>
+      <button id="enter-cabin" type="button">Continue →</button>
     </div>
-    <button id="enter-cabin" type="button">Explore the cabin →</button>
     <p class="read-aloud" role="status"></p>
   </section>
 
@@ -50,7 +50,6 @@
       <button id="btn-home" class="brand-mark" type="button" title="Return to cabin overview (Esc)">
         <span class="brand-name">Jonathan McKesey</span>
       </button>
-      <div class="byline">Software engineering intern at Notion<br>I help the desktop app use less memory.</div>
     </div>
 
     <nav class="hud-nav" aria-label="Cabin stations">
@@ -81,12 +80,27 @@
     </div>
   </div>
 
-  <button id="replay-landing" type="button">↻ Replay landing</button>
-  <button id="room-switch" type="button">Explore the cabin ↗</button>
-  <div class="os-reader" aria-label="Computer shortcuts">
-    <button data-app="work">My work at Notion</button>
-    <button data-app="projects">Project files</button>
+  <button id="room-switch" type="button">
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M3 9V3h6m6 0h6v6M3 15v6h6m6 0h6v-6"/>
+    </svg>
+    <span>↙ Back to desk</span>
+  </button>
+  <div class="os-reader" aria-label="Desk shortcuts">
+    <button data-app="air-mail">Play Air Mail</button>
+    <button data-app="bookshelf">Bookshelf</button>
+    <button data-app="work">Work</button>
+    <button data-app="projects">Projects</button>
+    <button id="pick-up-figure" type="button">Pick up Notion minifigure</button>
+    <button id="read-todo" type="button" disabled>Read to-do list</button>
+    <button id="sip-cocoa" type="button" disabled>Take a sip of hot chocolate</button>
   </div>
+  <dialog id="todo-view" aria-label="Jonathan’s to-do list" autofocus>
+    <button type="button" aria-label="Put the note back on the desk">
+      <canvas width="0" height="0"></canvas>
+    </button>
+  </dialog>
   <!-- Hover Micro-Tooltip -->
   <div id="hover-tooltip" class="hover-tooltip" role="status" aria-live="polite"></div>
 

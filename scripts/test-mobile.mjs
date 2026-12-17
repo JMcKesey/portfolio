@@ -129,6 +129,7 @@ try {
   await page.goto(url, { waitUntil: 'domcontentloaded' });
   await page.waitForSelector('#btn-bookshelf:enabled', { state: 'attached' });
   await inView('.letter-photo');
+  assert(await page.locator('#enter-cabin').isHidden());
   await page.waitForFunction(() => ['suspended', 'interrupted'].includes(window.cabinContext?.state));
   assert.equal(await page.locator('#sound-label').textContent(), 'Play sound');
   assert.equal(await page.locator('#btn-sound').getAttribute('aria-pressed'), 'false');
@@ -153,8 +154,116 @@ try {
   await tap('#enter-cabin');
   await page.waitForSelector('#welcome.flying');
   await page.waitForSelector('#welcome', { state: 'hidden' });
-  await inView('#replay-landing');
+  await inView('#room-switch');
+  // Launch from the actual icon on the laptop screen, then finish a delivery.
+  await page.waitForSelector('html.at-desk:not(.landing):not(.welcoming)');
+  await page.touchscreen.tap(99, 311);
+  const mail = page.locator('.air-mail-input');
+  await mail.waitFor({ state: 'attached' });
+  assert(await mail.evaluate(el => el === document.activeElement), 'Air Mail did not focus the keyboard');
+  const message = await mail.getAttribute('aria-description');
+  await page.keyboard.type('zx');
+  assert.equal(await mail.inputValue(), 'z');
+  await page.keyboard.press('Backspace');
+  await page.keyboard.type(message);
+  assert.equal(await mail.inputValue(), message);
+  await page.waitForTimeout(1300);
+  await page.touchscreen.tap(272, 507);
+  assert.notEqual(await mail.getAttribute('aria-description'), message, 'Next flight did not load');
+  await page.touchscreen.tap(55, 312);
+  await mail.waitFor({ state: 'detached' });
+  await tap('#room-switch');
+  await page.waitForSelector('html.at-desk:not(.using-computer)');
+  await page.waitForTimeout(1300);
+  console.log('Air Mail launch, correction, delivery, next flight and exit passed');
+  // The three shortcuts below Air Mail work directly from the desk.
+  for (const [station, y] of [['bookshelf', 336], ['work', 373], ['projects', 410]]) {
+    await page.touchscreen.tap(99, y);
+    await page.waitForSelector('#room-switch', { state: 'hidden' });
+    if (station === 'bookshelf') {
+      assert.equal(await page.locator('.nav-pill.is-active').count(), 0);
+    } else {
+      await page.waitForSelector('.nav-pill[data-station="' + station + '"].is-active');
+    }
+    await page.waitForTimeout(1350);
+    if (station === 'work') assert(await page.locator('#work-ink').isHidden(), 'Work should show the entire board');
+    await tap('#btn-home');
+    await page.waitForSelector('html.at-desk:not(.using-computer)');
+    await page.waitForTimeout(1450);
+  }
+  console.log('Laptop shortcuts opened Bookshelf, Work and Projects');
+  // Pan to the left edge of the desk and pick up the figure by its nameplate.
+  async function drag(x, y, toX, toY) {
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(toX, toY, { steps: 8 });
+    await page.mouse.up();
+  }
+  await drag(29, 418, 376, 418);
+  await page.waitForTimeout(1300);
+  async function tapBareDesk(x, y) {
+    await page.touchscreen.tap(x, y);
+    assert(await page.locator('html.at-desk:not(.welcoming):not(.using-computer)').count(),
+      'Tapping the desk navigated away at ' + [x, y]);
+    assert.equal(await page.locator('dialog[open], #sip-cocoa[aria-busy="true"]').count(), 0);
+  }
+  await tapBareDesk(194, 562); // Bare wood.
+  await tapBareDesk(202, 505); // Gap between the cassette player and the figure.
+  await page.touchscreen.tap(256, 509); // The old plane hitbox covered this part of the base.
+  await page.waitForSelector('.figure-view.held');
+  await page.touchscreen.tap(202, 537);
+  assert(await page.locator('.figure-view.held').isVisible(), 'Tapping the nameplate put the figure down');
+  await drag(236, 447, 42, 511);
+  await page.waitForSelector('.figure-view.held.turned');
+  await page.touchscreen.tap(32, 195);
+  await page.waitForSelector('.figure-view', { state: 'hidden' });
+  // Desk pan should survive the inspection. Pick the toy up again by its helmet.
+  await page.touchscreen.tap(246, 458);
+  await page.waitForSelector('.figure-view.held');
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('.figure-view', { state: 'hidden' });
+  console.log('Notion figure pickup, rotation, click-away and Escape passed');
+  // Pan across from the figure to the mug and the paper beside the keyboard.
+  await drag(335, 420, 45, 420);
+  await drag(335, 420, 45, 420);
+  await page.waitForTimeout(1300);
+  await tapBareDesk(276, 495); // Mat between the mug and the project book.
+  await page.touchscreen.tap(202, 477);
+  const sipping = '#sip-cocoa[aria-busy="true"]';
+  await page.waitForSelector(sipping, { state: 'attached' });
+  await page.touchscreen.tap(202, 524);
+  assert(await page.locator('#todo-view').isHidden(), 'A second tap went through the lifted mug');
+  await page.waitForSelector(sipping, { state: 'detached' });
+  assert(await page.locator('html.at-desk').count(), 'Tapping the mug opened the journal behind it');
+  await page.touchscreen.tap(202, 524);
+  await page.waitForSelector('#todo-view.reading');
+  await page.waitForTimeout(550);
+  await inView('#todo-view canvas');
+  await page.touchscreen.tap(32, 195);
+  await page.waitForSelector('#todo-view', { state: 'hidden' });
+  await page.touchscreen.tap(202, 524);
+  await page.waitForSelector('#todo-view.reading');
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('#todo-view', { state: 'hidden' });
+  console.log('Taking a sip, to-do pickup, click-away and Escape passed');
+  await page.touchscreen.tap(353, 503);
+  await page.waitForSelector('.nav-pill[data-station="projects"].is-active');
+  await tap('#btn-home');
+  await page.waitForSelector('html.at-desk');
+  console.log('Bare desk and mat ignored taps, journal cover opened Projects');
   await exploreCabin();
+  // Only the right edge of the plaque is visible from the portrait overview.
+  await page.touchscreen.tap(32, 272);
+  await page.waitForSelector('#room-switch', { state: 'hidden' });
+  await page.waitForTimeout(1500);
+  assert.equal(await page.locator('[data-station="about"].is-active').count(), 0);
+  assert(await page.locator('#postcard-ink').isHidden(), 'The plaque should not pick up the postcard');
+  await page.touchscreen.tap(195, 422);
+  assert(await page.locator('#room-switch').isHidden(), 'The plaque should stay centered when tapped');
+  await page.touchscreen.tap(195, 640);
+  await page.waitForSelector('#room-switch');
+  await page.waitForTimeout(1500);
+  console.log('Mantel plaque close-up and click-away passed');
   // The plane replaces the mantel card until the visitor picks it up again.
   await page.touchscreen.tap(250, 571);
   await page.waitForSelector('#welcome:not([hidden]) .letter-photo');
@@ -162,7 +271,8 @@ try {
   await page.waitForSelector('#letter[data-face="note"]:not(.turning)');
   await tap('#enter-cabin');
   await page.waitForSelector('#welcome.flying');
-  await tap('#enter-cabin');
+  await page.waitForSelector('#enter-cabin', { state: 'hidden' });
+  await page.touchscreen.tap(190, 370);
   await page.waitForSelector('#welcome', { state: 'hidden' });
   await exploreCabin();
   console.log('Intro, flight to the desk, replay and skip passed');

@@ -1,3 +1,4 @@
+import { drawCorkDetails } from './work-art.js';
 import woodUrl from '../generated/dark_wood-diff.webp';
 import * as THREE from 'three';
 
@@ -743,7 +744,7 @@ export function createMantelPlaqueTexture(anisotropy = 8, queuePaint = draw => d
     bumpMap.needsUpdate = true;
   }
 
-  queuePaint(renderPlaque, [map, bumpMap], ['about', 'clock'], 0.375);
+  queuePaint(renderPlaque, [map, bumpMap], ['plaque', 'clock'], 0.375);
 
   // Upgrade seamlessly once the wood texture loads
   const img = new Image();
@@ -857,22 +858,7 @@ function paintCork(ctx, bctx, w, h) {
   ctx.fillStyle = vig;
   ctx.fillRect(0, 0, w, h);
 
-  // Subtle top-left masking tape strip label ("CAREER TIMELINE")
-  ctx.save();
-  ctx.translate(154, 44);
-  ctx.rotate(-0.025);
-  ctx.fillStyle = 'rgba(228, 212, 174, 0.86)';
-  ctx.fillRect(-114, -18, 228, 36);
-  ctx.fillStyle = '#2a1f16';
-  if (full) {
-    ctx.font = '700 18px ui-monospace, Menlo, monospace';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('WORK // TIMELINE', 0, 1);
-  } else {
-    ctx.fillRect(-84, -4, 168, 8);
-  }
-  ctx.restore();
+  drawCorkDetails(ctx);
 }
 
 /**

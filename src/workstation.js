@@ -120,7 +120,7 @@ export function hangStudioPass(lamp, register) {
     0,
     'notion',
   );
-  register('studio-pass', hanger, 'NOTION · MY WORK', 'computer', { command: 'work' });
+  register('studio-pass', hanger, 'NOTION · MY WORK', 'computer', { command: 'notion' });
 }
 
 function keyboard(pc, m) {
@@ -249,6 +249,17 @@ function cover(hinge, m, screen) {
     0.244,
     0.0279,
   );
+  const weather = part(
+    display, display.geometry,
+    unlit('#ffffff', { map: screen.motion, transparent: true, depthWrite: false }),
+    0, 0, 0,
+  );
+  weather.raycast = () => {};
+  // The cabin already has a frame clock. Skip the animation when the
+  // screen is dark, closed, or outside the camera's view.
+  display.onBeforeRender = () => {
+    if (weather.visible) screen.animate(performance.now());
+  };
   // Decals sit on the back of the same lid that carries the display.
   const decal = part(
     hinge,
@@ -278,7 +289,7 @@ function cover(hinge, m, screen) {
   }
   for (let i = 0; i < 4; i++) add(m.ink, -0.15 + i * 0.014, 0.018, 0.023, 0.009, 0.005, 0.003, 0.001);
   batchFixedMeshes(hinge, [display]);
-  return display;
+  return { display, weather };
 }
 export function buildComputer(bench, y, register) {
   const desk = new T.Group();
@@ -305,8 +316,8 @@ export function buildComputer(bench, y, register) {
   hinge.name = 'Laptop hinge';
   hinge.position.set(0, 0.092, 0);
   pc.add(hinge);
-  const screen = desktop(logos.notion);
-  const display = cover(hinge, m, screen);
+  const screen = desktop();
+  const { display, weather } = cover(hinge, m, screen);
   batchFixedMeshes(pc, [led]);
   shade(desk, cx, 0.028, 0.884, 0.69, 0.92);
   const glowLight = new T.PointLight('#fff1d5', 0.43, 1.6, 1.5);
@@ -364,6 +375,8 @@ export function buildComputer(bench, y, register) {
     light = next;
     led.material.color.set(next > 0.1 ? '#7cffac' : '#ec883d');
     display.material.color.setScalar(0.0003 + 0.8 * next);
+    weather.visible = next > 0.01;
+    weather.material.color.copy(display.material.color);
     glowLight.intensity = 0.34 + 0.16 * next;
   }
   lift(0);

@@ -100,7 +100,8 @@ const composer = new EffectComposer(renderer);
 // dimensions separately would reallocate the HDR targets twice per resize.
 composer.setPixelRatio(1);
 composer.setSize(canvas.width, canvas.height);
-composer.addPass(new RenderPass(scene, camera));
+const roomPass = new RenderPass(scene, camera);
+composer.addPass(roomPass);
 
 // Half-res soft cinema bloom (creamy AgX highlight rolloff)
 const bloomPass = new UnrealBloomPass(
@@ -187,6 +188,7 @@ function handleResize() {
   if (!w || !h || (w === viewportWidth && h === viewportHeight && renderer.getPixelRatio() === renderScale())) return;
   viewportWidth = w;
   viewportHeight = h;
+  noteBackgroundReady = false;
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
   const pr = renderScale();
@@ -368,28 +370,20 @@ let atDesk = true;
 let deskPan = 0;
 let usingComputer = false;
 const roomSwitch = document.querySelector('#room-switch');
-const landingControl = document.querySelector('#replay-landing');
 const stillMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const previewOptions = new URLSearchParams(location.search);
 let waitingForLanding = previewOptions.has('ready') && !previewOptions.has('intro');
 const root = document.documentElement;
 function frameDesk() {
+  cabin?.deskDetails?.putDown();
   const showing = activeStation === 'overview';
   root.classList.toggle('at-desk', showing && atDesk);
   root.classList.toggle('using-computer', usingComputer);
   roomSwitch.hidden = !showing;
   root.classList.toggle('landing', !!finishFlight);
-  landingControl.textContent = waitingForLanding
-    ? 'Land the plane →'
-    : finishFlight
-      ? 'Skip landing →'
-      : '↻ Replay landing';
   root.classList.toggle('awaiting-landing', waitingForLanding);
-  roomSwitch.textContent = usingComputer
-    ? '↙ Back to desk'
-    : atDesk
-      ? 'Explore the cabin ↗'
-      : '↙ Back to desk';
+  roomSwitch.title = atDesk && !usingComputer ? 'Zoom out to the room' : 'Back to desk';
+  roomSwitch.setAttribute('aria-label', roomSwitch.title);
   lastInput = performance.now();
 }
 function changeView() {
@@ -403,14 +397,59 @@ function changeView() {
   frameDesk();
 }
 roomSwitch.addEventListener('click', changeView);
+let figureViewer;
+async function pickUpFigure() {
+  if (!cabin || canvas.inert) return;
+  try {
+    const [figure, { createFigureViewer }] = await Promise.all([
+      cabin.notionFigure,
+      import('./figure-viewer.js'),
+    ]);
+    if (activeStation !== 'overview' || finishFlight || usingComputer ||
+        root.classList.contains('welcoming') || canvas.inert) return;
+    if (!figure) return showToast('Couldn’t load the figure. Refresh to try again.');
+    cabin.deskDetails?.putDown();
+    clearDeskHover();
+    figureViewer ??= createFigureViewer({ figure, composer, roomPass, bloomPass, renderer, audio, reduced: stillMotion });
+    figureViewer.open();
+  } catch (error) {
+    console.error('Could not pick up the Notion figure', error);
+    showToast('Couldn’t pick up the figure. Try again.');
+  }
+}
+document.querySelector('#pick-up-figure').addEventListener('click', pickUpFigure);
+const todoView = document.querySelector('#todo-view');
+let noteBackgroundReady = false;
+function clearDeskHover() {
+  pointerOnCanvas = false;
+  currentHoverMeta = null;
+  cabin.setHoveredId(null);
+  tooltipEl.classList.remove('is-visible');
+}
+function takeSip() {
+  if (!cabin?.deskDetails || activeStation !== 'overview' || finishFlight || usingComputer || canvas.inert) return;
+  clearDeskHover();
+  cabin.deskDetails.sip(elapsed, camera, audio);
+}
+document.querySelector('#sip-cocoa').addEventListener('click', takeSip);
+function readTodo() {
+  if (!cabin || activeStation !== 'overview' || finishFlight || usingComputer || canvas.inert) return;
+  cabin.deskDetails?.putDown();
+  clearDeskHover();
+  cabin.deskDetails?.read(camera, audio);
+}
+document.querySelector('#read-todo').addEventListener('click', readTodo);
 function openMonitor(key) {
   if (!cabin) return;
   finishFlight?.();
   const os = cabin.computer.screen;
-  if (key === 'about' || key === 'links' || key === 'board') {
-    setStation(key === 'board' ? 'work' : key);
+  if (key === 'notion') {
+    selectedWorkId = 'notion';
+    setStation('work');
+    toggleInspectWorkPaper(selectedWorkId);
     return;
   }
+  if (key === 'bookshelf' || key === 'work' || key === 'projects') return setStation(key);
   atDesk = true;
   usingComputer = true;
   os.open(key);
@@ -443,10 +482,8 @@ function playLanding() {
     frameDesk();
     return;
   }
-  if (finishFlight) return finishFlight();
-  if (cabin && activeStation === 'overview') prepareDesk();
+  finishFlight?.();
 }
-landingControl.addEventListener('click', playLanding);
 stillMotion.addEventListener('change', () => {
   if (stillMotion.matches) finishFlight?.();
 });
@@ -1552,8 +1589,8 @@ function setStation(stationId, { silent = false } = {}) {
     return;
   }
 
-  if (stationId === 'clock') {
-    // Intimate close-up of the working mantel clock face — no sidebar or popups!
+  if (stationId === 'clock' || stationId === 'plaque') {
+    // Inspect the mantel directly, without opening a panel or picking up the postcard.
     inspectorPanel.classList.remove('is-open');
     inspectorPanel.setAttribute('aria-hidden', 'true');
     if (overviewHint) overviewHint.hidden = true;
@@ -1564,7 +1601,7 @@ function setStation(stationId, { silent = false } = {}) {
     canvas.style.cursor = 'default';
     cabin.setSelectedDevice(-1);
     cabin.setSelectedMapNode(null);
-    if (!silent) audio.playFocusChime('clock');
+    if (!silent) audio.playFocusChime(stationId);
     return;
   }
 
@@ -1848,6 +1885,7 @@ window.addEventListener('keydown', (e) => {
 
   if (key === 'escape') {
     if (finishFlight) return finishFlight();
+    if (cabin?.deskDetails?.sipping) return cabin.deskDetails.putDown();
     if (usingComputer) return changeView();
     if (activeStation === 'bookshelf' && cabin?.getInspectedBook()) {
       selectBookshelfBook(null);
@@ -1957,6 +1995,13 @@ function finishBoardDrag() {
   return wasDragging;
 }
 
+function updatePointer(e) {
+  // The phone keyboard shifts the game canvas above the visible bottom edge.
+  const top = canvas.style.translate ? canvas.getBoundingClientRect().top : 0;
+  pointerNdc.x = (e.clientX / window.innerWidth) * 2 - 1;
+  pointerNdc.y = -((e.clientY - top) / window.innerHeight) * 2 + 1;
+}
+
 function findInteractiveMeta(obj) {
   let cur = obj;
   while (cur) {
@@ -1966,12 +2011,21 @@ function findInteractiveMeta(obj) {
   return null;
 }
 
+// Use the same nearest surface for hover and activation. A solid surface
+// without an action (such as the desk) blocks everything behind it.
+function pickScene() {
+  raycaster.setFromCamera(pointerNdc, camera);
+  const [hit] = raycaster.intersectObjects(cabin.interactiveTargets, true);
+  if (!hit) return null;
+  const meta = findInteractiveMeta(hit.object);
+  return meta ? { meta, uv: hit.uv } : null;
+}
+
 canvas.addEventListener('pointermove', (e) => {
   pointerOnCanvas = e.pointerType !== 'touch';
   pointerClientX = e.clientX;
   pointerClientY = e.clientY;
-  pointerNdc.x = (e.clientX / window.innerWidth) * 2 - 1;
-  pointerNdc.y = -(e.clientY / window.innerHeight) * 2 + 1;
+  updatePointer(e);
 
   // Two-finger touchscreen pinch-to-zoom on Overview
   if (e.pointerType === 'touch' && activeTouchPointers.has(e.pointerId)) {
@@ -2066,7 +2120,7 @@ canvas.addEventListener('pointerdown', (e) => {
 
   if (e.pointerType === 'touch') {
     activeTouchPointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    if (activeStation === 'overview' && activeTouchPointers.size === 2) {
+    if (activeStation === 'overview' && activeTouchPointers.size >= 2) {
       overviewLookDrag = null;
       const pts = Array.from(activeTouchPointers.values());
       pinchStart = {
@@ -2081,8 +2135,11 @@ canvas.addEventListener('pointerdown', (e) => {
 
   // Overview: allow dragging anywhere on the canvas to look around the cabin (short clicks still open objects!)
   if (activeStation === 'overview') {
+    updatePointer(e);
     overviewLookDrag = {
       pointerId: e.pointerId,
+      // A few pixels of finger drift or camera easing must not swap the target.
+      selection: pickScene(),
       startX: e.clientX,
       startY: e.clientY,
       startYaw: overviewYawGoal,
@@ -2097,31 +2154,20 @@ canvas.addEventListener('pointerdown', (e) => {
   }
 
   if (activeStation === 'links') {
-    pointerNdc.x = (e.clientX / window.innerWidth) * 2 - 1;
-    pointerNdc.y = -(e.clientY / window.innerHeight) * 2 + 1;
-    raycaster.setFromCamera(pointerNdc, camera);
-    const hits = raycaster.intersectObjects(cabin.interactiveTargets, true);
-    if (hits.length) {
-      const meta = findInteractiveMeta(hits[0].object);
-      if (meta && meta.actionType === 'radio-dial') {
-        radioDialDrag = { startX: e.clientX, startY: e.clientY, startMhz: targetRadioMhz, moved: false };
-        try {
-          canvas.setPointerCapture(e.pointerId);
-        } catch {}
-        canvas.style.cursor = 'ew-resize';
-        return;
-      }
+    updatePointer(e);
+    if (pickScene()?.meta.actionType === 'radio-dial') {
+      radioDialDrag = { startX: e.clientX, startY: e.clientY, startMhz: targetRadioMhz, moved: false };
+      try {
+        canvas.setPointerCapture(e.pointerId);
+      } catch {}
+      canvas.style.cursor = 'ew-resize';
     }
     return;
   }
   if (activeStation !== 'work') return;
   if (cabin.getInspectedWorkPaper()) return;
-  pointerNdc.x = (e.clientX / window.innerWidth) * 2 - 1;
-  pointerNdc.y = -(e.clientY / window.innerHeight) * 2 + 1;
-  raycaster.setFromCamera(pointerNdc, camera);
-  const hits = raycaster.intersectObjects(cabin.interactiveTargets, true);
-  if (!hits.length) return;
-  const meta = findInteractiveMeta(hits[0].object);
+  updatePointer(e);
+  const meta = pickScene()?.meta;
   if (meta && (meta.actionType === 'work-pin' || meta.actionType === 'work-sticky')) {
     const hasPin = meta.actionType === 'work-pin';
     const itemId = hasPin ? meta.workId : meta.stickyId;
@@ -2171,18 +2217,18 @@ window.addEventListener('blur', () => {
 });
 
 canvas.addEventListener('pointerup', (e) => {
-  if (!cabin) return;
+  if (!cabin || (e.pointerType !== 'touch' && e.button !== 0)) return;
   if (e.pointerType === 'touch') {
     activeTouchPointers.delete(e.pointerId);
     if (activeTouchPointers.size < 2) pinchStart = null;
   }
-  if (overviewLookDrag && e.pointerId === overviewLookDrag.pointerId) {
-    const didPan = overviewLookDrag.moved;
+  const press = overviewLookDrag;
+  if (activeStation === 'overview') {
+    // A cancelled gesture or a pinch has no single object to activate.
+    if (!press || e.pointerId !== press.pointerId) return;
     overviewLookDrag = null;
-    if (activeStation === 'overview') {
-      canvas.style.cursor = currentHoverMeta ? 'pointer' : 'grab';
-    }
-    if (didPan) return;
+    canvas.style.cursor = currentHoverMeta ? 'pointer' : 'grab';
+    if (press.moved) return;
   }
   if (radioDialDrag) {
     const didMove = radioDialDrag.moved;
@@ -2196,6 +2242,7 @@ canvas.addEventListener('pointerup', (e) => {
     if (wasDrag) return;
   }
   if (finishFlight) return playLanding();
+  if (cabin.deskDetails?.sipping) return;
   if (Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y) > 8) return;
 
   // Mobile journal actions live on the paper. Tapping the surrounding desk
@@ -2211,25 +2258,13 @@ canvas.addEventListener('pointerup', (e) => {
     return;
   }
 
-  pointerNdc.x = (e.clientX / window.innerWidth) * 2 - 1;
-  pointerNdc.y = -(e.clientY / window.innerHeight) * 2 + 1;
-  raycaster.setFromCamera(pointerNdc, camera);
-  const hits = raycaster.intersectObjects(cabin.interactiveTargets, true);
-  if (usingComputer && (!hits.length || !findInteractiveMeta(hits[0].object)?.display)) {
+  updatePointer(e);
+  const selection = press ? press.selection : pickScene();
+  const meta = selection?.meta;
+  if (usingComputer && !meta?.display) {
     changeView();
     return;
   }
-  if (!hits.length) {
-    if (activeStation === 'bookshelf') {
-      if (cabin.getInspectedBook()) selectBookshelfBook(null);
-      else setStation('overview');
-    } else if (activeStation !== 'overview') {
-      setStation('overview');
-    }
-    return;
-  }
-
-  const meta = findInteractiveMeta(hits[0].object);
   if (!meta) {
     if (activeStation === 'bookshelf') {
       if (cabin.getInspectedBook()) selectBookshelfBook(null);
@@ -2240,7 +2275,7 @@ canvas.addEventListener('pointerup', (e) => {
     return;
   }
 
-  // Clicking anywhere while looking out the forest window or outside the framed photo / clock returns cleanly to the cabin!
+  // Click outside a close-up to return to the room.
   if (activeStation === 'window') {
     setStation('overview');
     return;
@@ -2249,8 +2284,9 @@ canvas.addEventListener('pointerup', (e) => {
     setStation('overview');
     return;
   }
-  if (activeStation === 'clock' && meta.id !== 'mantel-clock') {
-    setStation('overview');
+  const mantel = meta.station === 'clock' || meta.station === 'plaque';
+  if (activeStation === 'clock' || activeStation === 'plaque') {
+    if (meta.station !== activeStation) setStation(mantel ? meta.station : 'overview');
     return;
   }
   if (activeStation === 'tv') {
@@ -2277,18 +2313,14 @@ canvas.addEventListener('pointerup', (e) => {
     }
   }
 
-  // While holding the About postcard up close, clicking the postcard flips it 180°, clicking the mantel clock zooms to it, and clicking anywhere else sets the postcard back!
+  // Flip the held postcard, or put it down to inspect the mantel.
   if (activeStation === 'about') {
     if (meta.actionType === 'about-postcard') {
       const showingBack = cabin.toggleAboutPostcardFlip();
       audio.playPaperTwist(showingBack ? 1 : -1);
       return;
     }
-    if (meta.id === 'mantel-clock') {
-      setStation('clock');
-      return;
-    }
-    setStation('overview');
+    setStation(mantel ? meta.station : 'overview');
     return;
   }
 
@@ -2327,8 +2359,11 @@ canvas.addEventListener('pointerup', (e) => {
     if (meta.id === 'journal-cover') return;
   }
 
+  if (meta.actionType === 'notion-figure') return pickUpFigure();
+  if (meta.actionType === 'todo') return readTodo();
+  if (meta.actionType === 'cocoa') return takeSip();
   if (meta.actionType === 'computer') {
-    const key = meta.display && hits[0].uv ? cabin.computer.screen.hit(hits[0].uv)?.key : meta.command;
+    const key = meta.display && selection.uv ? cabin.computer.screen.hit(selection.uv)?.key : meta.command;
     if (usingComputer && !key) return changeView();
     openMonitor(key);
     return;
@@ -2338,7 +2373,6 @@ canvas.addEventListener('pointerup', (e) => {
     if (meta.station === 'work' && activeStation === 'work') return;
     if (meta.station === 'tv' && activeStation === 'tv') return;
     if (meta.station === 'links' && activeStation === 'links') return;
-    if (meta.station === 'clock' && activeStation === 'clock') return;
     if (meta.station === 'bookshelf' && activeStation === 'bookshelf') {
       if (cabin.getInspectedBook()) selectBookshelfBook(null);
       return;
@@ -2478,6 +2512,9 @@ for (const event of ['pointermove', 'pointerdown', 'pointerup', 'keydown', 'whee
 let contextLost = false;
 let onFirstFrame;
 canvas.addEventListener('webglcontextlost', () => {
+  figureViewer?.putDown();
+  cabin?.deskDetails?.putDown();
+  todoView.close();
   finishFlight?.();
   contextLost = true;
   crtTv?.setVisibility(0);
@@ -2514,12 +2551,12 @@ canvas.addEventListener('webglcontextrestored', () => {
 // Each value is the minimum width / height of the original shot that
 // contains all of its controls. Preserve desktop framing on wider displays.
 const stationAspect = {
-  work: 1.08, projects: touchDevice ? null : 1.42, tv: 0.96, cassette: 1.24, photo: 1.3, clock: 0.86,
+  work: 1.08, projects: touchDevice ? null : 1.42, tv: 0.96, cassette: 1.24, photo: 1.3, clock: 0.86, plaque: 1.3,
 };
 function animate(now) {
   requestAnimationFrame(animate);
   if (document.hidden || contextLost) return;
-  const interacting = (!!finishFlight && !waitingForLanding) || now - lastInput < 1500;
+  const interacting = (!!finishFlight && !waitingForLanding) || cabin.deskDetails?.sipping || now - lastInput < 1500;
   const interval = 1000 / (interacting ? 60 : 24);
   const delta = now - lastFrame;
   if (delta < interval - 0.5) return;
@@ -2532,6 +2569,9 @@ function animate(now) {
   const deltaSeconds = Math.max(0, now - (previousTime ?? now)) / 1000;
   const dt = Math.min(deltaSeconds, 0.05);
   previousTime = now;
+  // Once the paper has left the desk, the blurred scene behind it can rest.
+  if (todoView.open && noteBackgroundReady && !onFirstFrame) return;
+  noteBackgroundReady = todoView.open;
   elapsed += deltaSeconds;
 
   pointerSmooth.x += ((touchDevice ? 0 : pointerNdc.x) - pointerSmooth.x) * Math.min(1, dt * 4.5);
@@ -2648,17 +2688,16 @@ function animate(now) {
     if (flight.landed) finishFlight();
   }
   camera.updateMatrixWorld();
-  // Clicks raycast independently. Only throttle passive hover after the camera settles.
-  if (!finishFlight && pointerOnCanvas && (interacting || now - lastHoverCheck >= 100) &&
+  // Only throttle passive hover after the camera settles.
+  if (!finishFlight && !cabin.deskDetails?.sipping && pointerOnCanvas && (interacting || now - lastHoverCheck >= 100) &&
       !cabin.isBoardDragging() && !radioDialDrag && !overviewLookDrag?.moved) {
     lastHoverCheck = now;
-    raycaster.setFromCamera(pointerNdc, camera);
-    const hits = raycaster.intersectObjects(cabin.interactiveTargets, true);
-    let hitMeta = hits.length ? findInteractiveMeta(hits[0].object) : null;
+    const selection = pickScene();
+    let hitMeta = selection?.meta;
     if (hitMeta?.display) {
-      const item = cabin.computer.screen.hit(hits[0].uv);
+      const item = cabin.computer.screen.hit(selection.uv);
       const label = item?.label.toUpperCase() || (usingComputer ? 'BACK TO DESK' : 'OPEN DESKTOP');
-      hitMeta = { ...hitMeta, label };
+      hitMeta = { ...hitMeta, label, shortcut: item };
     }
     if (hitMeta && hitMeta.actionType === 'pick-book' && activeStation !== 'bookshelf') {
       hitMeta = {
@@ -2676,9 +2715,9 @@ function animate(now) {
         (hitMeta.id === 'cabin-bookshelf' && activeStation === 'bookshelf') ||
         (hitMeta.id === 'work-board' && activeStation === 'work') ||
         (hitMeta.id === 'cassette-deck' && activeStation === 'cassette') ||
-        (hitMeta.id === 'mantel-clock' && activeStation === 'clock') ||
+        ((activeStation === 'clock' || activeStation === 'plaque') && hitMeta.station === activeStation) ||
         ((hitMeta.id === 'radio' || hitMeta.id === 'radio-sheet') && activeStation === 'links') ||
-        ((hitMeta.id === 'journal-blotter' || hitMeta.id === 'journal-cover') && activeStation === 'projects'))
+        (hitMeta.id === 'journal-cover' && activeStation === 'projects'))
     ) {
       hitMeta = null;
     }
@@ -2750,10 +2789,13 @@ function animate(now) {
     }
     if (currentHoverMeta) {
       const tx = Math.min(window.innerWidth - 260, pointerClientX + 16);
-      const ty = Math.max(66, pointerClientY - 28);
+      // Keep the hint off the handwriting while a work note is open.
+      const ty = currentHoverMeta.actionType === 'work-held' ? window.innerHeight - 46 : Math.max(66, pointerClientY - 28);
       tooltipEl.style.transform = `translate3d(${tx}px, ${ty}px, 0)`;
     }
   }
+
+  cabin.computer.screen.hover(pointerOnCanvas && activeStation === 'overview' ? currentHoverMeta?.shortcut : null);
 
   // Slow cinematic eye-adaptation exposure when cabin lamps are switched off
   if (cabin) {
@@ -2776,6 +2818,7 @@ function animate(now) {
   if (activeStation === 'links') {
     drawAnalogTunerCanvas(elapsed);
   }
+  if (figureViewer && !figureViewer.update(dt, viewportWidth, viewportHeight)) return;
   finishPass.uniforms.uTime.value = elapsed;
   composer.render();
   if (onFirstFrame) {
