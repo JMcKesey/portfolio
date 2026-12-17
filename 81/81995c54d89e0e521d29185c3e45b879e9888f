@@ -1,0 +1,38 @@
+index.html
+  s_31758dc43a4bd1::t_04624b695ec27f 99-105
+src/scene.js
+  s_31758dc43a4bd1::t_5af5d5bc7be92c 3351
+src/desk-details.js
+  s_31758dc43a4bd1::t_5af5d5bc7be92c 5,253,315-316,329
+src/style.css
+  s_31758dc43a4bd1::t_af7247352d2b16 2316,2319-2322,2326,2339-2341,2345,2353-2359,2361
+scripts/test-mobile.mjs
+  s_31758dc43a4bd1::t_17b0dd6ef62ff7 255-266
+src/paper-plane.js
+  s_31758dc43a4bd1::t_04624b695ec27f 89,100-102
+src/failed-planes.js
+  s_31758dc43a4bd1::t_c3e16ca55fa58b 152,306-307
+  s_31758dc43a4bd1::t_cb831ce092f934 236-237,251-252,255-257
+  s_31758dc43a4bd1::t_b81566e3344a14 1-11,18-22,29-33,40-60,63-84,89-90,93-137,167-172,182-184,195-200,206,216-218,220-221,231-235,238-250,253,258-284,290-291,301-305,308-322,324-332
+  s_31758dc43a4bd1::t_9fe7bc2dc3fe8b 12-17,23-28,34-39,61-62,143-145,153-161,173-181,185-194,207-215,222-230,254,285-289,292-300,323
+  s_31758dc43a4bd1::t_cee746d57df4a1 85-88,91-92,138-142,146-151,162-166,201-205,219
+src/main.js
+  s_31758dc43a4bd1::t_618bae1358d807 2571-2572
+  s_31758dc43a4bd1::t_5af5d5bc7be92c 422,443-451,2373,2529,2586-2588,2706
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "8181995c54d89e0e521d29185c3e45b879e9888f",
+  "prompts": {},
+  "sessions": {
+    "s_31758dc43a4bd1": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27fcd-4afb-7112-b5cc-87ebb812f66c",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Jonathan Mckesey <jonathanmckesey@gmail.com>"
+    }
+  }
+}
