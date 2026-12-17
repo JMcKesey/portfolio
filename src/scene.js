@@ -1,4 +1,4 @@
-import { buildComputer } from './workstation.js';
+import { buildComputer, hangStudioPass } from './workstation.js';
 import { touchDevice } from './device.js';
 import * as THREE from 'three';
 import { batchFixedMeshes } from './batch.js';
@@ -1878,7 +1878,7 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, prepareSh
   stream.mount('desk_lamp_arm_01', model => {
     const lampWrap = new THREE.Group();
     // WoodenTable_01 left edge is x = -1.24; model origin (0,0,0) IS the upper C-clamp tabletop contact!
-    lampWrap.position.set(-1.235, deskSurfaceY, -0.12);
+    lampWrap.position.set(-1.235, deskSurfaceY, -0.24);
     lampWrap.rotation.y = -Math.PI / 2 - 0.16; // Turns model -Z (shade direction) -> +X / slightly +Z over desk items!
     const lampModel = model;
     lampModel.scale.setScalar(0.78);
@@ -1899,7 +1899,8 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, prepareSh
     });
     lampWrap.add(lampModel);
     benchGroup.add(lampWrap);
-    registerInteractive('desk-lamp', lampWrap, 'DESK LAMP · SWITCH OFF', 'desk-lamp');
+    registerInteractive('desk-lamp', lampModel, 'DESK LAMP · SWITCH OFF', 'desk-lamp');
+    hangStudioPass(lampModel, registerInteractive);
     if (deskLampBulbMesh) {
       lampWrap.updateWorldMatrix(true, true);
       new THREE.Box3().setFromObject(deskLampBulbMesh).getCenter(deskLampLight.position);
@@ -2972,7 +2973,7 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, prepareSh
   // Place deskLampLight strictly at the open UNDER-MOUTH of the red lamp shade (just below the real bulb mesh)
   // so light emanates downward from INSIDE the shade and NEVER illuminates the top outer cap of the shade!
   benchGroup.updateMatrixWorld(true);
-  const bulbOriginWorld = new THREE.Vector3(-1.08, deskSurfaceY + 0.48, -0.1).applyMatrix4(benchGroup.matrixWorld);
+  const bulbOriginWorld = new THREE.Vector3(-1.08, deskSurfaceY + 0.48, -0.22).applyMatrix4(benchGroup.matrixWorld);
   const deskTargetWorld = new THREE.Vector3(-0.16, deskSurfaceY, 0.1).applyMatrix4(benchGroup.matrixWorld);
   const deskLampLight = new THREE.SpotLight('#ffbf70', 8.4, 5.4, Math.PI * 0.43, 0.62, 1.45);
   deskLampLight.position.copy(bulbOriginWorld);

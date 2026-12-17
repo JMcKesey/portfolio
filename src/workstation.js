@@ -1,4 +1,4 @@
-import { lidArt } from './lid-art.js';
+import { lidArt, palmRestArt } from './lid-art.js';
 import * as T from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { batchFixedMeshes } from './batch.js';
@@ -22,10 +22,6 @@ function part(parent, geo, mat, x, y, z) {
 }
 function block(parent, m, x, y, z, w, h, d, r = 0) {
   return part(parent, r ? new RoundedBoxGeometry(w, h, d, 2, r) : new T.BoxGeometry(w, h, d), m, x, y, z);
-}
-function wire(p, m, a, r) {
-  const points = a.map((v) => new T.Vector3(...v));
-  return part(p, new T.TubeGeometry(new T.CatmullRomCurve3(points), 34, r, 7, false), m, 0, 0, 0);
 }
 function label(p, x, y, z, w, h, paint, angle = 0, logoId = null) {
   const map = canvasMap(512, Math.round((512 * h) / w));
@@ -59,29 +55,42 @@ function shade(p, x, z, w, d, alpha) {
   o.rotation.x = -Math.PI / 2;
 }
 
-function pass(desk, m, register) {
+export function hangStudioPass(lamp, register) {
+  // The upper arm ends in a narrow pivot behind the shade. Anchor the loop
+  // in the lamp model's coordinates, keeping the card at its real desk scale.
+  const hanger = new T.Group();
+  lamp.updateMatrix();
+  hanger.position.set(0, 0.7078, -0.09).applyMatrix4(lamp.matrix);
+  lamp.parent.add(hanger);
+
+  // A folded fabric strap straddles the pivot and tapers into the clip.
+  const band = new T.Shape();
+  band.moveTo(-0.002, -0.222);
+  band.lineTo(-0.009, -0.026);
+  band.lineTo(-0.009, -0.003);
+  band.quadraticCurveTo(-0.009, 0.003, -0.004, 0.003);
+  band.lineTo(0.004, 0.003);
+  band.quadraticCurveTo(0.009, 0.003, 0.009, -0.003);
+  band.lineTo(0.009, -0.026);
+  band.lineTo(0.002, -0.222);
+  band.lineTo(0.006, -0.026);
+  band.lineTo(0.006, 0);
+  band.lineTo(-0.006, 0);
+  band.lineTo(-0.006, -0.026);
+  band.closePath();
+  const strap = new T.ExtrudeGeometry(band, { depth: 0.012, bevelEnabled: false, curveSegments: 4 });
+  // Follow the sloping top of the pivot without tilting the hanging sides.
+  strap.translate(0, 0, -0.006);
+  strap.applyMatrix4(new T.Matrix4().makeShear(0, 0, 0, 0, 0, 0.536));
+  part(hanger, strap, plastic('#686b79'), 0, 0, 0);
+
   const card = new T.Group();
-  desk.add(card);
-  card.position.set(-1.01, 0.236, -0.065);
-  card.rotation.set(-0.08, 0.07, 0.086);
-  const strap = plastic('#28262e');
-  wire(
-    desk,
-    strap,
-    [
-      [-1.015, 0.313, -0.071],
-      [-1.039, 0.427, -0.109],
-      [-1.077, 0.531, -0.133],
-      [-1.08, 0.567, -0.139],
-      [-1.054, 0.568, -0.113],
-      [-0.998, 0.416, -0.068],
-      [-1.015, 0.309, -0.071],
-    ],
-    0.005,
-  );
-  block(card, m.ink, 0, 0.078, 0, 0.03, 0.035, 0.007, 0.005);
-  block(card, m.taupe, 0, 0.073, 0.003, 0.025, 0.018, 0.009, 0.003);
-  block(card, m.cream, 0, 0, 0, 0.114, 0.149, 0.004, 0.002);
+  hanger.add(card);
+  card.position.y = -0.308;
+  card.rotation.y = 2.26;
+  block(card, plastic('#453f39'), 0, 0.078, 0, 0.03, 0.035, 0.007, 0.005);
+  block(card, plastic('#90897b'), 0, 0.073, 0.003, 0.025, 0.018, 0.009, 0.003);
+  block(card, plastic('#d1cdb8'), 0, 0, 0, 0.114, 0.149, 0.004, 0.002);
   label(
     card,
     0,
@@ -111,8 +120,7 @@ function pass(desk, m, register) {
     0,
     'notion',
   );
-  register('studio-pass', card, 'NOTION · MY WORK', 'computer', { command: 'work' });
-  return card;
+  register('studio-pass', hanger, 'NOTION · MY WORK', 'computer', { command: 'work' });
 }
 
 function keyboard(pc, m) {
@@ -200,7 +208,7 @@ function base(pc, m) {
     add(m.taupe, side * 0.156, 0.058, 0.035, 0.01, 0.002, 0.053, 0.001);
   }
   keyboard(pc, m);
-  // Recessed trackball, sculpted click paddles, and a rainbow model badge.
+  // Recessed trackball and sculpted click paddles.
   add(m.taupe, 0, 0.056, 0.377, 0.18, 0.005, 0.12, 0.002);
   add(m.cream, 0, 0.059, 0.377, 0.175, 0.004, 0.115, 0.001);
   function ring(mat, r, y) {
@@ -214,22 +222,16 @@ function base(pc, m) {
     add(m.caps, 0.064 * side, 0.064, 0.37, 0.029, 0.008, 0.072, 0.003);
     add(m.mod, 0.038 * side, 0.062, 0.422, 0.072, 0.007, 0.016, 0.003);
   }
-  const stamp = label(pc, 0.241, 0.0577, 0.392, 0.097, 0.056, (c, w, h) => {
-    c.fillStyle = '#484958';
-    c.beginPath();
-    c.roundRect(0, 0, w, h, 30);
-    c.fill();
-    ['#fb9165', '#fee58c', '#7ed4c1', '#9da6ff'].forEach((ink, i) => {
-      c.fillStyle = ink;
-      c.fillRect(23, 26 + 62 * i, 62, 59);
-    });
-    c.fillStyle = '#fffbed';
-    c.font = 'italic 900 94px Helvetica,Arial';
-    c.fillText('J.M.', 117, 138);
-    c.font = 'bold 47px Menlo,monospace';
-    c.fillText('PORTABLE', 119, 224);
-  });
-  stamp.rotation.x = -Math.PI / 2;
+  const sticker = part(
+    pc,
+    new T.PlaneGeometry(0.168, 0.168),
+    plastic('#ffffff', { map: palmRestArt(), roughness: 0.43, alphaTest: 0.3 }),
+    0.221,
+    0.0577,
+    0.386,
+  );
+  sticker.rotation.set(-Math.PI / 2, 0, 0.11);
+  sticker.castShadow = false;
   return led;
 }
 function cover(hinge, m, screen) {
@@ -274,13 +276,6 @@ function cover(hinge, m, screen) {
     add(m.taupe, 0.317 * side, 0.23, 0.023, 0.005, 0.155, 0.002, 0.001);
     add(m.mod, 0.317 * side, side === -1 ? 0.216 : 0.259, 0.024, 0.01, 0.019, 0.006, 0.002);
   }
-  add(m.mod, 0, 0.018, 0.023, 0.128, 0.023, 0.003, 0.001);
-  label(hinge, 0, 0.018, 0.025, 0.119, 0.018, (c, w, h) => {
-    c.fillStyle = '#fcf2db';
-    c.font = 'italic bold 57px Helvetica,Arial';
-    c.textAlign = 'center';
-    c.fillText('McKesey', w / 2, 59);
-  });
   for (let i = 0; i < 4; i++) add(m.ink, -0.15 + i * 0.014, 0.018, 0.023, 0.009, 0.005, 0.003, 0.001);
   batchFixedMeshes(hinge, [display]);
   return display;
@@ -317,7 +312,6 @@ export function buildComputer(bench, y, register) {
   const glowLight = new T.PointLight('#fff1d5', 0.43, 1.6, 1.5);
   glowLight.position.set(-0.06, 0.8, 0.45);
   desk.add(glowLight);
-  const badge = pass(desk, m, register);
   register('workstation', pc, 'OPEN DESKTOP', 'computer');
   display.userData.interactive = {
     id: 'desktop-display',
@@ -375,5 +369,5 @@ export function buildComputer(bench, y, register) {
   lift(0);
   brightness(0);
   const right = new T.Vector3(1, 0, 0).transformDirection(bench.matrixWorld);
-  return { screen, view, approach, lift, brightness, display, badge, right };
+  return { screen, view, approach, lift, brightness, display, right };
 }

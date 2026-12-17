@@ -1,5 +1,7 @@
 import { canvasMap } from './workstation-display.js';
 
+// Groudon illustration from https://github.com/PokeAPI/sprites/blob/master/sprites/pokemon/other/official-artwork/383.png
+import groudonUrl from './stickers/groudon.webp';
 import yosemiteUrl from './stickers/yosemite.webp';
 import goldenGateUrl from './stickers/golden-gate.webp';
 
@@ -9,15 +11,49 @@ function loadPrint(url) {
   return image;
 }
 
+const paper = '#fff8e6';
+const groudon = loadPrint(groudonUrl);
 const yosemite = loadPrint(yosemiteUrl);
 const goldenGate = loadPrint(goldenGateUrl);
+
+function drawSticker(c, img, w, h, pad) {
+  // Trace a die-cut white outline around the printed silhouette.
+  if (!img.naturalWidth) return;
+  const mask = document.createElement('canvas');
+  mask.width = w + 2 * pad;
+  mask.height = h + 2 * pad;
+  const g = mask.getContext('2d');
+  for (let i = 0; i < 40; i++) {
+    const a = (i * Math.PI) / 20;
+    g.drawImage(img, pad + pad * Math.cos(a), pad + pad * Math.sin(a), w, h);
+  }
+  g.globalCompositeOperation = 'source-in';
+  g.fillStyle = paper;
+  g.fillRect(0, 0, mask.width, mask.height);
+  g.globalCompositeOperation = 'source-over';
+  g.drawImage(img, pad, pad, w, h);
+  c.drawImage(mask, -mask.width / 2, -mask.height / 2);
+}
+
+export function palmRestArt() {
+  const map = canvasMap(256, 256);
+  const c = map.image.getContext('2d');
+  c.translate(128, 128);
+  c.scale(-1, 1); // Face the trackball on the right palm rest.
+  function paint() {
+    drawSticker(c, groudon, 236, 236, 10);
+    map.needsUpdate = true;
+  }
+  if (groudon.complete) paint();
+  else groudon.addEventListener('load', paint, { once: true });
+  return map;
+}
 
 // One transparent decal sheet for the entire cover, including the fine print.
 export function lidArt(logos) {
   const map = canvasMap(1536, 1024);
   const c = map.image.getContext('2d');
-  const paper = '#fff8e6',
-    ink = '#22222b';
+  const ink = '#22222b';
   function rect(x, y, w, h, r, color) {
     c.fillStyle = color;
     c.beginPath();
@@ -50,25 +86,6 @@ export function lidArt(logos) {
     });
     c.restore();
   }
-  function logo(name, w, h, pad) {
-    // Trace a die-cut white outline around the logo silhouette.
-    const img = logos[name];
-    if (!img.naturalWidth) return;
-    const mask = document.createElement('canvas');
-    mask.width = w + 2 * pad;
-    mask.height = h + 2 * pad;
-    const g = mask.getContext('2d');
-    for (let i = 0; i < 40; i++) {
-      const a = (i * Math.PI) / 20;
-      g.drawImage(img, pad + pad * Math.cos(a), pad + pad * Math.sin(a), w, h);
-    }
-    g.globalCompositeOperation = 'source-in';
-    g.fillStyle = paper;
-    g.fillRect(0, 0, mask.width, mask.height);
-    g.globalCompositeOperation = 'source-over';
-    g.drawImage(img, pad, pad, w, h);
-    c.drawImage(mask, -mask.width / 2, -mask.height / 2);
-  }
   function souvenir(img, x, y, degrees, width) {
     if (!img.naturalWidth) return;
     const height = width * img.naturalHeight / img.naturalWidth;
@@ -77,9 +94,9 @@ export function lidArt(logos) {
 
   function paint() {
     c.clearRect(0, 0, 1536, 1024);
-    patch(307, 247, -13, () => logo('lyft', 350, 248, 20));
+    patch(307, 247, -13, () => drawSticker(c, logos.lyft, 350, 248, 20));
     souvenir(yosemite, 308, 714, -12, 480);
-    patch(781, 514, 7, () => logo('notion', 374, 374, 21));
+    patch(781, 514, 7, () => drawSticker(c, logos.notion, 374, 374, 21));
     patch(1218, 206, 11, (flat) => {
       rect(-248, -88, 496, 176, 38, paper);
       flat();
