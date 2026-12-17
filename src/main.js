@@ -1,3 +1,5 @@
+import { createPaperFlight } from './paper-plane.js';
+import { showWelcome } from './welcome.js';
 import { touchDevice } from './device.js';
 import * as THREE from 'three';
 import { optimizeCabinLighting, watchShadowCasters } from './lighting.js';
@@ -359,6 +361,38 @@ const workEntries = [
 // =========================================================================
 let cabin = null;
 let activeStation = 'overview';
+let flight;
+let finishFlight;
+
+// The plane replaces the mantel card, including its raycast target. Picking
+// the plane up replays the introduction without resetting the room or audio.
+function flyPostcard(note, photo, done) {
+  if (contextLost || canvas.inert || activeStation !== 'overview') return;
+  const holder = cabin.postcardHolder;
+  const targets = cabin.interactiveTargets;
+  flight = createPaperFlight({ scene, camera, landing: cabin.planeLanding, note, photo, audio });
+  holder.visible = false;
+  flight.plane.userData.interactive = { id: 'paper-plane', actionType: 'replay', label: 'READ POSTCARD AGAIN' };
+  targets[targets.indexOf(holder)] = flight.plane;
+  finishFlight = () => {
+    flight.settle();
+    finishFlight = null;
+    done();
+  };
+  return finishFlight;
+}
+
+function restorePostcard() {
+  if (!flight) return;
+  finishFlight?.();
+  const holder = cabin.postcardHolder;
+  holder.visible = true;
+  const targets = cabin.interactiveTargets;
+  targets[targets.indexOf(flight.plane)] = holder;
+  flight.dispose();
+  flight = null;
+}
+
 let selectedDeviceIndex = 0;
 let selectedWorkId = 'notion';
 let currentRadioMhz = 88.5;
@@ -1205,6 +1239,8 @@ function renderBookshelfPanel() {
 // =========================================================================
 function setStation(stationId, { silent = false } = {}) {
   if (!cabin) return;
+  finishFlight?.();
+  if (stationId === 'about') restorePostcard();
   activeStation = stationId;
   lastInput = performance.now();
 
@@ -2189,6 +2225,11 @@ canvas.addEventListener('pointerup', (e) => {
       return;
     }
     setStation(meta.station);
+  } else if (meta.actionType === 'replay') {
+    restorePostcard();
+    setStation('overview', { silent: true });
+    resetOverviewLook();
+    showWelcome(true);
   } else if (meta.actionType === 'about-postcard') {
     if (activeStation !== 'about') {
       setStation('about');
@@ -2325,6 +2366,7 @@ for (const event of ['pointermove', 'pointerdown', 'pointerup', 'keydown', 'whee
 let contextLost = false;
 let onFirstFrame;
 canvas.addEventListener('webglcontextlost', () => {
+  finishFlight?.();
   contextLost = true;
   crtTv?.setVisibility(0);
   // Detach Three's disposal callbacks while they still belong to the lost
@@ -2365,7 +2407,7 @@ const stationAspect = {
 function animate(now) {
   requestAnimationFrame(animate);
   if (document.hidden || contextLost) return;
-  const interacting = now - lastInput < 1500;
+  const interacting = !!finishFlight || now - lastInput < 1500;
   const interval = 1000 / (interacting ? 60 : 24);
   const delta = now - lastFrame;
   if (delta < interval - 0.5) return;
@@ -2474,6 +2516,10 @@ function animate(now) {
     camera.updateProjectionMatrix();
   }
 
+  if (finishFlight) {
+    flight.update(dt);
+    if (flight.landed) finishFlight();
+  }
   camera.updateMatrixWorld();
   // Clicks raycast independently. Only throttle passive hover after the camera settles.
   if (pointerOnCanvas && (interacting || now - lastHoverCheck >= 100) &&
@@ -2671,7 +2717,7 @@ export async function startCabin(onReady) {
   renderer.setRenderTarget(null);
   await Promise.all([bloomReady, shadowReady, finishReady, ready, cabin.paintTextures(renderer)]);
   onFirstFrame = setStation => {
-    onReady(setStation, audio);
+    onReady(setStation, audio, flyPostcard);
     // Yield a macrotask so Frame 1 commits and input unlocks before background
     // HDRI unpacking, model fetching, and audio initialization start.
     // Dispose the shadow warmup materials here (after Frame 1's WebGLShadowMap

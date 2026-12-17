@@ -210,6 +210,7 @@ export function buildAboutPostcard({
   }
 
   return {
+    cardHolder,
     setPicked,
     toggleFlip,
     isPicked: () => picked,

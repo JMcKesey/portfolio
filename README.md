@@ -9,6 +9,10 @@ npm install
 npm run dev
 ```
 
+On the first visit, flip the Ontario postcard to read the note. Tap the writing to finish it early. Click outside the note or choose **Explore the cabin** to fold it into a plane and follow it down to the desk. Select the plane beside the cassette player to replay the intro. Opening About puts the postcard back on the mantel.
+
+Escape and the header links skip the intro. Reduced motion skips the animation. To test a fresh visit, remove `cabin:postcard-read` from local storage and reload.
+
 ## Production Build
 
 ```bash
@@ -27,6 +31,7 @@ To test a production build, install Google Chrome locally and run the following 
 
 ```bash
 npm run build
+node --test scripts/test-paper-plane.mjs
 npm run test:perf
 npm run test:mobile
 npm run bench:startup

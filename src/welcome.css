@@ -107,3 +107,10 @@
 @media (prefers-reduced-motion: no-preference) {
   #scene-canvas { transition: filter .55s; }
 }
+
+#welcome.flying { background: none; }
+#welcome.flying #letter { opacity: 0; transition: opacity .13s; }
+.welcoming #welcome.flying ~ #scene-canvas { filter: none; }
+
+/* The TV iframe has its own compositor layer above WebGL. */
+#welcome.flying ~ #css3d-layer { visibility: hidden; }

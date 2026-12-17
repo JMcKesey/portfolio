@@ -4106,6 +4106,9 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, prepareSh
     updateDetails,
     updateDetectiveBoard,
     updateAboutPostcard,
+    postcardHolder: aboutPostcardCtrl.cardHolder,
+    // The open stretch of wood between the cassette player and glass.
+    planeLanding: benchGroup.localToWorld(new THREE.Vector3(-0.51, deskSurfaceY + 0.004, 0.218)),
     updateContactSheet,
     setAboutPostcardPicked: (picked, opts) => aboutPostcardCtrl.setPicked(picked, opts),
     toggleAboutPostcardFlip: () => aboutPostcardCtrl.toggleFlip(),

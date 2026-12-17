@@ -4,15 +4,16 @@ import { PORTFOLIO_DATA } from './portfolio-data.js';
 const welcome = document.querySelector('#welcome');
 const seenKey = 'cabin:postcard-read';
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
-let sound;
+let sound, launch;
 
-export function connectWelcome(audio) {
+export function connectWelcome(audio, fly) {
+  launch = fly;
   sound = audio;
 }
 
-export function showWelcome() {
+export function showWelcome(replay = false) {
   try {
-    if (localStorage.getItem(seenKey)) return;
+    if (!replay && localStorage.getItem(seenKey)) return;
   } catch {
     /* Storage can be disabled. The card still works for this visit. */
   }
@@ -25,6 +26,8 @@ export function showWelcome() {
   const copy = message.greeting + ' ' + message.message;
   const lifetime = new AbortController();
   const { signal } = lifetime;
+  const enter = document.getElementById('enter-cabin');
+  let skipFlight;
   let phase = 'front';
   let turn;
   let frame;
@@ -35,7 +38,6 @@ export function showWelcome() {
   function fit() {
     welcome.style.setProperty('--welcome-top', header.offsetHeight + 12 + 'px');
     if (phase === 'front' || phase === 'closed') return;
-    const tall = letter.offsetHeight > letter.offsetWidth;
     const width = Math.min(1650, Math.round(letter.offsetWidth * Math.min(3, devicePixelRatio * 1.5)));
     const height = Math.round((width * letter.offsetHeight) / letter.offsetWidth);
     if (width === note.width && height === note.height && write) return;
@@ -109,7 +111,25 @@ export function showWelcome() {
 
   function close(animate) {
     if (phase === 'closed') return;
-    const played = animate && !reduced.matches && phase === 'read';
+    if (phase === 'flying') return skipFlight();
+    if (animate && !reduced.matches && launch && (phase === 'read' || phase === 'writing')) {
+      // Finish any remaining strokes before transferring both faces to WebGL.
+      finish();
+      observer.disconnect();
+      skipFlight = launch(note, photo, cleanup);
+      if (skipFlight) {
+        phase = 'flying';
+        letter.inert = true;
+        enter.textContent = 'Skip flight →';
+        welcome.classList.add('flying');
+        enter.focus({ preventScroll: true });
+        return;
+      }
+    }
+    cleanup();
+  }
+
+  function cleanup() {
     phase = 'closed';
     stop();
     observer.disconnect();
@@ -120,19 +140,18 @@ export function showWelcome() {
     document.documentElement.classList.remove('welcoming');
     if (welcome.contains(document.activeElement))
       document.getElementById('btn-home').focus({ preventScroll: true });
-    if (played) {
-      sound?.playPaperTwist(-1, 0.5);
-      const exit = welcome.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 240 });
-      welcome.inert = true;
-      exit.onfinish = cleanup;
-    } else cleanup();
-  }
-
-  function cleanup() {
     welcome.hidden = true;
+    welcome.classList.remove('flying');
     photo.width = note.width = 1;
   }
 
+  enter.textContent = 'Explore the cabin →';
+  letter.inert = false;
+  letter.setAttribute('aria-label', 'Greetings from Ontario. Flip the postcard');
+  delete letter.dataset.face;
+  letter.classList.remove('turning');
+  welcome.querySelector('p').textContent = '';
+  photo.width = 1080;
   document.documentElement.classList.add('welcoming');
   welcome.hidden = false;
   fit();
@@ -151,10 +170,21 @@ export function showWelcome() {
       if (!signal.aborted) photo.getContext('2d').drawImage(art, 0, 0);
     },
   );
+  // Touch browsers may retarget the delayed click that picked up the plane
+  // to this newly opened layer. Only accept new taps or keyboard activation.
+  let pressed = !replay;
+  welcome.addEventListener(
+    'pointerdown',
+    () => {
+      pressed = true;
+    },
+    { once: true, signal },
+  );
   welcome.addEventListener(
     'click',
     (event) => {
-      if (event.target.closest('#enter-cabin')) return close(false);
+      if (!pressed && event.detail) return;
+      if (phase === 'flying') return close(false);
       if (!letter.contains(event.target)) return close(true);
       if (phase === 'front') flip();
       else if (phase === 'read') close(true);
@@ -176,6 +206,15 @@ export function showWelcome() {
       if (event.key === 'Escape' || /^[1-4of]$/i.test(event.key)) close(false);
     },
     { capture: true, signal },
+  );
+  reduced.addEventListener(
+    'change',
+    () => {
+      if (!reduced.matches) return;
+      if (phase === 'flying') close(false);
+      else if (phase === 'writing' || phase === 'flipping') finish();
+    },
+    { signal },
   );
   document.addEventListener(
     'visibilitychange',

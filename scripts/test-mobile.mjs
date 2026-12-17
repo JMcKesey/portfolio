@@ -145,7 +145,18 @@ try {
   await tap('.letter-note');
   await page.waitForFunction(() => document.querySelector('#welcome [role="status"]').textContent.includes('Try swapping tapes.'));
   await tap('#enter-cabin');
+  await page.waitForSelector('#welcome.flying');
   await page.waitForSelector('#welcome', { state: 'hidden' });
+  // The plane replaces the mantel card until the visitor picks it up again.
+  await page.touchscreen.tap(293, 574);
+  await page.waitForSelector('#welcome:not([hidden]) .letter-photo');
+  await tap('.letter-photo');
+  await page.waitForSelector('#letter[data-face="note"]:not(.turning)');
+  await tap('#enter-cabin');
+  await page.waitForSelector('#welcome.flying');
+  await tap('#enter-cabin');
+  await page.waitForSelector('#welcome', { state: 'hidden' });
+  console.log('Intro, flight to the desk, replay and skip passed');
   assert.equal(await page.locator('#sound-label').textContent(), 'Sound On');
   for (let i = 0; i < 8; i++) {
     await tap('#btn-sound');

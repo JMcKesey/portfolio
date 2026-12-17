@@ -74,8 +74,8 @@ canvas.addEventListener('webglcontextlost', event => {
   pendingStation = undefined;
 });
 
-function enableSceneControls(setStation, audio) {
-  connectWelcome(audio);
+function enableSceneControls(setStation, audio, fly) {
+  connectWelcome(audio, fly);
   canvas.inert = false;
   panel.hidden = true;
   panel.replaceChildren();
