@@ -520,11 +520,24 @@ try {
     const title = await inView('#project-title');
     assert(title.y < paper.y + paper.height / 4);
     assert.equal(await page.locator('#project-title').textContent(), project.displayTitle);
-    assert.equal(await page.locator('#project-link').getAttribute('href'), project.url);
+    const link = page.locator('#project-link');
+    assert.equal(await link.getAttribute('href'), project.url ?? null);
+    assert.equal(await link.isVisible(), Boolean(project.url));
+    assert.equal(await page.locator('.project-stack').isVisible(), Boolean(project.stack));
+    if (project.id === 'cabin') {
+      assert.equal(await link.textContent(), '');
+      assert.equal(await page.locator('.project-stack span').textContent(), '');
+    }
+    const inserts = page.locator('.project-sheet .journal-insert');
+    assert.equal(await inserts.count(), 1);
+    assert.equal(await inserts.first().getAttribute('alt'), project.artwork);
+    await inserts.evaluateAll(images => Promise.all(images.map(img => img.decode())));
+    assert(await inserts.evaluateAll(images => images.every(img => img.naturalWidth && img.clientHeight > 0)));
     assert.equal(await page.locator('#project-notes').textContent(), project.journalPages.left);
     assert(await page.locator('#project-notes').evaluate(el => parseFloat(getComputedStyle(el).fontSize) >= 19));
     assert(await page.locator('.project-writing').evaluate(el => el.scrollWidth <= el.clientWidth + 1 && el.scrollTop === 0));
-    for (const selector of ['#project-prev', '#project-next', '#project-link']) {
+    if (project.url) assert((await inView('#project-link')).height >= 44);
+    for (const selector of ['#project-prev', '#project-next']) {
       assert((await inView(selector)).height >= 44);
     }
   }

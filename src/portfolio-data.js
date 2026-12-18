@@ -1,3 +1,5 @@
+const cabinNote = "well... you're looking at it.\nHow do you think I did?";
+
 export const PORTFOLIO_DATA = {
   name: 'jonathan mckesey',
   displayName: 'Jonathan McKesey',
@@ -84,6 +86,7 @@ export const PORTFOLIO_DATA = {
   projects: [
     {
       id: 'cursor-video',
+      artwork: 'Three frames from the demo, taped in with a note in red ink. “Soft disqualified.”',
       shortTitle: 'Cursor for Video',
       title: 'Cursor for video editing',
       displayTitle: 'Cursor for Video Editing',
@@ -103,9 +106,10 @@ export const PORTFOLIO_DATA = {
     },
     {
       id: 'ai-workflows',
-      shortTitle: 'AI Workflows',
+      artwork: 'A chameleon with a tiny trophy. One hackathon, one win. 100%.',
+      shortTitle: 'Chameleon',
       title: 'AI workflows for creators',
-      displayTitle: 'AI Workflows for Creators',
+      displayTitle: 'Chameleon',
       propLabel: 'Classic Studio Laptop',
       tag: 'AI / Creator Tools',
       url: 'https://www.youtube.com/watch?v=lXXtfYojx7E&t=1s',
@@ -122,6 +126,7 @@ export const PORTFOLIO_DATA = {
     },
     {
       id: 'cpp-encryptor',
+      artwork: 'A tangle of arrows connects three worker threads. A coffee ring covers one corner.',
       shortTitle: 'C++ Encryptor',
       title: 'Multithreaded C++ file encryptor',
       displayTitle: 'Multithreaded C++ File Encryptor',
@@ -141,6 +146,7 @@ export const PORTFOLIO_DATA = {
     },
     {
       id: 'black-scholes',
+      artwork: 'A stick figure tumbling down a volatility surface. “Maybe quant isn’t for me.”',
       shortTitle: 'Black-Scholes',
       title: 'Black-Scholes visualizer',
       displayTitle: 'Black-Scholes Visualizer',
@@ -155,6 +161,20 @@ export const PORTFOLIO_DATA = {
       accent: '#f4c95d',
       journalPages: {
         left: 'I’m not going to lie. I gave the whole quant research thing a shot. I watched a video about project ideas for aspiring quants and settled on a Black-Scholes visualizer. It’s classic options pricing stuff.\n\nI built this purely to boost my résumé and improve my chances of landing a quant role. Then I realized I was up against USAMO, USACO, and IOI demons.',
+        right: '',
+      },
+    },
+    {
+      id: 'cabin',
+      artwork: 'Two early screenshots of the cabin. The desk before the laptop, and a discarded sticker layout.',
+      shortTitle: 'The Cabin',
+      title: 'The cabin',
+      displayTitle: 'This Cabin',
+      tag: '3D / Personal Site',
+      summary: cabinNote,
+      accent: '#c88544',
+      journalPages: {
+        left: cabinNote,
         right: '',
       },
     },

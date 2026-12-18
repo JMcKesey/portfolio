@@ -34,8 +34,10 @@ try {
   const scene = Promise.withResolvers();
   const assets = Promise.withResolvers();
   let received = 0;
+  const journalArt = new Set();
   page.on('response', response => {
     if (/\.(glb|bin)$/.test(response.url()) && response.ok()) received++;
+    if (/\/journal-.*\.webp$/.test(response.url()) && response.ok()) journalArt.add(response.url());
   });
   await page.route('**/*', async route => {
     const path = route.request().url();
@@ -168,6 +170,7 @@ try {
   await page.waitForFunction(coversLoaded, 12);
 
   for (const id of ['about', 'work', 'projects', 'links']) {
+    if (id === 'projects') assert.equal(journalArt.size, 0, 'Scrapbook art loaded before opening the journal');
     await station(id).click();
     await page.locator(`[data-station="${id}"].is-active`).waitFor();
     await page.waitForTimeout(800);
@@ -176,8 +179,10 @@ try {
       await page.waitForFunction(() => document.querySelector('#hover-tooltip').textContent.includes('PIN IT BACK'));
     }
     if (id === 'projects') {
+      assert.equal(journalArt.size, 1, 'Only the first print should load on opening');
       await page.keyboard.press('ArrowRight');
       await page.waitForTimeout(900);
+      assert.equal(journalArt.size, 2, 'A page turn should fetch just the next print');
     }
   }
   assert.equal(await page.evaluate(() => window.playing), false);

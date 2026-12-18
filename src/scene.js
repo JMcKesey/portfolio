@@ -2687,14 +2687,15 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, prepareSh
   bookRoot.userData.interactive = { id: 'journal-cover', label: 'ENGINEERING LOG · OPEN PROJECTS', actionType: 'station', station: 'projects' };
   const prevPage = { id: 'journal-left', label: 'ENGINEERING JOURNAL · PREV PAGE (←)', actionType: 'journal-prev' };
   const nextPage = { id: 'journal-right', label: 'ENGINEERING JOURNAL · NEXT PAGE (→)', actionType: 'journal-next' };
-  // Invisible clickable 3D hitbox right over the inline GitHub / Demo Link on the right page (rows 9..12).
+  // Only the underlined link on ruled row 7 is clickable. The print below
+  // it turns the page like the rest of the paper.
   // Attached to bookRoot lazily on first open so compileAsync skips compiling its invisible MeshBasicMaterial.
   const journalLinkHit = new THREE.Mesh(
-    new THREE.PlaneGeometry(pageW * 0.86, pageH * 0.22),
+    new THREE.PlaneGeometry(pageW * 0.54, pageH * 0.1),
     new THREE.MeshBasicMaterial({ visible: false })
   );
   journalLinkHit.rotation.x = -Math.PI / 2;
-  journalLinkHit.position.set(pageW * 0.52, bookArchY(0.52) + 0.0045, pageH * 0.08);
+  journalLinkHit.position.set(pageW * 0.4, bookArchY(0.4) + 0.0045, -pageH * 0.09);
 
   tagInteractive(journalLinkHit, { id: 'journal-link', label: 'OPEN PROJECT LINK ↗', actionType: 'journal-link' });
   interactiveTargets.push(bookRoot);
@@ -3643,10 +3644,11 @@ export async function buildCabinScene(scene, crtTv, maxAnisotropy = 8, prepareSh
     journalReadLight.intensity = liftEase * (touchDevice ? 1.4 : 0.95);
     // Raycasting ignores material visibility. Detach the link while the cover is down.
     const pagesActive = journalOpenGoal === 1 && journalOpenCurr > 0.75;
-    if (pagesActive !== Boolean(journalLinkHit.parent)) {
-      leftPageMesh.userData.interactive = pagesActive ? prevPage : null;
-      rightPageMesh.userData.interactive = pagesActive ? nextPage : null;
-      if (pagesActive) bookRoot.add(journalLinkHit);
+    leftPageMesh.userData.interactive = pagesActive ? prevPage : null;
+    rightPageMesh.userData.interactive = pagesActive ? nextPage : null;
+    const linkActive = pagesActive && !journalFlipAnim && Boolean(PORTFOLIO_DATA.projects[currentJournalIdx].url);
+    if (linkActive !== Boolean(journalLinkHit.parent)) {
+      if (linkActive) bookRoot.add(journalLinkHit);
       else journalLinkHit.removeFromParent();
     }
     // Spine wraps vertically around the closed book, then flattens cleanly underneath the open center pages!

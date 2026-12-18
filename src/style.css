@@ -2060,8 +2060,8 @@ html, body {
   color: #78392d;
   font-size: 16px;
 }
-.project-lines {
-  flex: 1 0 auto;
+.project-lines { flex: 1 0 auto; }
+.project-lines, .project-writing > .journal-insert {
   background: repeating-linear-gradient(transparent 0 calc(1lh - 1px), rgba(55, 76, 104, 0.21) calc(1lh - 1px) 1lh);
 }
 .project-writing h2 {
@@ -2070,7 +2070,7 @@ html, body {
   text-wrap: balance;
   color: #372321;
 }
-.project-writing a {
+.project-writing a:not([hidden]) {
   flex-shrink: 0;
   align-self: flex-start;
   display: flex;
@@ -2081,6 +2081,18 @@ html, body {
   text-underline-offset: 3px;
 }
 .project-notes { white-space: pre-line; }
+.journal-insert {
+  display: block;
+  flex-shrink: 0;
+  width: 100%;
+  max-width: 460px;
+  height: auto;
+  margin: 0 auto 0.5em;
+  pointer-events: none;
+}
+.cabin-note .journal-insert { margin-block: 1.2em 1em; }
+.cabin-note .project-lines { font-size: 1.15em; }
+.cabin-note .project-notes { text-wrap: balance; }
 .project-stack { padding-block: 1.27em 0.5em; }
 .project-stack strong { color: #78392d; margin-right: 5px; }
 .page-turns {

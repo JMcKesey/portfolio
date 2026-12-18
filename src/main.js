@@ -1096,9 +1096,9 @@ function renderProjectsPanel() {
       </div>
       <h3 class="detail-title">${esc(proj.displayTitle)}</h3>
       <p class="entry-desc">${esc(proj.summary)}</p>
-      <a class="entry-link" href="${esc(proj.url)}" target="_blank" rel="noopener noreferrer">
+      ${proj.url ? `<a class="entry-link" href="${esc(proj.url)}" target="_blank" rel="noopener noreferrer">
         ${esc(proj.linkLabel)} ↗
-      </a>
+      </a>` : ''}
     </div>
     <div class="journal-nav-row">
       <button type="button" id="btn-journal-prev" class="cas-key-btn">← Prev Spread</button>
@@ -1132,6 +1132,10 @@ function flipJournalTo(nextIndex) {
     if (turned) audio.playPageFlip(dir);
   }
   mobileJournal?.turnTo(wrapped);
+}
+
+function isJournalAction(meta) {
+  return meta.actionType === 'journal-link' || meta.actionType === 'journal-prev' || meta.actionType === 'journal-next';
 }
 
 function renderLinksPanel() {
@@ -2355,18 +2359,10 @@ canvas.addEventListener('pointerup', (e) => {
     if (meta.id === 'cassette-deck') return;
   }
 
-  // While the journal is picked up & open in 3 Projects, clicking anywhere outside the book itself returns to the cabin!
+  // A click outside the journal puts it down. Objects behind it stay inactive.
   if (activeStation === 'projects') {
-    const isOnBook =
-      meta.actionType === 'journal-link' ||
-      meta.actionType === 'journal-prev' ||
-      meta.actionType === 'journal-next' ||
-      meta.id === 'journal-cover';
-    if (!isOnBook) {
-      setStation('overview');
-      return;
-    }
     if (meta.id === 'journal-cover') return;
+    if (!isJournalAction(meta)) return setStation('overview');
   }
 
   if (meta.actionType === 'notion-figure') return pickUpFigure();
@@ -2731,7 +2727,7 @@ function animate(now) {
         (hitMeta.id === 'cassette-deck' && activeStation === 'cassette') ||
         ((activeStation === 'clock' || activeStation === 'plaque') && hitMeta.station === activeStation) ||
         ((hitMeta.id === 'radio' || hitMeta.id === 'radio-sheet') && activeStation === 'links') ||
-        (hitMeta.id === 'journal-cover' && activeStation === 'projects'))
+        (activeStation === 'projects' && !isJournalAction(hitMeta)))
     ) {
       hitMeta = null;
     }

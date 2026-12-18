@@ -1,4 +1,5 @@
 import { watchPaperScroll } from './paper-ink.js';
+import { journalInsert } from './journal-art.js';
 
 // Keep the writing at native screen resolution, even when the WebGL render
 // scale drops. Only the ink and touch targets are HTML. The paper is 3D.
@@ -7,6 +8,7 @@ export function createMobileJournal(projects, turn) {
   const sheet = page.querySelector('.project-sheet');
   const writing = page.querySelector('.project-writing');
   const link = page.querySelector('#project-link');
+  const stack = page.querySelector('.project-stack');
   const header = document.querySelector('.hud-top');
   let viewportWidth, viewportHeight;
   let width, height, left, top;
@@ -20,12 +22,24 @@ export function createMobileJournal(projects, turn) {
     page.classList.remove('is-readable');
     const project = projects[index];
     page.querySelector('#project-title').textContent = project.displayTitle;
-    link.href = project.url;
-    link.textContent = project.linkKind === 'YouTube Demo' ? 'Watch demo ↗' : 'View on GitHub ↗';
-    link.setAttribute('aria-label', project.linkLabel);
-    page.querySelector('#project-notes').textContent =
-      [project.journalPages.left, project.journalPages.right].filter(Boolean).join('\n\n');
-    page.querySelector('.project-stack span').textContent = project.stack.join(' · ');
+    sheet.classList.toggle('cabin-note', project.id === 'cabin');
+    link.hidden = !project.url;
+    if (project.url) {
+      link.href = project.url;
+      link.textContent = project.linkKind === 'YouTube Demo' ? 'Watch demo ↗' : 'View on GitHub ↗';
+      link.setAttribute('aria-label', project.linkLabel);
+    } else {
+      link.removeAttribute('href');
+      link.removeAttribute('aria-label');
+      link.textContent = '';
+    }
+    const notes = page.querySelector('#project-notes');
+    notes.textContent = [project.journalPages.left, project.journalPages.right].filter(Boolean).join('\n\n');
+    // Keep the old sheet's images in the inert clone until the turn ends.
+    sheet.querySelector('.journal-insert')?.remove();
+    link.after(journalInsert(project));
+    stack.hidden = !project.stack;
+    stack.querySelector('span').textContent = project.stack?.join(' · ') ?? '';
     page.querySelector('#project-number').textContent = (index + 1) + ' / ' + projects.length;
     writing.scrollTop = 0;
   }

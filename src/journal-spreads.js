@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { journalInsert } from './journal-art.js';
 
 const RULE_START_Y = 186;
 const RULE_STEP_Y = 55;
@@ -104,6 +105,19 @@ function drawPencilUnderline(ctx, x, y, width, color = 'rgba(48, 44, 39, 0.58)')
   ctx.restore();
 }
 
+// If a print arrives after the handwriting, update just that page. A closed
+// journal releases its backing canvases by setting their width to zero.
+function pasteInsert(texture, image, x, y, width) {
+  function paint() {
+    if (!texture.image.width || !image.naturalWidth) return;
+    const height = width * image.naturalHeight / image.naturalWidth;
+    texture.image.getContext('2d').drawImage(image, x, y, width, height);
+    texture.needsUpdate = true;
+  }
+  if (image.complete) paint();
+  else image.onload = paint;
+}
+
 /**
  * Wraps user-authored multi-line notes (preserving explicit blank lines & paragraphs) onto the ruled lines.
  */
@@ -170,7 +184,11 @@ export function createJournalSpreadTextures(project, idx, total, maxAnisotropy =
     return { leftTex, rightTex };
   }
 
+  const print = journalInsert(project);
+  const cabin = project.id === 'cabin';
   function render() {
+    // A late font or image may arrive once the journal has been put away.
+    if (!leftCv.width) return;
     // ---- LEFT LINED PAGE: TITLE + JONATHAN'S PERSONAL WRITE-UP ----
     drawNotebookPaper(lctx, w, h, 'left');
 
@@ -186,10 +204,16 @@ export function createJournalSpreadTextures(project, idx, total, maxAnisotropy =
     drawPencilUnderline(lctx, leftTextX, RULE_START_Y + 5, titleW);
 
     // Personal penciled notes starting on Line 3
-    const leftRaw = project.journalPages?.left || '';
+    const leftRaw = [project.journalPages.left, project.journalPages.right].filter(Boolean).join('\n\n');
     const leftCapacity = RULE_COUNT - 2;
     let overflowLines = [];
-    if (leftRaw.trim()) {
+    if (cabin) {
+      // Leave the last entry as two loose lines facing the taped photographs.
+      const lines = leftRaw.split('\n');
+      for (const [i, line] of lines.entries()) {
+        drawPencilText(lctx, line, leftTextX, RULE_START_Y + (6 + i * 2) * RULE_STEP_Y - 10, 59);
+      }
+    } else if (leftRaw.trim()) {
       lctx.font = '400 41px "Shadows Into Light", "Caveat", cursive';
       const lines = wrapParagraphs(lctx, leftRaw, leftMaxW);
       lines.slice(0, leftCapacity).forEach((line, i) => {
@@ -226,93 +250,38 @@ export function createJournalSpreadTextures(project, idx, total, maxAnisotropy =
       row += 1;
     }
 
-    // 1. STACK SECTION (penciled on lined rows)
-    const stackHeadingY = RULE_START_Y + row * RULE_STEP_Y - 10;
-    drawPencilText(rctx, 'Stack', rightTextX, stackHeadingY, 50, { alpha: 0.96 });
-    rctx.save();
-    rctx.font = '400 50px "Shadows Into Light", "Caveat", cursive';
-    const stackHW = rctx.measureText('Stack').width + 14;
-    rctx.restore();
-    drawPencilUnderline(rctx, rightTextX, stackHeadingY + 14, stackHW);
-    row += 2;
-
-    const stackItems = project.stack || [project.tag];
-    rctx.font = '400 40px "Shadows Into Light", "Caveat", cursive';
-    for (const item of stackItems) {
-      const wrapped = wrapParagraphs(rctx, `- ${item}`, rightMaxW);
-      for (const wl of wrapped) {
-        if (row >= 8) break;
-        drawPencilText(rctx, wl, rightTextX + 8, RULE_START_Y + row * RULE_STEP_Y - 10, 40);
-        row++;
-      }
-    }
-
-    // Penciled cue above the project's GitHub or demo link.
-    const linkStartRow = Math.max(row + 2, 9);
-    drawPencilText(rctx, 'Click to open the link', rightTextX, RULE_START_Y + linkStartRow * RULE_STEP_Y - 10, 34, {
-      alpha: 0.62,
-    });
-
-    const inlineRow = linkStartRow + 1;
-    const prefix = project.linkKind === 'YouTube Demo' ? 'Demo Link: ' : 'GitHub: ';
-    const urlText = `${project.linkDisplay || project.url.replace(/^https?:\/\/(www\.)?/, '')} ↗`;
-    const fullLine = `${prefix}${urlText}`;
-    const linkFontSize = fullLine.length > 44 ? 33 : 37;
-
-    rctx.save();
-    rctx.font = `400 ${linkFontSize}px "Shadows Into Light", "Caveat", cursive`;
-    const prefixW = rctx.measureText(prefix).width;
-    const urlW = rctx.measureText(urlText).width;
-    rctx.restore();
-
-    const lineY = RULE_START_Y + inlineRow * RULE_STEP_Y - 10;
-    // Penciled label ("Demo Link: " or "GitHub: ") inline at left margin
-    drawPencilText(rctx, prefix, rightTextX, lineY, linkFontSize, { alpha: 0.96 });
-
-    let nextRowAfterLink = inlineRow + 1;
-    if (prefixW + urlW <= rightMaxW) {
-      // Fits cleanly inline on the exact same ruled line!
-      drawPencilText(rctx, urlText, rightTextX + prefixW, lineY, linkFontSize, {
-        color: 'rgba(34, 58, 98, 0.96)',
-      });
-      drawPencilUnderline(rctx, rightTextX + prefixW, lineY + 10, urlW, 'rgba(34, 58, 98, 0.55)');
-    } else {
-      // Long repo URL: split cleanly at '/' so host stays inline with "GitHub: " and repo path continues neatly on next line!
-      const slashIdx = urlText.indexOf('/');
-      const part1 = slashIdx > 0 ? urlText.slice(0, slashIdx + 1) : urlText;
-      const part2 = slashIdx > 0 ? urlText.slice(slashIdx + 1) : '';
+    if (project.stack) {
+      const stackHeadingY = RULE_START_Y + row * RULE_STEP_Y - 10;
+      drawPencilText(rctx, 'Stack', rightTextX, stackHeadingY, 50, { alpha: 0.96 });
       rctx.save();
-      rctx.font = `400 ${linkFontSize}px "Shadows Into Light", "Caveat", cursive`;
-      const p1W = rctx.measureText(part1).width;
-      const p2W = rctx.measureText(part2).width;
+      rctx.font = '400 50px "Shadows Into Light", "Caveat", cursive';
+      const stackHW = rctx.measureText('Stack').width + 14;
       rctx.restore();
+      drawPencilUnderline(rctx, rightTextX, stackHeadingY + 14, stackHW);
+      row += 2;
 
-      drawPencilText(rctx, part1, rightTextX + prefixW, lineY, linkFontSize, {
-        color: 'rgba(34, 58, 98, 0.96)',
-      });
-      drawPencilUnderline(rctx, rightTextX + prefixW, lineY + 10, p1W, 'rgba(34, 58, 98, 0.55)');
-      if (part2) {
-        const line2Y = RULE_START_Y + (inlineRow + 1) * RULE_STEP_Y - 10;
-        drawPencilText(rctx, part2, rightTextX + 16, line2Y, linkFontSize, {
-          color: 'rgba(34, 58, 98, 0.96)',
-        });
-        drawPencilUnderline(rctx, rightTextX + 16, line2Y + 10, Math.min(rightMaxW - 16, p2W), 'rgba(34, 58, 98, 0.55)');
-        nextRowAfterLink = inlineRow + 2;
+      const stackItems = project.stack;
+      rctx.font = '400 40px "Shadows Into Light", "Caveat", cursive';
+      for (const item of stackItems) {
+        const wrapped = wrapParagraphs(rctx, `- ${item}`, rightMaxW);
+        for (const wl of wrapped) {
+          if (row >= 7) break;
+          drawPencilText(rctx, wl, rightTextX + 8, RULE_START_Y + row * RULE_STEP_Y - 10, 40);
+          row++;
+        }
       }
     }
 
-    // Any extra custom right-page notes below if Jonathan adds them later
-    const rightRaw = project.journalPages?.right || '';
-    if (rightRaw.trim()) {
-      let extraRow = nextRowAfterLink + 1;
-      rctx.font = '400 38px "Shadows Into Light", "Caveat", cursive';
-      const extraLines = wrapParagraphs(rctx, rightRaw, rightMaxW);
-      for (const el of extraLines) {
-        if (extraRow >= RULE_COUNT) break;
-        if (el) drawPencilText(rctx, el, rightTextX, RULE_START_Y + extraRow * RULE_STEP_Y - 10, 38);
-        extraRow++;
-      }
+    if (project.url) {
+      // Keep the link in the same place on every page, directly over the
+      // journalLinkHit plane, with the rest of the space for the keepsake.
+      const label = project.linkLabel + ' ↗';
+      const linkY = RULE_START_Y + 7 * RULE_STEP_Y - 10;
+      rctx.font = '400 45px "Shadows Into Light", "Caveat", cursive';
+      drawPencilText(rctx, label, rightTextX, linkY, 45, { color: '#213f65' });
+      drawPencilUnderline(rctx, rightTextX, linkY + 11, rctx.measureText(label).width, '#213f65b0');
     }
+    pasteInsert(rightTex, print, 79, cabin ? 310 : 640, 904);
 
     // Subtle penciled page number & next-page cue at bottom
     drawPencilText(rctx, `${idx * 2 + 2}`, 110, h - 42, 32, { alpha: 0.55 });
