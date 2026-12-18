@@ -117,6 +117,7 @@ try {
     await page.waitForSelector('html.at-desk:not(.welcoming):not(.landing) #room-switch');
     await tap('#room-switch');
     await page.waitForSelector('#btn-bookshelf:enabled');
+    assert(await page.locator('#room-switch').isHidden(), 'Room view should have no Back to desk button');
     await page.waitForTimeout(1500);
   }
   async function inView(selector) {
@@ -172,8 +173,11 @@ try {
   assert.notEqual(await mail.getAttribute('aria-description'), message, 'Next flight did not load');
   await page.touchscreen.tap(55, 312);
   await mail.waitFor({ state: 'detached' });
-  await tap('#room-switch');
+  await page.waitForSelector('html.using-computer');
+  assert(await page.locator('#room-switch').isHidden(), 'Laptop view should have no Back to desk button');
+  await page.touchscreen.tap(195, 675);
   await page.waitForSelector('html.at-desk:not(.using-computer)');
+  await inView('#room-switch');
   await page.waitForTimeout(1300);
   console.log('Air Mail launch, correction, delivery, next flight and exit passed');
   // The three shortcuts below Air Mail work directly from the desk.
@@ -266,14 +270,14 @@ try {
   console.log('Discarded paper planes unfolded individually and returned to the rug');
   // Only the right edge of the plaque is visible from the portrait overview.
   await page.touchscreen.tap(32, 272);
-  await page.waitForSelector('#room-switch', { state: 'hidden' });
+  await page.waitForSelector('#hud-audio-corner', { state: 'hidden' });
   await page.waitForTimeout(1500);
   assert.equal(await page.locator('[data-station="about"].is-active').count(), 0);
   assert(await page.locator('#postcard-ink').isHidden(), 'The plaque should not pick up the postcard');
   await page.touchscreen.tap(195, 422);
-  assert(await page.locator('#room-switch').isHidden(), 'The plaque should stay centered when tapped');
+  assert(await page.locator('#hud-audio-corner').isHidden(), 'The plaque should stay centered when tapped');
   await page.touchscreen.tap(195, 640);
-  await page.waitForSelector('#room-switch');
+  await page.waitForSelector('#btn-bookshelf');
   await page.waitForTimeout(1500);
   console.log('Mantel plaque close-up and click-away passed');
   // The plane replaces the mantel card until the visitor picks it up again.

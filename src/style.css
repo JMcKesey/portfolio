@@ -2239,29 +2239,19 @@ html, body {
 #room-switch {
   position: fixed;
   bottom: max(16px, env(safe-area-inset-bottom));
-  left: max(24px, 3vw);
+  right: max(16px, 3vw);
   z-index: 14;
+  min-width: 44px;
   min-height: 44px;
   border: 0;
   cursor: pointer;
   background: none;
   color: var(--text);
-  font:
-    400 clamp(15px, 1.45vw, 19px) Calistoga,
-    Georgia,
-    serif;
-  text-shadow:
-    0 2px 6px #140605,
-    0 1px 3px #140605;
 }
 .welcoming #room-switch,
 #scene-canvas[inert] ~ #room-switch,
 .at-desk :is(#btn-bookshelf, #btn-tv, #overview-hint) {
   display: none !important;
-}
-.at-desk #room-switch {
-  left: auto;
-  right: max(16px, 3vw);
 }
 .at-desk:not(.welcoming) #hud-audio-corner {
   left: max(16px, 3vw);
@@ -2283,26 +2273,15 @@ html, body {
 .os-reader:focus-within {
   left: 16px;
 }
-@media (max-width: 650px) {
-  #room-switch {
-    left: 10px;
-    font-size: 14px;
-  }
-}
 .at-desk #css3d-layer {
   display: none !important;
 }
 
 .landing #room-switch,
-.landing #hover-tooltip,
-#room-switch svg,
-.at-desk:not(.using-computer) #room-switch span {
+.landing #hover-tooltip {
   display: none;
 }
-.at-desk:not(.using-computer) #room-switch {
-  min-width: 44px;
-}
-.at-desk:not(.using-computer) #room-switch svg {
+#room-switch svg {
   display: block;
   margin: auto;
   filter: drop-shadow(0 1px 3px #140605);
@@ -2330,8 +2309,6 @@ html, body {
 }
 :is(.landing, .welcoming) .os-reader,
 html:not(.at-desk) .os-reader:not(#draft-shortcuts),
-.at-desk #draft-shortcuts,
-#room-switch[hidden] ~ #draft-shortcuts,
 .using-computer :is(#pick-up-figure, #read-todo, #sip-cocoa) {
   display: none;
 }

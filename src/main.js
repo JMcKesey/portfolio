@@ -370,6 +370,7 @@ let atDesk = true;
 let deskPan = 0;
 let usingComputer = false;
 const roomSwitch = document.querySelector('#room-switch');
+const draftShortcuts = document.querySelector('#draft-shortcuts');
 const stillMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const previewOptions = new URLSearchParams(location.search);
 let waitingForLanding = previewOptions.has('ready') && !previewOptions.has('intro');
@@ -379,11 +380,10 @@ function frameDesk() {
   const showing = activeStation === 'overview';
   root.classList.toggle('at-desk', showing && atDesk);
   root.classList.toggle('using-computer', usingComputer);
-  roomSwitch.hidden = !showing;
+  roomSwitch.hidden = !showing || !atDesk || usingComputer;
+  draftShortcuts.hidden = !showing || atDesk;
   root.classList.toggle('landing', !!finishFlight);
   root.classList.toggle('awaiting-landing', waitingForLanding);
-  roomSwitch.title = atDesk && !usingComputer ? 'Zoom out to the room' : 'Back to desk';
-  roomSwitch.setAttribute('aria-label', roomSwitch.title);
   lastInput = performance.now();
 }
 function changeView() {
@@ -446,7 +446,7 @@ function readDraft(index) {
   clearDeskHover();
   cabin.deskDetails.drafts.open(index, camera, audio, stillMotion.matches);
 }
-document.querySelector('#draft-shortcuts').addEventListener('click', event => {
+draftShortcuts.addEventListener('click', event => {
   if (event.target.matches('button')) readDraft(Number(event.target.value));
 });
 function openMonitor(key) {
@@ -2706,8 +2706,9 @@ function animate(now) {
     let hitMeta = selection?.meta;
     if (hitMeta?.display) {
       const item = cabin.computer.screen.hit(selection.uv);
-      const label = item?.label.toUpperCase() || (usingComputer ? 'BACK TO DESK' : 'OPEN DESKTOP');
-      hitMeta = { ...hitMeta, label, shortcut: item };
+      hitMeta = usingComputer && !item ? null : {
+        ...hitMeta, label: item?.label.toUpperCase() || 'OPEN DESKTOP', shortcut: item,
+      };
     }
     if (hitMeta && hitMeta.actionType === 'pick-book' && activeStation !== 'bookshelf') {
       hitMeta = {

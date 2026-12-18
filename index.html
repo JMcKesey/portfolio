@@ -80,12 +80,11 @@
     </div>
   </div>
 
-  <button id="room-switch" type="button">
+  <button id="room-switch" type="button" title="Zoom out to the room" aria-label="Zoom out to the room" hidden>
     <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor"
       stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
       <path d="M3 9V3h6m6 0h6v6M3 15v6h6m6 0h6v-6"/>
     </svg>
-    <span>↙ Back to desk</span>
   </button>
   <div class="os-reader" aria-label="Desk shortcuts">
     <button data-app="air-mail">Play Air Mail</button>
@@ -96,7 +95,7 @@
     <button id="read-todo" type="button" disabled>Read to-do list</button>
     <button id="sip-cocoa" type="button" disabled>Take a sip of hot chocolate</button>
   </div>
-  <div class="os-reader" id="draft-shortcuts" aria-label="Discarded paper planes under the desk"></div>
+  <div class="os-reader" id="draft-shortcuts" aria-label="Discarded paper planes under the desk" hidden></div>
   <dialog class="paper-view" id="draft-view" aria-label="Rejected introduction" autofocus>
     <button type="button" aria-label="Fold the draft and put it back">
       <canvas width="0" height="0" aria-hidden="true"></canvas>
